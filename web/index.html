@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ずんだツアーズ ― 宇宙遊覧ライド</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+<script src="assets/gen/data.js"></script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<!-- 画面全体のフェード・フラッシュ -->
+<div id="fade"></div>
+<div id="flash"></div>
+<div id="alert-frame"></div>
+
+<!-- 章タイトル -->
+<div id="caption"><div class="sub"></div><div class="main"></div></div>
+
+<!-- 船室で直接話すときの字幕 -->
+<div id="subtitle" class="hidden"><span class="name"></span><span class="text"></span></div>
+
+<!-- 通信ウィンドウ -->
+<div id="comm" class="hidden">
+  <div class="portrait">
+    <canvas width="256" height="256"></canvas>
+    <div class="scan"></div>
+  </div>
+  <div class="body">
+    <div class="who"><span class="name"></span><span class="title"></span></div>
+    <div class="text"></div>
+  </div>
+</div>
+
+<!-- 操作 -->
+<div id="hud" class="hidden">
+  <button id="btn-pause" title="一時停止 (Space)">⏸</button>
+  <button id="btn-mute" title="消音 (M)">🔊</button>
+  <button id="btn-center" title="正面を向く (C)">◎</button>
+  <span class="hint">ドラッグで見渡せます</span>
+</div>
+
+<!-- 開始画面 -->
+<div id="start">
+  <div class="panel">
+    <div class="logo">ZUNDA TOURS</div>
+    <h1>ずんだツアーズ</h1>
+    <p class="lead">宇宙の神秘に触れる、約5分間の遊覧飛行</p>
+    <button id="btn-start" disabled>読み込み中…</button>
+    <ul class="notes">
+      <li>音が出ます。ヘッドホン推奨</li>
+      <li>ドラッグ（タッチ）や矢印キーで周りを見渡せます</li>
+      <li>Space で一時停止、M で消音、C で正面</li>
+    </ul>
+    <div id="chapters"></div>
+  </div>
+</div>
+
+<!-- 終了画面 -->
+<div id="end" class="hidden">
+  <div class="panel">
+    <div class="logo">ZUNDA TOURS</div>
+    <p class="thanks">ご乗船ありがとうございました</p>
+    <button id="btn-again">もう一度乗る</button>
+    <div class="credits">
+      <div>VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ</div>
+      <div>立ち絵：坂本アヒル</div>
+      <div>3D描画：three.js ／ 効果音・音楽：Web Audio によるその場の合成</div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

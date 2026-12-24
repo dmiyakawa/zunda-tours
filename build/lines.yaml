@@ -1,0 +1,247 @@
+# ずんだツアーズの台詞。build_assets.py がここから音声・口パク・字幕データを作る。
+#
+# 各行:
+#   id      ... アプリ側のシナリオ（web/js/story.js）から参照する名前
+#   who     ... speakers のキー
+#   text    ... 字幕に出す文字列
+#   say     ... 読み上げ用の文字列（省略時は text）。読み間違い対策や、字幕と読みを変えたいとき
+#   face    ... 立ち絵の表情（speakers[who].faces のキー）。省略時は normal
+#   style   ... VOICEVOX のスタイル名（speakers[who].styles のキー）。省略時は speakers[who].style
+#   speed / pitch / intonation / volume ... 話者の既定値の上書き
+#   post    ... 末尾の無音（秒）
+
+speakers:
+  zundamon:
+    profile: zundamon          # tts/profiles/zundamon.yaml（立ち絵 PSD の定義を流用）
+    name: ずんだもん
+    title: 添乗員
+    color: "#5fb83a"
+    styles: {normal: 3, namidame: 76, herohero: 75}
+    style: normal
+    speed: 1.1
+    intonation: 1.2
+    gaze: camera
+    faces: [normal, happy, question, surprised, troubled, convinced]
+  tsumugi:
+    name: 春日部つむぎ
+    title: 運航管理（船内通信）
+    color: "#f0a020"
+    styles: {normal: 8}
+    style: normal
+    speed: 1.12
+    intonation: 1.15
+  metan:
+    profile: shikoku_metan
+    name: 漆黒のめたん
+    title: 正体不明の戦艦
+    color: "#b0306a"
+    styles: {normal: 2, sexy: 4, sasayaki: 36}
+    style: sexy
+    speed: 0.95
+    pitch: -0.05
+    intonation: 0.85
+    gaze: camera
+    dark: true                 # 顔に影を落とした「闇落ち」版の立ち絵にする
+    faces: [normal, serious]
+  kobako:
+    profile: buibui_kobako
+    name: ブイブイ・コバコ
+    title: 配送船 コバコ号
+    color: "#e0862a"
+    styles: {normal: 127}
+    style: normal
+    speed: 1.08
+    intonation: 1.1
+    gaze: camera
+    faces: [normal, smile, explain, proud, excited]
+
+lines:
+  # ---- 第0章 搭乗（船室の前方にずんだもんが立って案内する）
+  - id: z_welcome
+    who: zundamon
+    face: happy
+    text: 皆さんこんにちは！ 宇宙の神秘に触れる、ずんだツアーズへようこそ。本日の添乗員を務めます、ずんだもんです。
+  - id: z_intro
+    who: zundamon
+    text: 本日は、ここずんだポート第三埠頭を出発し、ワープ航法で銀河の名所をめぐる遊覧飛行をお楽しみいただきます。
+    say: 本日は、ここずんだポート第三ふとうを出発し、ワープ航法で銀河の名所をめぐる遊覧飛行をお楽しみいただきます。
+  - id: z_belt
+    who: zundamon
+    face: convinced
+    text: ご搭乗にあたりまして、いくつかお願いがございます。まず、シートベルトはしっかりとお締めください。
+  - id: z_look
+    who: zundamon
+    text: 飛行中は、画面をドラッグしていただくと、まわりの景色をぐるりと見渡すことができます。
+  - id: z_food
+    who: zundamon
+    text: なお、船内での飲食、ならびに、ずんだ餅以外のお土産のお持ち込みは、ご遠慮……
+    post: 0.0
+  - id: t_call
+    who: tsumugi
+    text: あ、ずんだもん先輩？ ごめん、ちょっといい？
+  - id: z_what
+    who: zundamon
+    face: question
+    text: え、なんなのだ……？
+  - id: t_report
+    who: tsumugi
+    text: さっきの点検でさ、船のおしりのとこに、登録されてない発信器っぽいのがくっついてたんだよね。まあ、たぶん大丈夫だと思うけどー。
+    say: さっきの点検でさ、船のおしりのとこに、登録されてない発信器っぽいのが、くっついてたんだよね。まあ、たぶん大丈夫だと思うけどー。
+  - id: z_ok
+    who: zundamon
+    face: troubled
+    text: ええと……ああ、はい……分かったのだ。
+  - id: z_sorry
+    who: zundamon
+    text: ……失礼しました。搭乗時に軽微な懸案事項があったとのことですが、皆様におかれましては、ご心配なさらぬようお願いします。
+  - id: z_depart
+    who: zundamon
+    face: happy
+    text: それでは、ずんだ号、まもなく出発いたします！
+    say: それでは、ずんだ号、まもなく出発いたします！
+
+  # ---- 第1章 出港
+  - id: z_engine
+    who: zundamon
+    text: ドッキングクランプ、解除。メインエンジン、点火します。
+  - id: z_planet
+    who: zundamon
+    face: happy
+    text: 左手に見えますのが、ずんだポートの母星、惑星エダマメです。緑色に見えるのは、ぜんぶずんだ畑なのだ。
+    say: 左手に見えますのが、ずんだポートの母星、惑星エダマメです。緑色に見えるのは、ぜんぶ、ずんだの畑なのだ。
+  - id: z_warp
+    who: zundamon
+    face: convinced
+    text: それでは、ワープに入ります。三、二、一……
+    say: それでは、ワープに入ります。さん、に、いち……
+
+  # ---- 第2章 遊覧
+  - id: z_arrive
+    who: zundamon
+    text: 到着しました。正面に見えますのが、大きな環を持つガス惑星、モチヅキです。
+  - id: z_ring
+    who: zundamon
+    face: happy
+    text: あの環は、氷と岩のかけらでできていて、恒星の光を受けて、きらきら輝いているのだ。
+  - id: z_close
+    who: zundamon
+    text: これより、環のすぐそばを通過します。右手の窓からも、どうぞご覧ください。
+  - id: z_nebula
+    who: zundamon
+    face: happy
+    text: 後ろを振り返りますと、ずんだ星雲がご覧いただけます。今日はとっても、よく見えているのだ。
+
+  # ---- 第3章 襲撃
+  - id: z_alert
+    who: zundamon
+    face: surprised
+    text: むー？ ……ええ！？ 戦艦が急速接近中！？ そんなの予定にないのだ！
+  - id: z_evade
+    who: zundamon
+    face: troubled
+    text: た、ただいま、未確認の大型艦が接近しております。回避行動をとりますので、しっかりおつかまりください！
+  - id: z_fire
+    who: zundamon
+    face: surprised
+    text: わわっ、撃ってきたのだ！？
+  - id: z_shield
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: うわっ！ シールド、出力低下なのだ！
+  - id: m_hello
+    who: metan
+    text: ……ごきげんよう、ずんだツアーズの皆さん。
+  - id: m_name
+    who: metan
+    face: serious
+    text: 私は漆黒のめたん……すべての人類を滅ぼすもの……
+    say: 私は、しっこくのめたん……すべての人類を、滅ぼすもの……
+  - id: z_metan
+    who: zundamon
+    face: surprised
+    text: め、めたん！？ その格好、どうしちゃったのだ！？
+  - id: m_tracker
+    who: metan
+    text: その船に付けておいた発信器……ずいぶん役に立ってくれたわ。
+  - id: m_beam
+    who: metan
+    face: serious
+    text: さあ、闇の底までご案内するわ。……トラクタービーム、照射。
+  - id: z_pulled
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: 船が引っぱられてるのだ！ エンジン全開……だめなのだ、振りほどけない！
+  - id: m_end
+    who: metan
+    text: ふふふ……ここが、あなたたちの旅の終着駅よ。
+  - id: z_scream
+    who: zundamon
+    face: surprised
+    style: namidame
+    text: うわーーーーーーっ！！
+    say: うわああああああああっ！
+    speed: 0.9
+    volume: 1.2
+
+  # ---- 第4章 救出
+  - id: k_trust
+    who: kobako
+    text: 決して諦めるな。自分の感覚を信じろ。
+    say: けっして、あきらめるな。自分の感覚を、信じろ。
+    speed: 0.92
+    intonation: 0.9
+    pitch: -0.02
+  - id: z_miko
+    who: zundamon
+    face: surprised
+    text: mikoさ……コバコ！
+    say: みこさ……コバコ！
+  - id: k_deliver
+    who: kobako
+    face: proud
+    text: お届けものです！ この戦艦の動力炉に、特大の荷物を配達しておきましたです！
+    say: おとどけものです！ この戦艦の動力炉に、特大の荷物を、配達しておきましたです！
+  - id: k_follow
+    who: kobako
+    face: explain
+    text: ここはもうすぐ吹き飛びます。出口までご案内しますので、ついてきてください！
+  - id: z_go
+    who: zundamon
+    face: convinced
+    text: わ、分かったのだ！ ずんだ号、全速前進！
+    say: わ、分かったのだ！ ずんだ号、全速前進！
+  - id: m_noo
+    who: metan
+    face: serious
+    text: そんな……私の戦艦が……！
+  - id: k_ahead
+    who: kobako
+    face: explain
+    text: 後ろは見なくていいです！ 前だけ見て、まっすぐ！
+  - id: z_exit
+    who: zundamon
+    face: happy
+    text: 出口が見えたのだ！
+  - id: m_remember
+    who: metan
+    face: serious
+    text: 覚えていなさい……ずんだもん……！
+
+  # ---- 第5章 帰路
+  - id: k_safe
+    who: kobako
+    face: smile
+    text: ふう、間一髪でしたね。ずんだもんさん、皆さんを安全な宙域まで、責任を持ってお届けしますです！
+  - id: z_thanks
+    who: zundamon
+    face: happy
+    text: 助かったのだ……ありがとうなのだ、コバコ！
+  - id: z_bye
+    who: zundamon
+    text: ……皆様、大変お騒がせいたしました。本日はずんだツアーズをご利用いただき、まことにありがとうございました。
+  - id: z_bye2
+    who: zundamon
+    face: happy
+    text: またのご搭乗を、心よりお待ちしているのだ！

@@ -1,0 +1,104 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #000; color: #e8f4ff;
+  font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+  user-select: none; -webkit-user-select: none; touch-action: none;
+}
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+#view.dragging { cursor: grabbing; }
+.hidden { display: none !important; }
+
+#fade, #flash, #alert-frame { position: fixed; inset: 0; pointer-events: none; }
+#fade { background: #000; opacity: 1; }
+#flash { background: #fff; opacity: 0; mix-blend-mode: screen; }
+#alert-frame {
+  opacity: 0;
+  box-shadow: inset 0 0 120px 30px rgba(255, 20, 40, .65);
+}
+
+/* ---- 章タイトル */
+#caption {
+  position: fixed; left: 0; right: 0; top: 16%; text-align: center; pointer-events: none;
+  opacity: 0; transition: opacity 1.2s;
+  text-shadow: 0 0 12px rgba(80, 200, 255, .8), 0 0 2px #000;
+}
+#caption.show { opacity: 1; }
+#caption .sub { font-size: clamp(12px, 1.6vw, 18px); letter-spacing: .5em; color: #9fe0ff; }
+#caption .main { font-size: clamp(24px, 4vw, 54px); font-weight: bold; letter-spacing: .12em; margin-top: .3em; }
+
+/* ---- 船室での字幕 */
+#subtitle {
+  position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%);
+  max-width: min(92vw, 1100px); padding: .55em 1.1em; border-radius: 10px;
+  background: rgba(0, 10, 20, .62); font-size: clamp(15px, 2.1vw, 26px); line-height: 1.55;
+  text-shadow: 0 1px 2px #000; pointer-events: none;
+}
+#subtitle .name { font-weight: bold; margin-right: .8em; }
+
+/* ---- 通信ウィンドウ */
+#comm {
+  position: fixed; left: clamp(8px, 3vw, 40px); bottom: clamp(8px, 4vh, 44px);
+  display: flex; align-items: stretch; gap: 12px; pointer-events: none;
+  width: min(94vw, 900px);
+  --c: #5fb83a;
+  animation: comm-in .25s ease-out;
+}
+@keyframes comm-in { from { transform: scaleY(.05); opacity: 0; } to { transform: none; opacity: 1; } }
+#comm .portrait {
+  position: relative; flex: 0 0 auto; width: clamp(96px, 15vw, 168px); aspect-ratio: 1;
+  border: 3px solid var(--c); background: #061018; overflow: hidden;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c) 60%, transparent);
+}
+#comm .portrait canvas { width: 100%; height: 100%; display: block; }
+#comm .scan {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 2px, transparent 2px 4px);
+  mix-blend-mode: multiply;
+}
+#comm.noisy .portrait canvas { animation: jitter .12s steps(2) infinite; }
+@keyframes jitter { 0% { transform: translate(0, 0); filter: hue-rotate(0); } 50% { transform: translate(-3px, 1px); filter: hue-rotate(-25deg) contrast(1.4); } }
+#comm .body {
+  flex: 1; display: flex; flex-direction: column; min-width: 0;
+  background: rgba(4, 12, 30, .78); border: 2px solid color-mix(in srgb, var(--c) 70%, #fff 0%);
+  padding: .5em .9em .7em; border-radius: 4px;
+}
+#comm .who { font-size: clamp(12px, 1.5vw, 17px); color: var(--c); font-weight: bold; margin-bottom: .25em; }
+#comm .who .title { color: #9db3c8; font-weight: normal; margin-left: 1em; font-size: .85em; }
+#comm .text { font-size: clamp(15px, 2.1vw, 26px); line-height: 1.55; text-shadow: 0 1px 2px #000; min-height: 3.1em; }
+
+/* ---- HUD */
+#hud { position: fixed; right: 14px; top: 12px; display: flex; gap: 8px; align-items: center; opacity: .55; transition: opacity .3s; }
+#hud:hover { opacity: 1; }
+#hud button {
+  width: 38px; height: 38px; border-radius: 50%; border: 1px solid #6ac; background: rgba(0, 20, 40, .6);
+  color: #dff; font-size: 16px; cursor: pointer;
+}
+#hud .hint { font-size: 12px; color: #9cc; margin-left: 4px; }
+
+/* ---- 開始・終了画面 */
+#start, #end {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 40%, rgba(20, 60, 40, .55), rgba(0, 0, 0, .9));
+}
+#end { background: radial-gradient(ellipse at 50% 40%, rgba(20, 60, 40, .35), rgba(0, 0, 0, .75)); }
+.panel { text-align: center; padding: 2em; max-width: 680px; }
+.logo {
+  font-family: "Orbitron", "Arial Black", sans-serif; letter-spacing: .5em; font-size: clamp(12px, 1.6vw, 16px);
+  color: #8fe07a; text-shadow: 0 0 10px #4c4;
+}
+.panel h1 { font-size: clamp(36px, 7vw, 76px); margin: .15em 0; letter-spacing: .1em;
+  background: linear-gradient(180deg, #e8ffd0, #6fcf4a); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 14px rgba(110, 220, 80, .5)); }
+.panel .lead { color: #bfe; margin-bottom: 1.6em; }
+.panel button {
+  font: inherit; font-size: 20px; padding: .6em 2.4em; border-radius: 999px; border: 2px solid #8fe07a;
+  background: rgba(40, 90, 30, .6); color: #f2ffe8; cursor: pointer; letter-spacing: .2em;
+  box-shadow: 0 0 20px rgba(120, 230, 90, .35);
+}
+.panel button:disabled { opacity: .5; cursor: wait; }
+.panel button:not(:disabled):hover { background: rgba(70, 140, 50, .8); }
+.notes { list-style: none; padding: 0; margin-top: 1.8em; color: #9bb; font-size: 14px; line-height: 1.9; }
+#chapters { margin-top: 1em; font-size: 12px; color: #678; }
+#chapters a { color: #7ab; margin: 0 .4em; }
+.thanks { font-size: clamp(20px, 3vw, 32px); margin: .8em 0 1.2em; }
+.credits { margin-top: 2em; font-size: 12px; line-height: 2; color: #9ab; }

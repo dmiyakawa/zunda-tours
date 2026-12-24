@@ -1,0 +1,359 @@
+// ずんだツアーズ: 起動・描画ループ・見回し操作・演出の進行役（Director）。
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+import { Audio } from './audio.js';
+import { UI, Portraits } from './ui.js';
+import { Sky, makeEdamame, makeMochizuki, updatePlanet, makeRingDebris } from './world/space.js';
+import { Cabin } from './world/cabin.js';
+import { makeSpaceport, makeBattleship, makeKobakoShip, animateKobako } from './world/ships.js';
+import { Effects, Warp, makeTractorBeam, makeFireball } from './world/effects.js';
+import { BattleshipInterior } from './world/escape.js';
+import { clamp } from './world/common.js';
+import { runStory, CHAPTERS } from './story.js';
+
+const DATA = window.ZT_DATA;
+const params = new URLSearchParams(location.search);
+
+// ---------------------------------------------------------------- 描画の準備
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 90000);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.75, 0.5, 1.0);
+composer.addPass(bloom);
+const fxPass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.35 }, aberration: { value: 0.0015 },
+    grain: { value: 0.035 }, tint: { value: new THREE.Color(1, 0.1, 0.15) }, tintAmount: { value: 0 }, glitch: { value: 0 },
+    exposure: { value: 1 },
+  },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse; uniform float time, vignette, aberration, grain, tintAmount, glitch, exposure; uniform vec3 tint;
+    varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+    void main(){
+      vec2 uv = vUv;
+      if (glitch > 0.0) {
+        float band = floor(uv.y * 24.0 + time * 13.0);
+        float h = hash(vec2(band, floor(time*20.0)));
+        if (h < glitch * 0.6) uv.x += (hash(vec2(band, 3.0)) - 0.5) * 0.08 * glitch;
+      }
+      vec2 d = uv - 0.5;
+      float ab = aberration * (1.0 + glitch * 6.0) * length(d) * 2.0;
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + d * ab).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - d * ab).b;
+      col *= exposure;
+      col = mix(col, col * tint * 1.6 + tint * 0.04, tintAmount);
+      col *= 1.0 - vignette * dot(d, d) * 2.2;
+      col += (hash(uv * 911.0 + time) - 0.5) * grain;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+composer.addPass(fxPass);
+composer.addPass(new OutputPass());
+
+// ---------------------------------------------------------------- 世界
+const sky = new Sky();
+scene.add(sky.group, sky.light, sky.light.target);
+
+const cabin = new Cabin();
+scene.add(cabin.group);
+cabin.seat.add(camera);
+
+const home = new THREE.Group();
+const spaceport = makeSpaceport();
+home.add(spaceport);
+const edamame = makeEdamame(7000);
+edamame.position.set(-12000, -4000, -9000);
+home.add(edamame);
+scene.add(home);
+
+const mochi = new THREE.Group();
+const mochizuki = makeMochizuki(6000);
+mochizuki.rotation.set(0.12, 0, 0.32);
+mochi.add(mochizuki);
+const debris = makeRingDebris(2200, new THREE.Vector3(4500, 260, 4500));
+mochi.add(debris);
+const battleship = makeBattleship();
+battleship.visible = false;
+mochi.add(battleship);
+const tractor = makeTractorBeam();
+mochi.add(tractor);
+const fireball = makeFireball();
+mochi.add(fireball);
+scene.add(mochi);
+
+const kobako = makeKobakoShip();
+kobako.visible = false;
+scene.add(kobako);
+
+const interior = new BattleshipInterior();
+scene.add(interior.group);
+
+const warp = new Warp();
+cabin.group.add(warp.group);
+
+const effects = new Effects(scene);
+
+const W = { scene, camera, renderer, sky, cabin, home, spaceport, edamame, mochi, mochizuki, debris, battleship, tractor,
+            fireball, kobako, interior, warp, effects, bloom, fxPass };
+
+// 場面（どの塊を表示するか）
+function setLocation(name) {
+  home.visible = name === 'home';
+  mochi.visible = name === 'mochizuki';
+  interior.group.visible = name === 'interior';
+  sky.group.visible = name !== 'interior';
+  sky.setPreset(name === 'interior' ? 'warp' : name === 'warp' ? 'warp' : name);
+  W.location = name;
+}
+W.setLocation = setLocation;
+
+// ---------------------------------------------------------------- 視点（座席の向き）
+// view: 演出側が決める座席の向き（ライドが回る）, look: 乗客のドラッグによるずれ
+const view = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, speed: 1.5 };
+const look = { yaw: 0, pitch: 0, vy: 0, vp: 0 };
+const shake = { amp: 0, base: 0, freq: 18 };
+W.view = view; W.look = look; W.shake = shake;
+W.guideView = (yaw, pitch = 0, speed = 1.2) => { view.tYaw = yaw; view.tPitch = pitch; view.speed = speed; };
+W.recenter = () => { look.recenter = true; };
+
+let dragging = false, lastX = 0, lastY = 0;
+canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.classList.add('dragging'); canvas.setPointerCapture(e.pointerId); look.recenter = false; });
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const k = 2.6 / Math.max(innerWidth, innerHeight) * (camera.fov / 72);
+  look.yaw += (e.clientX - lastX) * k * 1.4;
+  look.pitch += (e.clientY - lastY) * k * 1.2;
+  lastX = e.clientX; lastY = e.clientY;
+});
+const endDrag = () => { dragging = false; canvas.classList.remove('dragging'); };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+const keys = new Set();
+addEventListener('keydown', (e) => {
+  keys.add(e.key);
+  if (e.key === ' ') { e.preventDefault(); togglePause(); }
+  if (e.key === 'm' || e.key === 'M') toggleMute();
+  if (e.key === 'c' || e.key === 'C') W.recenter();
+});
+addEventListener('keyup', (e) => keys.delete(e.key));
+
+function updateView(dt, rdt) {
+  // 矢印キー
+  if (keys.has('ArrowLeft')) look.yaw += rdt * 1.4;
+  if (keys.has('ArrowRight')) look.yaw -= rdt * 1.4;
+  if (keys.has('ArrowUp')) look.pitch += rdt * 1.0;
+  if (keys.has('ArrowDown')) look.pitch -= rdt * 1.0;
+  if (look.recenter) {
+    const k = 1 - Math.exp(-rdt * 3);
+    look.yaw -= look.yaw * k; look.pitch -= look.pitch * k;
+    if (Math.abs(look.yaw) + Math.abs(look.pitch) < 0.002) look.recenter = false;
+  }
+  look.pitch = clamp(look.pitch, -1.0, 1.0);
+  // 後ろまで振り向けるが、真後ろで折り返す
+  look.yaw = clamp(look.yaw, -Math.PI * 0.98 - view.yaw, Math.PI * 0.98 - view.yaw);
+  const k = 1 - Math.exp(-dt * view.speed * 2);
+  view.yaw += (view.tYaw - view.yaw) * k;
+  view.pitch += (view.tPitch - view.pitch) * k;
+  const yaw = view.yaw + look.yaw, pitch = clamp(view.pitch + look.pitch, -1.2, 1.2);
+  camera.rotation.set(0, 0, 0);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+  // 揺れ
+  shake.amp *= Math.exp(-dt * 2.5);
+  const a = shake.amp + shake.base;
+  const t = audioNow();
+  cabin.seat.position.set(
+    0 + Math.sin(t * shake.freq * 1.1) * 0.03 * a,
+    1.25 + Math.sin(t * shake.freq * 1.37 + 1) * 0.03 * a,
+    0.9,
+  );
+  camera.rotation.z = Math.sin(t * shake.freq * 0.9 + 2) * 0.02 * a;
+  camera.rotation.x += Math.sin(t * shake.freq * 1.21) * 0.012 * a;
+}
+
+// ---------------------------------------------------------------- 進行役（時間は AudioContext の時計に従う。一時停止で止まる）
+const audio = new Audio();
+let audioNow = () => performance.now() / 1000;
+const timers = [];     // { at, res }
+const tweens = [];     // { start, dur, fn, ease, res }
+const updaters = new Set();   // 毎フレーム呼ぶ関数 (t, dt) => boolean（false で外れる）
+
+const D = {
+  W, audio, ui: null, data: DATA,
+  get t() { return audioNow(); },
+  wait(s) { return new Promise((res) => timers.push({ at: audioNow() + s, res })); },
+  tween(dur, fn, ease = (x) => x) {
+    return new Promise((res) => { tweens.push({ start: audioNow(), dur, fn, ease, res }); fn(ease(0)); });
+  },
+  // 毎フレーム実行。fn が false を返すか、返り値の stop() で止まる
+  every(fn) { const f = (t, dt) => fn(t, dt); updaters.add(f); return { stop: () => updaters.delete(f) }; },
+  // 台詞。mode は話者から自動で決める（ずんだもんは船室にいるので字幕、他は通信）
+  async say(id, { mode = null, gap = 0.25, face = null } = {}) {
+    const ln = DATA.lines[id];
+    if (!ln) { console.warn('no line', id); return; }
+    const who = ln.who;
+    const m = mode || (who === 'zundamon' && cabin.guide.visible ? 'subtitle' : 'comm');
+    const radio = who === 'zundamon' ? (m === 'comm' ? 'intercom' : null) : who === 'tsumugi' ? 'intercom' : 'comm';
+    const needLevel = !DATA.speakers[who].tachie;
+    const v = await audio.playVoice(ln.audio, { radio, onLevel: needLevel });
+    D.ui.showLine(id, { mode: m, start: v.start, analyser: v.analyser, face });
+    if (who === 'zundamon') { D.guideFace = face || ln.face; D.guideSpeaking = true; }
+    await D.wait(v.start + v.duration - audioNow());
+    D.ui.endLine();
+    if (who === 'zundamon') D.guideSpeaking = false;
+    if (gap > 0) await D.wait(gap);
+  },
+  guideFace: 'normal',
+  guideSpeaking: false,
+};
+
+function runTimers(now, dt) {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i];
+    const p = Math.min(1, (now - tw.start) / tw.dur);
+    tw.fn(tw.ease(p));
+    if (p >= 1) { tweens.splice(i, 1); tw.res(); }
+  }
+  for (const f of [...updaters]) if (f(now, dt) === false) updaters.delete(f);
+  for (let i = timers.length - 1; i >= 0; i--) {
+    if (timers[i].at <= now) { const t = timers[i]; timers.splice(i, 1); t.res(); }
+  }
+}
+
+// ---------------------------------------------------------------- 一時停止・消音
+let paused = false, muted = false, started = false;
+function togglePause() {
+  if (!started) return;
+  paused = !paused;
+  if (paused) audio.ctx.suspend(); else audio.ctx.resume();
+  document.getElementById('btn-pause').textContent = paused ? '▶' : '⏸';
+}
+function toggleMute() {
+  if (!started) return;
+  muted = !muted; audio.setMuted(muted);
+  document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
+}
+document.getElementById('btn-pause').onclick = togglePause;
+document.getElementById('btn-mute').onclick = toggleMute;
+document.getElementById('btn-center').onclick = () => W.recenter();
+document.addEventListener('visibilitychange', () => { if (document.hidden && started && !paused) togglePause(); });
+
+// ---------------------------------------------------------------- ループ
+let lastT = 0, lastReal = performance.now() / 1000;
+const ndc = new THREE.Vector3();
+function frame() {
+  requestAnimationFrame(frame);
+  const real = performance.now() / 1000;
+  const rdt = Math.min(0.1, real - lastReal); lastReal = real;
+  const now = audioNow();
+  const dt = clamp(now - lastT, 0, 0.25); lastT = now;
+  runTimers(now, dt);
+
+  updateView(dt, rdt);
+  // 立ち絵（添乗員）
+  if (cabin.guide.visible && D.ui) {
+    const mouth = D.guideSpeaking ? D.ui.face.mouth(now) : idleFace.mouth(now);
+    cabin.setGuideImage(portraits.get('zundamon', D.guideFace, mouth));
+  }
+  cabin.update(now, dt, camera);
+  scene.updateMatrixWorld();
+  sky.update(camera, now, renderer.getPixelRatio());
+  updatePlanet(edamame, sky.sunDir, now);
+  updatePlanet(mochizuki, sky.sunDir, now);
+  spaceport.userData.field.material.uniforms.time.value = now;
+  spaceport.userData.station.userData.ring.rotation.z = now * 0.01;
+  battleship.userData.blinkers.forEach((b, i) => { b.material.opacity = Math.sin(now * 3 + i * 1.7) > 0.6 ? 1 : 0.1; });
+  tractor.userData.uniforms.time.value = now;
+  fireball.userData.uniforms.time.value = now;
+  if (kobako.visible) animateKobako(kobako, now);
+  warp.update(dt, now);
+  effects.update(dt);
+  fxPass.uniforms.time.value = now;
+  if (D.ui) D.ui.update(now, rdt);
+  composer.render();
+}
+
+const idleFace = new (class { constructor() { this.next = 2; this.until = 0; } mouth(now) {
+  if (now > this.next) { this.until = now + 0.12; this.next = now + 2.5 + Math.random() * 3; }
+  return now < this.until ? 'blink' : 'closed';
+} })();
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  const pr = Math.min(devicePixelRatio, params.has('lowres') ? 1 : 1.5);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(pr);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  // 縦長の画面では視野を広げる
+  camera.fov = w / h < 1 ? 90 : 72;
+  camera.updateProjectionMatrix();
+  effects.setScale(h * pr / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------------------------------------------------------------- 起動
+const portraits = new Portraits(DATA);
+const startBtn = document.getElementById('btn-start');
+const startCh = parseInt(params.get('ch') || '0', 10) || 0;
+
+(async () => {
+  // 章の直リンク（確認用）
+  const chEl = document.getElementById('chapters');
+  chEl.innerHTML = '章から: ' + CHAPTERS.map((c, i) => `<a href="?ch=${i}">${i}. ${c.title}</a>`).join('');
+  let n = 0;
+  await portraits.preload(() => { n++; startBtn.textContent = `読み込み中… ${n}`; });
+  D.ui = new UI(DATA, portraits);
+  setLocation('home');
+  // 起動直後の画面: 格納庫に停泊中
+  CHAPTERS[0].setup?.(D);
+  D.ui.fade(0.35, 0.01);
+  frame();
+  // 先に表示用のシェーダをコンパイルしておく
+  renderer.compile(scene, camera);
+  startBtn.disabled = false;
+  startBtn.textContent = '乗船する';
+  if (params.has('autostart')) start();
+})();
+
+startBtn.addEventListener('click', start);
+document.getElementById('btn-again').addEventListener('click', () => { location.search = ''; });
+
+async function start() {
+  if (started) return;
+  started = true;
+  document.getElementById('start').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  await audio.init();
+  await audio.resume();
+  audioNow = () => audio.ctx.currentTime;
+  lastT = audioNow();
+  // 台詞の音声を先読み
+  Object.values(DATA.lines).forEach((ln) => audio.load(ln.audio).catch((e) => console.warn(e)));
+  await runStory(D, startCh);
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('end').classList.remove('hidden');
+}
+
+window.ZT = { D, W };   // デバッグ用
+if (params.has('nocabin')) { cabin.interior.visible = false; cabin.group.children.forEach((c) => { if (c !== cabin.interior) c.visible = false; }); }
