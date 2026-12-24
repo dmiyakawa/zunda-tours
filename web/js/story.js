@@ -110,7 +110,7 @@ const baseFov = () => (innerWidth / innerHeight < 1 ? 90 : 72);
 function cabinSparks(D, n = 2) {
   const W = D.W;
   for (let i = 0; i < n; i++) {
-    const p = W.cabin.interior.localToWorld(V((R() - 0.5) * 3.6, 2.2 + R() * 0.3, -2.8 + R() * 3));
+    const p = W.cabin.interior.localToWorld(V((R() - 0.5) * 2.0, 1.8 + R() * 0.4, -2.2 + R() * 2.6));
     W.effects.sparkBurst(p, 25, 2.5, 0.035);
   }
   D.audio.sparks();
@@ -148,18 +148,7 @@ export const CHAPTERS = [
       await D.say('z_intro');
       await D.say('z_belt');
       await D.say('z_look');
-      // 割り込み
-      const p = D.say('z_food', { gap: 0 });
-      await D.wait(DATA(D, 'z_food').duration - 0.35);
-      A.beep(88, 0, 0.08, 0.08); A.beep(88, 0.12, 0.08, 0.08);
-      await p;
-      A.seq.stop(1.2);   // 音楽が引いて、少し不穏に
-      await D.say('t_call', { gap: 0.15 });
-      await D.say('z_what', { gap: 0.2 });
-      await D.say('t_report', { gap: 0.3 });
-      await D.say('z_ok', { gap: 0.8 });
-      A.seq.play('lobby', 3);
-      await D.say('z_sorry');
+      await D.say('z_food');
       await D.say('z_depart', { gap: 0.4 });
     },
   },
@@ -222,14 +211,30 @@ export const CHAPTERS = [
           }
         },
       });
+      // 道筋の終わりからは、そのまま巡航を続ける
+      flight.then(() => { ride.startFree(ride.speed || 200); ride.free.tSpeed = 200; ride.free.yawRate = -0.02; });   // 惑星から離れるよう、ゆっくり右へ
       await D.wait(13);
       W.guideView(0.75, 0.05, 0.8);   // 左に惑星
       await D.say('z_planet', { gap: 1.0 });
+      // 名物の紹介の途中で、つむぎから船内通信が割り込む
+      const p = D.say('z_meibutsu', { gap: 0 });
+      await D.wait(DATA(D, 'z_meibutsu').duration - 0.35);
+      A.beep(88, 0, 0.08, 0.08); A.beep(88, 0.12, 0.08, 0.08);
+      await p;
+      A.seq.stop(1.2);   // 音楽が引いて、少し不穏に
       W.guideView(0, 0, 0.8);
+      await D.say('t_call', { gap: 0.15 });
+      await D.say('z_what', { gap: 0.2 });
+      W.cabin.screenInfo.blips = [{ x: 0, y: 0, size: 14, color: '#ffb030' }];   // 自船から出ている謎の信号
+      await D.say('t_report', { gap: 0.3 });
+      await D.say('z_ok', { gap: 0.8 });
+      W.cabin.screenInfo.blips = [];
+      A.seq.play('cruise', 3);
+      await D.say('z_sorry', { gap: 1.0 });
       await flight;
       // ワープ
-      ride.startFree(ride.speed || 300);
       ride.free.tSpeed = 600;
+      ride.free.yawRate = 0;
       W.cabin.screenInfo.status = 'ワープ航法 準備';
       const sayWarp = D.say('z_warp', { gap: 0 });
       A.seq.stop(2);

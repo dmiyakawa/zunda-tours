@@ -1,28 +1,46 @@
-// 遊覧船ずんだ号の船室。乗客（カメラ）は後方の座席に座っている。前方が -Z。
+// 遊覧船ずんだ号の船室。全周ガラス張りのドームの中に、乗客（カメラ）の座席がひとつある。前方が -Z。
 import * as THREE from 'three';
-import { canvasTexture, panelTexture, hdr, rng, glowSprite } from './common.js';
+import { panelTexture, hdr, rng, glowSprite } from './common.js';
 
-const W = 2.2, H = 2.6, ZF = -3.4, ZB = 3.0;
-
-function roundedRect(shape, x, y, w, h, r) {
-  shape.moveTo(x + r, y);
-  shape.lineTo(x + w - r, y); shape.quadraticCurveTo(x + w, y, x + w, y + r);
-  shape.lineTo(x + w, y + h - r); shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  shape.lineTo(x + r, y + h); shape.quadraticCurveTo(x, y + h, x, y + h - r);
-  shape.lineTo(x, y + r); shape.quadraticCurveTo(x, y, x + r, y);
-  return shape;
+// ドーム（楕円体の上半分）の中心と半径
+const C = new THREE.Vector3(0, 0, -0.3);
+const RX = 2.8, RY = 2.9, RZ = 3.7;
+// ドーム面上の点（th: 天頂からの角度, ph: 水平の角度。ph=-π/2 が正面）。inset だけ内側へ
+function domePoint(th, ph, inset = 0) {
+  const k = 1 - inset / RY;
+  return new THREE.Vector3(RX * Math.sin(th) * Math.cos(ph) * k, RY * Math.cos(th) * k, RZ * Math.sin(th) * Math.sin(ph) * k).add(C);
 }
-function holePath(x, y, w, h, r) { return roundedRect(new THREE.Path(), x, y, w, h, r); }
+function tube(points, radius, mat, closed = false) {
+  const curve = new THREE.CatmullRomCurve3(points, closed, 'centripetal');
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, points.length * 4, radius, 8, closed), mat);
+}
 
-// 穴あきの壁（ExtrudeGeometry で厚みを付ける）
-function wall(width, height, holes, depth, mat) {
-  const s = roundedRect(new THREE.Shape(), -width / 2, 0, width, height, 0.001);
-  holes.forEach((h) => s.holes.push(holePath(...h)));
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 10 });
-  // UV をメートル単位に
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i) * 0.5);
-  return new THREE.Mesh(g, mat);
+// ガラス: ほぼ透明で、斜めから見るところだけうっすら色づく（加算合成）
+function glassMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { tint: { value: new THREE.Color('#9fd8ff') }, amt: { value: 1 }, scl: { value: new THREE.Vector3(RX, RY, RZ) } },
+    vertexShader: /* glsl */`
+      uniform vec3 scl;
+      varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vN = normalize(mat3(modelMatrix) * (position / (scl * scl)));
+        vV = normalize(cameraPosition - w.xyz);
+        vP = position;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 tint; uniform float amt;
+      varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      void main() {
+        float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+        float fr = pow(f, 5.0);
+        float rim = smoothstep(0.25, 0.0, vP.y);          // 縁の近くは厚みがあって少し色が濃い
+        vec3 c = tint * (0.012 + 0.28 * fr + 0.05 * rim);
+        gl_FragColor = vec4(c * amt, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+  });
 }
 
 export class Cabin {
@@ -37,116 +55,88 @@ export class Cabin {
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a3236, roughness: 0.6, metalness: 0.4 });
     const greenMat = new THREE.MeshStandardMaterial({ color: 0x4f9a35, roughness: 0.5, metalness: 0.1 });
     const floorTex = panelTexture({ base: '#3a4246', line: 'rgba(0,0,0,.5)', seed: 4, cells: 4, grime: 0.3 });
-    floorTex.color.wrapS = floorTex.color.wrapT = THREE.RepeatWrapping; floorTex.color.repeat.set(2, 3);
+    floorTex.color.wrapS = floorTex.color.wrapT = THREE.RepeatWrapping; floorTex.color.repeat.set(3, 4);
     const floorMat = new THREE.MeshStandardMaterial({ map: floorTex.color, roughness: 0.8, metalness: 0.2 });
     this.wallMat = wallMat;
 
-    // 床・天井
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, ZB - ZF), floorMat);
-    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, (ZF + ZB) / 2);
+    // 床（ドームの縁まで）
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 72), floorMat);
+    floor.rotation.x = -Math.PI / 2; floor.scale.set(RX, RZ, 1); floor.position.copy(C);
     this.interior.add(floor);
-    // 天井（前寄りに天窓）
-    const cs = roundedRect(new THREE.Shape(), -W, ZF, W * 2, ZB - ZF, 0.001);
-    cs.holes.push(holePath(-1.25, ZF + 0.35, 2.5, 2.9, 0.4));
-    const cg = new THREE.ShapeGeometry(cs, 10);
-    const cuv = cg.attributes.uv; for (let i = 0; i < cuv.count; i++) cuv.setXY(i, cuv.getX(i) * 0.5, cuv.getY(i) * 0.5);
-    const ceil = new THREE.Mesh(cg, wallMat);
-    ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, 0);
-    this.interior.add(ceil);
 
-    // 前の壁（大きな窓）
-    const front = wall(W * 2, H, [[-2.02, 0.6, 4.04, 1.88, 0.3]], 0.12, wallMat);
-    front.position.set(0, 0, ZF - 0.12);
-    this.interior.add(front);
-    // 窓の柱
-    for (const x of [-0.65, 0.65]) {
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.88, 0.06), darkMat);
-      strut.position.set(x, 1.54, ZF - 0.05);
-      this.interior.add(strut);
-    }
-    // 横の壁（左右3つずつの窓）
-    const sideHoles = [-2.4, -0.85, 0.7].map((z) => [z - 0.62, 0.72, 1.24, 1.4, 0.3]);
-    for (const sgn of [-1, 1]) {
-      // 形状の X 軸が船室の Z 軸になるよう回す（左側は鏡像にして穴の位置を揃える）
-      const sw = wall(ZB - ZF, H, sideHoles.map(([x, y, w, h, r]) => [x - (ZF + ZB) / 2, y, w, h, r]), 0.12, wallMat);
-      sw.rotation.y = -sgn * Math.PI / 2;
-      if (sgn < 0) sw.scale.x = -1;
-      sw.position.set(sgn * (W + 0.12), 0, (ZF + ZB) / 2);
-      this.interior.add(sw);
-      // 窓枠の光る縁（穴と同じ角丸の枠）
-      for (const [x, y, w, h, r] of sideHoles) {
-        const fs = roundedRect(new THREE.Shape(), x - 0.04, y - 0.04, w + 0.08, h + 0.08, r + 0.04);
-        fs.holes.push(holePath(x, y, w, h, r));
-        const fr = new THREE.Mesh(new THREE.ShapeGeometry(fs, 12), this.frameMat ??= new THREE.MeshBasicMaterial({ color: hdr('#9ef08a', 0.8), side: THREE.DoubleSide }));
-        fr.rotation.y = -sgn * Math.PI / 2;
-        if (sgn < 0) fr.scale.x = -1;
-        fr.position.set(sgn * (W - 0.005), 0, 0);
-        this.interior.add(fr);
+    // ガラスのドーム
+    this.glassMat = glassMaterial();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 72, 36, 0, Math.PI * 2, 0, Math.PI / 2), this.glassMat);
+    dome.scale.set(RX, RY, RZ); dome.position.copy(C);
+    dome.renderOrder = 5;
+    this.interior.add(dome);
+
+    // 骨組み: 天頂の円盤から斜め 4 方向へ下りる細い梁と、高いところの輪が 1 本。
+    // 正面・真横・真後ろ・視線の高さには梁がかからないようにしてある
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0x2c3438, roughness: 0.4, metalness: 0.7 });
+    this.frameMat = new THREE.MeshBasicMaterial({ color: hdr('#9ef08a', 0.8) });
+    const TH0 = 0.2, TH1 = 0.62;
+    for (let i = 0; i < 4; i++) {
+      const ph = Math.PI / 4 + i * Math.PI / 2;
+      const pts = [], glow = [];
+      for (let j = 0; j <= 12; j++) {
+        const th = TH0 + (Math.PI / 2 - TH0) * j / 12;
+        pts.push(domePoint(th, ph, 0.02));
+        glow.push(domePoint(th, ph, 0.055));
       }
+      this.interior.add(tube(pts, 0.035, ribMat));
+      this.interior.add(tube(glow, 0.007, this.frameMat));
     }
-    // 後ろの壁（扉）
-    const back = wall(W * 2, H, [[-2.0, 0.9, 1.35, 1.2, 0.3], [0.65, 0.9, 1.35, 1.2, 0.3]], 0.12, wallMat);
-    back.position.set(0, 0, ZB);
-    this.interior.add(back);
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.1), new THREE.MeshStandardMaterial({ color: 0x9aa6ac, roughness: 0.4, metalness: 0.6 }));
-    door.position.set(0, 1.05, ZB - 0.01); door.rotation.y = Math.PI;
-    this.interior.add(door);
-
-    // 天井の照明帯・床の誘導灯
+    const ring = (th, inset) => { const pts = []; for (let j = 0; j < 48; j++) pts.push(domePoint(th, j / 48 * Math.PI * 2, inset)); return pts; };
+    this.interior.add(tube(ring(TH1, 0.02), 0.03, ribMat, true));
+    this.interior.add(tube(ring(TH1, 0.05), 0.006, this.frameMat, true));
+    // 縁（床との継ぎ目）
+    this.interior.add(tube(ring(Math.PI / 2 - 0.02, 0.0), 0.06, ribMat, true));
+    this.trimMat = new THREE.MeshBasicMaterial({ color: hdr('#7cff6a', 0.5) });
+    this.interior.add(tube(ring(Math.PI / 2 - 0.035, 0.09), 0.012, this.trimMat, true));
+    // 天頂の円盤（照明つき）
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 8, 0, Math.PI * 2, 0, TH0 + 0.02), ribMat);
+    cap.scale.set(RX * 0.99, RY * 0.99, RZ * 0.99); cap.position.copy(C);
+    this.interior.add(cap);
     this.lightStripMat = new THREE.MeshBasicMaterial({ color: hdr('#eaf6ff', 1.6) });
-    for (const x of [-1.65, 1.65]) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, ZB - ZF - 0.6), this.lightStripMat);
-      s.position.set(x, H - 0.02, (ZF + ZB) / 2);
-      this.interior.add(s);
-    }
+    this.interior.add(tube(ring(TH0 - 0.03, 0.06), 0.02, this.lightStripMat, true));
+
+    // 床の誘導灯
     this.aisleMat = new THREE.MeshBasicMaterial({ color: hdr('#7cff6a', 1.2) });
-    for (let z = ZF + 0.5; z < ZB - 0.3; z += 0.45) {
+    for (let z = -2.4; z < 2.9; z += 0.45) {
       for (const x of [-0.55, 0.55]) {
         const d = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.01, 0.16), this.aisleMat);
         d.position.set(x, 0.006, z); this.interior.add(d);
       }
     }
-    // 壁際のライン
-    this.trimMat = new THREE.MeshBasicMaterial({ color: hdr('#7cff6a', 0.5) });
-    for (const sgn of [-1, 1]) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, ZB - ZF), this.trimMat);
-      t.position.set(sgn * (W - 0.02), 0.75, (ZF + ZB) / 2); this.interior.add(t);
-    }
+    // 床の昇降口（後ろ）
+    const hatch = new THREE.Mesh(new THREE.CircleGeometry(0.45, 32), darkMat);
+    hatch.rotation.x = -Math.PI / 2; hatch.position.set(0, 0.004, 2.25); this.interior.add(hatch);
+    const hatchRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.53, 32), new THREE.MeshStandardMaterial({ color: 0xd8b020, roughness: 0.5 }));
+    hatchRing.rotation.x = -Math.PI / 2; hatchRing.position.set(0, 0.005, 2.25); this.interior.add(hatchRing);
 
-    // 座席（空席の列）
-    const seatGeo = new THREE.BoxGeometry(0.62, 0.12, 0.6);
-    const backGeo = new THREE.BoxGeometry(0.62, 0.8, 0.12);
-    // 乗客は自分ひとり。前の列は置かず、自分の両脇に空席だけ置く
-    for (const z of [1.05]) {
-      for (const x of [-1.45, 1.45]) {
-        const seat = new THREE.Group();
-        const sb = new THREE.Mesh(seatGeo, greenMat); sb.position.y = 0.48; seat.add(sb);
-        const bk = new THREE.Mesh(backGeo, greenMat); bk.position.set(0, 0.92, 0.28); bk.rotation.x = -0.12; seat.add(bk);
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.1), darkMat); head.position.set(0, 1.38, 0.33); seat.add(head);
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 0.1), darkMat); leg.position.y = 0.22; seat.add(leg);
-        seat.position.set(x, 0, z);
-        this.interior.add(seat);
-      }
-    }
     // 自分の座席の肘掛け（下を見ると見える）
     for (const x of [-0.42, 0.42]) {
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.55), greenMat);
       arm.position.set(x, 0.72, 0.85); this.interior.add(arm);
     }
+    const seatBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.5, 20), darkMat);
+    seatBase.position.set(0, 0.25, 0.95); this.interior.add(seatBase);
     const lap = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.08), new THREE.MeshStandardMaterial({ color: 0xffcc33, roughness: 0.4 }));
     lap.position.set(0, 0.68, 0.55); this.interior.add(lap);   // 安全バー
 
-    // 前方のコンソールと画面
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(W * 2 - 0.3, 0.3, 0.5), darkMat);
-    dash.position.set(0, 0.3, ZF + 0.3); this.interior.add(dash);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(W * 2 - 0.3, 0.04, 0.55), wallMat);
-    top.position.set(0, 0.46, ZF + 0.3); this.interior.add(top);
+    // 前方の低いコンソールと画面
+    const DZ = -2.95;
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 0.5), darkMat);
+    dash.position.set(0, 0.3, DZ); this.interior.add(dash);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 0.55), wallMat);
+    top.position.set(0, 0.46, DZ); this.interior.add(top);
     this.screens = [];
-    for (const [x, kind] of [[-1.1, 'nav'], [0, 'main'], [1.1, 'radar']]) {
+    for (const [x, kind] of [[-0.85, 'nav'], [0, 'main'], [0.85, 'radar']]) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 256;
       const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.4), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-      m.position.set(x, 0.52, ZF + 0.62);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.37), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+      m.position.set(x, 0.52, DZ + 0.32);
       m.rotation.x = -0.75;
       this.interior.add(m);
       this.screens.push({ canvas: c, ctx: c.getContext('2d'), tex, kind, mesh: m });
@@ -155,45 +145,58 @@ export class Cabin {
     this.screenInfo = { speed: 0, dest: 'ずんだポート 第三埠頭', status: '搭乗中' };
 
     // 添乗員の立ち位置の台（下半身を隠す）
+    const GZ = -1.2;
     const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.86, 24), wallMat);
-    pod.position.set(-1.2, 0.43, ZF + 2.2 + 0.12); this.interior.add(pod);
+    pod.position.set(-1.2, 0.43, GZ + 0.12); this.interior.add(pod);
     const podTop = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 24), new THREE.MeshBasicMaterial({ color: hdr('#7cff6a', 1.1) }));
-    podTop.position.set(-1.2, 0.87, ZF + 2.2 + 0.12); this.interior.add(podTop);
+    podTop.position.set(-1.2, 0.87, GZ + 0.12); this.interior.add(podTop);
 
-    // 船の外側（窓から見える鼻先と翼）
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0xe8efe8, roughness: 0.35, metalness: 0.3 });
-    // 上半分だけの円錐台を前に倒し、上下につぶす
-    const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.1, 4.5, 24, 1, false, -Math.PI / 2, Math.PI), hullMat);
-    nose.rotation.x = -Math.PI / 2;
-    nose.scale.set(1, 1, 0.3);
-    nose.position.set(0, 0.08, ZF - 2.3);
-    this.group.add(nose);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 4.3), new THREE.MeshStandardMaterial({ color: 0x4f9a35, roughness: 0.4 }));
-    stripe.position.set(0, 0.62, ZF - 2.2); stripe.rotation.x = 0.13; this.group.add(stripe);
+    // 船体（ドームの下）。床より低く収めて、どの方向を見ても景色をさえぎらない
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x8c9698, roughness: 0.5, metalness: 0.35 });
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.1, 0.7, 72, 1, true), hullMat);
+    collar.scale.set(RX, 1, RZ); collar.position.set(C.x, -0.35, C.z);
+    this.group.add(collar);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 72), greenMat);
+    band.rotation.x = Math.PI / 2; band.scale.set(RX + 0.02, RZ + 0.02, 1); band.position.set(C.x, -0.12, C.z);
+    this.group.add(band);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), hullMat);
+    body.scale.set(3.4, 0.95, 7.2); body.position.set(0, -0.98, 1.4);
+    this.group.add(body);
+    const keel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 9), greenMat);   // 背中の緑の線（後ろへ）
+    keel.position.set(0, -0.06, 5.2); keel.rotation.x = 0.1; this.group.add(keel);
     this.navLights = [];
     for (const sgn of [-1, 1]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 2.2), hullMat);
-      wing.position.set(sgn * (W + 1.6), 0.5, -0.5); wing.rotation.z = sgn * -0.06;
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.1, 2.6), hullMat);
+      wing.position.set(sgn * 4.6, -0.75, 2.4); wing.rotation.set(0, sgn * 0.25, sgn * -0.05);
       this.group.add(wing);
+      const ws = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.02, 0.18), greenMat);
+      ws.position.set(sgn * 4.6, -0.69, 1.6); ws.rotation.y = sgn * 0.25; this.group.add(ws);
       const tip = glowSprite(sgn < 0 ? 0xff3030 : 0x30ff60, 0.8);
-      tip.position.set(sgn * (W + 3.25), 0.45, -0.5);
+      tip.position.set(sgn * 6.35, -0.8, 2.9);
       this.group.add(tip);
       this.navLights.push(tip);
-      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 2.4, 16), darkMat);
-      eng.rotation.x = Math.PI / 2; eng.position.set(sgn * (W + 1.3), 0.25, 0.6); this.group.add(eng);
+      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 2.8, 20), darkMat);
+      eng.rotation.x = Math.PI / 2; eng.position.set(sgn * 1.5, -0.85, 7.4); this.group.add(eng);
+    }
+    // エンジンの噴射（振り返ると下の方に見える）
+    this.engineGlow = [];
+    for (const sgn of [-1, 1]) {
+      const g = glowSprite(0x60c8ff, 2.2);
+      g.position.set(sgn * 1.5, -0.85, 8.9);
+      this.group.add(g); this.engineGlow.push(g);
     }
 
-    // 照明
+    // 照明（天頂の円盤から）
     this.ambient = new THREE.HemisphereLight(0xdfefff, 0x445544, 0.35);
     this.interior.add(this.ambient);
     this.lamps = [];
-    for (const z of [-2.0, 1.0]) {
+    for (const z of [-1.6, 0.9]) {
       const l = new THREE.PointLight(0xfff4e8, 2.5, 9, 1.6);
-      l.position.set(0, H - 0.3, z);
+      l.position.set(0, 2.55, z);
       this.interior.add(l); this.lamps.push(l);
     }
     this.alertLight = new THREE.PointLight(0xff1020, 0, 10, 1.4);
-    this.alertLight.position.set(0, H - 0.25, -0.5);
+    this.alertLight.position.set(0, 2.5, -0.5);
     this.interior.add(this.alertLight);
     this.fxLight = new THREE.PointLight(0xffaa55, 0, 14, 1.5);   // 外の爆発などの照り返し
     this.fxLight.position.set(0, 1.6, -4.5);
@@ -209,7 +212,7 @@ export class Cabin {
     this.guideMat.color.setScalar(0.92);
     this.guide = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.guideMat);
     this.guide.visible = false;
-    this.guideBase = new THREE.Vector3(-1.2, 0.36, ZF + 2.2);
+    this.guideBase = new THREE.Vector3(-1.2, 0.36, -1.2);
     this.interior.add(this.guide);
     this.guideTex = new Map();
     this.guideShake = 0;
@@ -262,6 +265,11 @@ export class Cabin {
     this.lightStripMat.color.copy(hdr('#eaf6ff', strip));
     this.aisleMat.color.copy(hdr(m === 'alert' || m === 'dark' ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : 1.2));
     this.trimMat.color.copy(hdr(m === 'alert' || m === 'dark' ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : 0.5));
+    const red = m === 'alert' || m === 'dark';
+    this.frameMat.color.copy(hdr(red ? '#ff4040' : '#9ef08a', m === 'off' ? 0 : m === 'dark' ? 0.3 : m === 'cruise' ? 0.5 : 0.8));
+    this.glassMat.uniforms.tint.value.set(red ? '#ff8090' : '#9fd8ff');
+    this.glassMat.uniforms.amt.value = m === 'off' ? 0 : m === 'dark' ? 0.5 : m === 'cruise' ? 0.8 : 1;
+    this.engineGlow.forEach((g) => { g.material.opacity = m === 'off' ? 0 : m === 'dark' ? 0.25 + 0.2 * this.r() : 0.9 + 0.1 * Math.sin(t * 40); });
     this.alertLight.intensity = alert;
     this.ambient.intensity = amb;
     this.fxLight.intensity *= Math.exp(-dt * 4);

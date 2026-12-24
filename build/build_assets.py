@@ -185,10 +185,21 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true", help="キャッシュを無視して作り直す")
     ap.add_argument("--no-voice", action="store_true")
-    ap.add_argument("--no-tachie", action="store_true")
+    ap.add_argument("--no-tachie", action="store_true", help="立ち絵は作らず、前回の情報を引き継ぐ")
+    ap.add_argument("--kana", nargs="*", metavar="ID",
+                    help="音声は作らず、VOICEVOX がどう読むか（カナ）を表示する。ID を並べるとその行だけ")
     args = ap.parse_args()
 
     conf = yaml.safe_load((HERE / "lines.yaml").read_text(encoding="utf-8"))
+    if args.kana is not None:
+        client = VoicevoxClient()
+        for ln in conf["lines"]:
+            if args.kana and ln["id"] not in args.kana:
+                continue
+            sp = conf["speakers"][ln["who"]]
+            speaker = sp["styles"][ln.get("style", sp.get("style", "normal"))]
+            print(f"{ln['id']}: {client.kana(ln.get('say', ln['text']), speaker)}")
+        return
     OUT.mkdir(parents=True, exist_ok=True)
 
     voices = {}
@@ -203,6 +214,12 @@ def main() -> None:
     tachie = {}
     if not args.no_tachie:
         tachie = build_tachie(conf, args.force)
+    else:
+        # 立ち絵を作らないときは、前回の data.js にある立ち絵の情報を引き継ぐ
+        prev = OUT / "data.js"
+        if prev.exists():
+            body = prev.read_text(encoding="utf-8").removeprefix("window.ZT_DATA = ").rstrip().rstrip(";")
+            tachie = {who: sp["tachie"] for who, sp in json.loads(body)["speakers"].items() if sp.get("tachie")}
 
     speakers = {}
     for who, sp in conf["speakers"].items():
