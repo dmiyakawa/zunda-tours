@@ -22,7 +22,9 @@ export class Audio {
     const revGain = ctx.createGain(); revGain.gain.value = 0.55;
     this.reverb.connect(revGain).connect(this.master);
 
-    this.music = ctx.createGain(); this.music.gain.value = 0.42; this.music.connect(this.master);
+    this.music = ctx.createGain(); this.music.gain.value = 0.42;
+    this.musicDuck = ctx.createGain(); this.music.connect(this.musicDuck).connect(this.master);   // 台詞の間は少し下げる
+    this.voicesActive = 0;
     this.sfx = ctx.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
     this.voice = ctx.createGain(); this.voice.gain.value = 1.15; this.voice.connect(this.master);
 
@@ -40,6 +42,18 @@ export class Audio {
   }
 
   resume() { return this.ctx.resume(); }
+
+  // 生成した曲の <audio> 要素を作り、ユーザー操作の中で一度だけ消音で再生しておく（iOS などの自動再生の制限への対策）。
+  // 「乗船する」のクリックの中で、await より前に呼ぶ
+  prepareTracks() {
+    this.trackEls = {};
+    for (const [name, tr] of Object.entries(TRACKS)) {
+      const el = document.createElement('audio');
+      el.preload = 'auto'; el.loop = true; el.src = tr.url; el.muted = true;
+      el.play().then(() => { if (!el.wanted) { el.pause(); el.currentTime = 0; } el.muted = false; }).catch(() => { el.muted = false; });
+      this.trackEls[name] = el;
+    }
+  }
   get now() { return this.ctx.currentTime; }
 
   setMuted(m) { this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.now, 0.05); }
@@ -131,6 +145,12 @@ export class Audio {
     }
     const start = this.now + 0.03;
     src.start(start);
+    // 台詞の間は音楽を下げる
+    this.voicesActive++;
+    this.musicDuck.gain.setTargetAtTime(0.55, start, 0.12);
+    src.onended = () => {
+      if (--this.voicesActive <= 0) { this.voicesActive = 0; this.musicDuck.gain.setTargetAtTime(1, this.now + 0.15, 0.5); }
+    };
     if (radio === 'comm') {   // 通信の頭とお尻に短いノイズ
       this.noise({ dest: this.voice, dur: 0.16, gain: 0.12, type: 'bandpass', freq: 2500, q: 0.7, when: 0 });
       this.noise({ dest: this.voice, dur: 0.2, gain: 0.1, type: 'bandpass', freq: 2200, q: 0.7, when: buf.duration + 0.03 });
@@ -201,6 +221,19 @@ export class Audio {
     this.noise({ dest: p, dur: 1.2 + size, gain: g, type: 'lowpass', freq: 2800, freqEnd: 60, attack: 0.004, when });
     this.tone({ dest: p, type: 'sine', freq: 110, freqEnd: 30, dur: 0.8 + size * 0.5, gain: g, when });
     this.noise({ dest: p, dur: 0.3, gain: g * 0.5, type: 'highpass', freq: 1500, when });
+  }
+
+  missile(pan = 0) {   // ミサイルの発射（シュッ）
+    const p = this.ctx.createStereoPanner(); p.pan.value = pan; p.connect(this.sfx);
+    this.noise({ dest: p, dur: 0.9, gain: 0.22, type: 'bandpass', freq: 1800, freqEnd: 5000, q: 1.2, attack: 0.02 });
+    this.tone({ dest: p, type: 'sawtooth', freq: 300, freqEnd: 900, dur: 0.5, gain: 0.04 });
+  }
+
+  beam(dur = 2.5) {   // 主砲のビームがかすめる（低いうなりと高い放電）
+    this.tone({ type: 'sawtooth', freq: 55, freqEnd: 40, dur, gain: 0.35, attack: 0.05 });
+    this.tone({ type: 'square', freq: 110, freqEnd: 70, dur, gain: 0.1, attack: 0.05 });
+    this.noise({ dur, gain: 0.7, type: 'bandpass', freq: 700, freqEnd: 250, q: 0.8, attack: 0.03 });
+    this.noise({ dur: dur * 0.6, gain: 0.25, type: 'highpass', freq: 5000, attack: 0.01 });
   }
 
   hit() {   // 被弾（船体を揺らす衝撃）
@@ -321,16 +354,29 @@ class Sequencer {
     this.step = 0;
     this.nextTime = 0;
     this.bus = null;
+    this.tracks = {};
+    this.pausedAt = {};
     setInterval(() => this.tick(), 25);
   }
 
-  play(name, fade = 1.5) {
+  // name: TRACKS（音楽生成 AI で作った曲）か SONGS（その場で合成する曲）の名前。
+  // resume: 前に止めたところから続ける（TRACKS のみ）
+  play(name, fade = 1.5, { resume = false } = {}) {
     const a = this.a, ctx = a.ctx;
     if (this.bus) {
-      const old = this.bus;
+      const old = this.bus, oldEl = this.trackName ? this.tracks[this.trackName] : null;
+      if (oldEl) { this.pausedAt[this.trackName] = oldEl.el.currentTime; oldEl.el.wanted = false; }
       old.gain.setTargetAtTime(0, a.now, fade / 3);
-      setTimeout(() => old.disconnect(), fade * 2000 + 500);
+      setTimeout(() => {
+        if (oldEl && !oldEl.el.wanted) oldEl.el.pause();   // そのあいだに同じ曲が再開されていたら止めない
+        try { oldEl?.node.disconnect(old); } catch (e) { /* */ }
+        old.disconnect();
+      }, fade * 2000 + 500);
     }
+    this.trackName = null;
+    const tr = name && TRACKS[name];
+    if (tr && this.tracks[name]?.ready) return this.playTrack(name, tr, fade, resume);
+    if (tr) name = tr.fallback;   // 曲が読み込めていなければ合成の曲で代用
     this.song = name ? SONGS[name] : null;
     if (!this.song) { this.bus = null; return; }
     this.bus = ctx.createGain();
@@ -348,8 +394,50 @@ class Sequencer {
 
   stop(fade = 1) { this.play(null, fade); }
 
+  // 生成した曲（mp3）は <audio> 要素で少しずつ再生し、Web Audio の音量調整につなぐ。
+  // （曲全体を AudioBuffer に展開すると数百 MB になり、重い場面で音声の処理が詰まることがあった）
+  preload() {
+    const ctx = this.a.ctx;
+    return Promise.all(Object.entries(TRACKS).map(([name, tr]) => new Promise((res) => {
+      let el = this.a.trackEls?.[name];
+      if (!el) { el = document.createElement('audio'); el.preload = 'auto'; el.loop = true; el.src = tr.url; }
+      const node = ctx.createMediaElementSource(el);
+      const t = { name, el, node, ready: false };
+      this.tracks[name] = t;
+      const ok = () => { t.ready = true; res(); };
+      if (el.readyState >= 3) ok();
+      else {
+        el.addEventListener('canplay', ok, { once: true });
+        el.addEventListener('error', () => { console.warn('track', name, el.error); res(); }, { once: true });
+      }
+    })));
+  }
+
+  playTrack(name, tr, fade, resume) {
+    const a = this.a, ctx = a.ctx;
+    const t = this.tracks[name];
+    this.song = { track: name };
+    this.bus = ctx.createGain();
+    this.bus.gain.setValueAtTime(0.0001, a.now);
+    this.bus.gain.exponentialRampToValueAtTime(tr.gain ?? 1, a.now + Math.max(0.05, fade));
+    this.bus.connect(a.music);
+    try { t.node.disconnect(); } catch (e) { /* */ }
+    t.node.connect(this.bus);
+    t.el.currentTime = resume ? (this.pausedAt[name] ?? 0) : (tr.offset ?? 0);
+    t.el.wanted = true;
+    if (a.ctx.state === 'running') t.el.play().catch((e) => { if (e.name !== 'AbortError') console.warn('track play', e); });
+    this.trackName = name;
+  }
+
+  // 一時停止（AudioContext を止めるとき）に曲も止める
+  setPaused(p) {
+    const t = this.trackName && this.tracks[this.trackName];
+    if (!t) return;
+    if (p) t.el.pause(); else t.el.play().catch(() => {});
+  }
+
   tick() {
-    if (!this.song || this.a.ctx.state !== 'running') return;
+    if (!this.song || this.song.track || this.a.ctx.state !== 'running') return;
     const spb = 60 / this.song.bpm / 4;
     while (this.nextTime < this.a.now + 0.15) {
       const bar = Math.floor(this.step / 16), s = this.step % 16;
@@ -478,6 +566,16 @@ const C = {
   Cmaj9: [48, 55, 59, 62, 64], Am9: [45, 52, 55, 59, 60], Fmaj9: [41, 48, 52, 55, 57], G6: [43, 50, 52, 55, 59],
   Dm: [50, 53, 57], Bb: [46, 50, 53], Gm: [43, 46, 50], A: [45, 49, 52],
   Em: [52, 55, 59], Cmaj: [48, 52, 55], D: [50, 54, 57], B: [47, 51, 54],
+};
+
+// 音楽生成 AI（ACE Music v1 Flash）で作った曲。build/music.sh で作り、assets/gen/music/ に置く。
+// 読み込めなければ fallback の合成曲を使う。開始（lobby）と終わり（triumph, 帰路の cruise）は合成曲のまま
+const TRACKS = {
+  depart: { url: 'assets/gen/music/depart.mp3', gain: 1.0, fallback: 'cruise' },    // 出港
+  scenic: { url: 'assets/gen/music/scenic.mp3', gain: 1.0, fallback: 'cruise' },    // 遊覧
+  danger: { url: 'assets/gen/music/danger.mp3', gain: 1.0, fallback: 'danger' },    // 襲撃
+  dark: { url: 'assets/gen/music/dark.mp3', gain: 1.0, fallback: 'dark' },          // 漆黒のめたん
+  escape: { url: 'assets/gen/music/escape.mp3', gain: 1.0, fallback: 'escape' },    // 救出・脱出
 };
 
 const SONGS = {

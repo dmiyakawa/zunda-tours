@@ -58,7 +58,7 @@ export class BattleshipInterior {
     this.coreMat = new THREE.MeshBasicMaterial({ color: hdr('#ff3c96', 1.5) });
     this.coreBall = new THREE.Mesh(new THREE.SphereGeometry(26, 48, 32), this.coreMat);
     core.add(this.coreBall);
-    this.coreGlow = glowSprite(0xff3c96, 160, 0.8);
+    this.coreGlow = glowSprite(0xff3c96, 160, 0.55);
     core.add(this.coreGlow);
     this.coreRings = [];
     for (let i = 0; i < 3; i++) {
@@ -210,12 +210,12 @@ export class BattleshipInterior {
 
     // 出口の光
     const endF = this.frameAt(1);
-    const exitMat = new THREE.MeshBasicMaterial({ color: hdr('#cfe8ff', 5), side: THREE.DoubleSide });
+    const exitMat = new THREE.MeshBasicMaterial({ color: hdr('#cfe8ff', 3), side: THREE.DoubleSide });
     const exit = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), exitMat);
     exit.position.copy(endF.p).addScaledVector(endF.T, 2);
     exit.lookAt(endF.p);
     this.group.add(exit);
-    this.exitGlow = glowSprite(0xcfe8ff, 120, 1);
+    this.exitGlow = glowSprite(0xcfe8ff, 120, 0.55);
     this.exitGlow.position.copy(endF.p).addScaledVector(endF.T, -10);
     this.group.add(this.exitGlow);
 
@@ -241,7 +241,7 @@ export class BattleshipInterior {
   setState(s) {
     this.state = s;
     if (s === 'burning') {
-      this.coreMat.color.copy(hdr('#ff6a20', 2.5));
+      this.coreMat.color.copy(hdr('#ff6a20', 1.6));
       this.coreGlow.material.color.set(0xff6a20);
       this.coreLight.color.set(0xff5010);
       this.hallHemi.color.set(0xaa5030); this.hallHemi.intensity = 0.25;

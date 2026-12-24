@@ -1,8 +1,9 @@
 # ずんだツアーズ（宇宙遊覧ライド風デモ）
 
-近未来の宇宙船で遊覧するライド・アトラクション風の Web アプリ。three.js でその場で描画し、
-効果音と BGM は Web Audio でその場で合成する。台詞は VOICEVOX で事前に作った音声を使う。
-操作はできないが、ドラッグ（タッチ・矢印キー）で周りを見渡せる。船室は全周ガラス張りのドームなので、どの方向にも景色が見える。約 6 分半。
+近未来の宇宙船で遊覧するライド・アトラクション風の Web アプリ。three.js でその場で描画する。
+主な機体（ずんだ号・漆黒のめたんの戦艦・コバコ号）は Blender のスクリプトで作った glTF モデル。
+台詞は VOICEVOX、中盤の BGM 5 曲は ACE Music v1 Flash で事前に作ったもの。開始・終わりの BGM と効果音は Web Audio でその場で合成する。
+操作はできないが、ドラッグ（タッチ・矢印キー）で周りを見渡せる。船室は全周ガラス張りのドームなので、どの方向にも景色が見える。約 7 分半。
 
 登場人物: ずんだもん（添乗員）、春日部つむぎ（運航管理・船内通信）、漆黒のめたん（戦艦）、ブイブイ・コバコ（配送船）
 
@@ -17,7 +18,14 @@ systemctl --user start voicevox-engine          # tts/systemd/README.md
 tts/.venv/bin/python zunda-tour/build/build_assets.py
 systemctl --user stop voicevox-engine
 
-# 3) 静的ファイルとして配信して開く（file:// では音声の fetch ができない）
+# 3) 3D モデルを作る（web/assets/gen/models/*.glb。git 管理外。Blender 5.x）
+for m in zundago battleship kobako; do blender -b --factory-startup -P zunda-tour/build/blender/$m.py; done
+
+# 4) 中盤の BGM を作る（web/assets/gen/music/*.mp3。git 管理外。ACE Music のサービスと ffmpeg が要る）
+acemusic service start --models ~/.local/share/acemusic/models
+zunda-tour/build/music.sh
+
+# 5) 静的ファイルとして配信して開く（file:// では音声の fetch ができない）
 cd zunda-tour/web && python3 -m http.server 8765
 # → http://127.0.0.1:8765/
 ```
@@ -27,18 +35,24 @@ cd zunda-tour/web && python3 -m http.server 8765
 - 読み間違いは `lines.yaml` の `say`（読み上げ用の文字列）で直す。`build_assets.py --kana [ID ...]` で VOICEVOX がどう読むかをカナで確かめられる
   （例: 「環」をタマキ、「母星」をハハボシと読んでいたので、`say` では「わ」「ぼせい」と書いている）
 
+- モデルや BGM がなくても動く（モデルは手続き生成の簡易版、BGM は合成の曲に切り替わる）
+- `blender/*.py` は `-- 出力.glb プレビュー.png` と引数を付けると、出力先を変え Workbench のプレビュー画像も書き出す（引数なしなら `web/assets/gen/models/` へ）
+- `music.sh --seeds` で seed 違いの候補を `.local/out/20261224_001/music/` に作る。採用した seed はスクリプト内の `SEED`
+
 ## 構成
 
 | パス | 中身 |
 |---|---|
 | `build/lines.yaml` | 台詞（字幕・読み・表情・声の調整）と話者の設定 |
 | `build/build_assets.py` | VOICEVOX で音声（mp3）と口パク用のタイミング、PSD から表情ごとの立ち絵（webp）を作り、`web/assets/gen/data.js` に一覧を書く |
-| `build/fetch_vendor.sh` | three.js を npm レジストリから取ってくる |
+| `build/fetch_vendor.sh` | three.js を npm レジストリから取ってくる（GLTFLoader を含む） |
+| `build/blender/` | Blender（bpy）で機体のモデルを作り glb に書き出すスクリプト。`common.py` に形状づくりの部品。マテリアル名と Empty（エンジン・砲塔・点滅灯などの位置）を JS 側が使う |
+| `build/music.sh` | ACE Music で BGM（出港・遊覧・襲撃・めたん・脱出）を作り、音量をそろえて mp3 にする |
 | `web/js/story.js` | シナリオ。章ごとに setup（その章から始めるための状態づくり）と run（本編） |
-| `web/js/main.js` | 描画ループ、ポストエフェクト（ブルーム・色収差・ビネット）、見回し操作、進行役（時間は AudioContext の時計に従うので一時停止で全部止まる） |
-| `web/js/audio.js` | 台詞の再生（通信は無線っぽく加工）、効果音の合成、BGM のステップシーケンサ |
+| `web/js/main.js` | 描画ループ、ポストエフェクト（ブルーム・色収差・ビネット・放射状ブラー・集中線・反転の衝撃コマ）、見回し操作、進行役（時間は AudioContext の時計に従うので一時停止で全部止まる） |
+| `web/js/audio.js` | 台詞の再生（通信は無線っぽく加工、台詞の間は BGM を下げる）、効果音の合成、BGM（生成した曲の再生と、合成曲のステップシーケンサ） |
 | `web/js/ui.js` | 通信ウィンドウ（顔の切り出し・口パク・まばたき）、字幕、フェード |
-| `web/js/world/` | 船室、宇宙（星雲・星・恒星・惑星2つ）、発着所、戦艦、コバコ号、戦艦内部と脱出通路、爆発などの効果 |
+| `web/js/world/` | 船室、宇宙（星雲・星・恒星・惑星2つ）、発着所、戦艦、コバコ号、戦艦内部と脱出通路、爆発・ミサイル・ビームなどの効果。`models.js` が glb を読み、マテリアルの差し替えとパネル模様（三方向投影）を担う |
 
 ## 確認用の URL パラメータ
 
@@ -48,5 +62,6 @@ cd zunda-tour/web && python3 -m http.server 8765
 
 ## クレジット
 
-VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ、立ち絵：坂本アヒル。
+VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ、立ち絵：坂本アヒル、
+BGM（中盤）：ACE Music v1 Flash で生成。
 いずれも各キャラクターの利用規約に従う（tts/profiles/*.yaml に出典と規約の URL）。終了画面にも表示している。

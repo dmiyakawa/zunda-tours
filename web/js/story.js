@@ -86,7 +86,7 @@ class Ride {
   right() { return V(1, 0, 0).applyQuaternion(this.ship.quaternion); }
   upv() { return V(0, 1, 0).applyQuaternion(this.ship.quaternion); }
   // 船のローカル座標 -> ワールド座標
-  local(x, y, z) { return V(x, y, z).applyMatrix4(this.ship.matrixWorld); }
+  local(x, y, z) { this.ship.updateMatrixWorld(); return V(x, y, z).applyMatrix4(this.ship.matrixWorld); }
 }
 
 // 揺さぶり（被弾など）
@@ -114,6 +114,45 @@ function cabinSparks(D, n = 2) {
     W.effects.sparkBurst(p, 25, 2.5, 0.035);
   }
   D.audio.sparks();
+}
+
+// コバコ号を、船から見た位置 (x, y, z) へ寄せる。船が動いた分は一緒に動かすので、船が速くても後ろに遅れない
+function kbFollow(ride, kb, x, y, z, k, dt) {
+  const sp = ride.ship.position, last = kb.userData.lastShip;
+  if (last && last.distanceToSquared(sp) < 1e6) kb.position.add(sp.clone().sub(last));
+  kb.userData.lastShip = sp.clone();
+  kb.position.lerp(ride.local(x, y, z), 1 - Math.exp(-dt * k));
+}
+
+// ---------------------------------------------------------------- ドバガキ系の画面演出
+// 衝撃コマ（数フレームだけ白黒に抜く）＋中心への放射ブラー。at を渡すとそこを中心に
+function impact(D, k = 1, at = null) {
+  const u = D.W.fxPass.uniforms;
+  setCenter(D, at);
+  u.invert.value = 1;
+  D.tween(0.09 + 0.04 * k, (x) => { u.invert.value = x < 0.6 ? 1 : 0; }, (x) => x);
+  D.tween(0.7, (x) => { u.zoom.value = Math.max(u.zoom.value * 0.5, 0.22 * k * (1 - x) * (1 - x)); }, (x) => x);
+}
+// 集中線を to まで dur 秒で
+function speedLines(D, to, dur = 0.8) {
+  const u = D.W.fxPass.uniforms, from = u.speedLines.value;
+  return D.tween(dur, (x) => { u.speedLines.value = lerp(from, to, x); }, easeInOut);
+}
+function zoomBlur(D, to, dur = 0.8) {
+  const u = D.W.fxPass.uniforms, from = u.zoom.value;
+  return D.tween(dur, (x) => { u.zoom.value = lerp(from, to, x); }, easeInOut);
+}
+// 放射ブラー・集中線の中心を、ワールド座標の点が画面に映る位置に
+function setCenter(D, at) {
+  const c = D.W.fxPass.uniforms.center.value;
+  if (!at) { c.set(0.5, 0.5); return; }
+  const v = at.clone().project(D.W.camera);
+  if (v.z > 1 || Math.abs(v.x) > 1.5 || Math.abs(v.y) > 1.5) { c.set(0.5, 0.5); return; }
+  c.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+}
+function resetFx(D) {
+  const u = D.W.fxPass.uniforms;
+  u.zoom.value = 0; u.speedLines.value = 0; u.invert.value = 0; u.center.value.set(0.5, 0.5);
 }
 
 // ---------------------------------------------------------------- 章
@@ -146,6 +185,7 @@ export const CHAPTERS = [
       await D.wait(2.0);
       await D.say('z_welcome');
       await D.say('z_intro');
+      await D.say('z_dome');
       await D.say('z_belt');
       await D.say('z_look');
       await D.say('z_food');
@@ -170,7 +210,7 @@ export const CHAPTERS = [
     },
     async run(D) {
       const W = D.W, A = D.audio, ride = D.ride;
-      A.seq.play('cruise', 4);
+      A.seq.play('depart', 3);
       await D.say('z_engine', { gap: 0.1 });
       // クランプ解除
       A.clunk();
@@ -229,7 +269,7 @@ export const CHAPTERS = [
       await D.say('t_report', { gap: 0.3 });
       await D.say('z_ok', { gap: 0.8 });
       W.cabin.screenInfo.blips = [];
-      A.seq.play('cruise', 3);
+      A.seq.play('depart', 3, { resume: true });
       await D.say('z_sorry', { gap: 1.0 });
       await flight;
       // ワープ
@@ -242,12 +282,16 @@ export const CHAPTERS = [
       A.warpCharge(3.6);
       W.warp.group.visible = true;
       fov(D, baseFov() + 18, 3.6);
+      setCenter(D, null);
+      speedLines(D, 0.7, 3.6); zoomBlur(D, 0.05, 3.6);
       D.tween(3.6, (k) => { W.warp.set(4000 * k * k, 40 + 400 * k * k, 0); W.shake.base = 0.05 + k * 0.6; }, (x) => x);
       await D.wait(3.6);
       await sayWarp;
       // 突入
       A.warpBoom();
-      D.ui.flash(1, 2.2, '#cfe6ff');
+      D.ui.flash(0.8, 2.2, '#cfe6ff');
+      impact(D, 1.2);
+      speedLines(D, 0.5, 1.5); zoomBlur(D, 0.03, 1.5);
       W.setLocation('warp');
       W.warp.set(9000, 700, 1);
       W.shake.amp = 3; W.shake.base = 0.5;
@@ -300,11 +344,12 @@ export const CHAPTERS = [
       W.warp.set(9000, 700, 1);
       D.tween(1.6, (k) => { W.warp.set(9000 * (1 - k), 700 * (1 - k), 1 - k); }, easeOut).then(() => { W.warp.set(0, 0, 0); });
       fov(D, baseFov(), 2.0);
+      speedLines(D, 0, 1.8); zoomBlur(D, 0, 1.8);
       A.ambient.rumble(0, 1.5);
       A.ambient.engine(0.45, 3);
       W.shake.base = 0.04;
       W.shake.amp = 1.5;
-      A.seq.play('cruise', 3);
+      A.seq.play('scenic', 3);
       const flight = ride.follow(D.scenicPath, 62, { ease: (k) => k, bank: 0.8 });
       await D.wait(2.5);
       await D.say('z_arrive', { gap: 1.0 });
@@ -391,15 +436,55 @@ export const CHAPTERS = [
           A.laser((R() - 0.5) * 1.5, 0.08);
         }
       });
+      // ミサイルの群れ（渦巻く白煙を引いて、船のまわりに殺到する）
+      let boomSnd = 0;
+      const swarm = (n) => {
+        const up = V(0, 1, 0).applyQuaternion(bs.quaternion);
+        for (let i = 0; i < n; i++) {
+          const tr = turrets[Math.floor(R() * turrets.length)];
+          const from = tr.getWorldPosition(V());
+          const toShip = ride.ship.position.clone().sub(from).normalize();
+          const vel = up.clone().multiplyScalar(250 + R() * 300).add(W.effects.randDir(V()).multiplyScalar(320)).addScaledVector(toShip, 150);
+          const off = V((R() < 0.5 ? -1 : 1) * (35 + R() * 110), (R() - 0.4) * 90, -(60 + R() * 260));
+          W.effects.missile(from, vel, (out) => out.copy(ride.local(off.x, off.y, off.z)), {
+            speed: 1000 + R() * 300, turn: 2.4 + R(), fuse: 3.2 + R() * 2.2, spiral: 4 + R() * 8, size: 10 + R() * 5,
+            onExplode: (p) => {
+              const t = D.t;
+              if (t - boomSnd > 0.12) { boomSnd = t; A.explosion(0.7, 0, clamp(ride.right().dot(p.clone().sub(ride.ship.position).normalize()), -1, 1)); }
+              if (p.distanceTo(ride.ship.position) < 120) jolt(D, 0.25);
+            },
+          });
+          setTimeout(() => A.missile((R() - 0.5) * 1.2), i * 40);
+        }
+      };
+      swarm(12);
+      speedLines(D, 0.3, 0.6);
       await D.wait(1.5);
-      await D.say('z_fire', { gap: 0.4 });
+      swarm(10);
+      await D.say('z_fire', { gap: 0.2 });
       ride.free.yawRate = 0.3; ride.free.roll = 0.75; ride.free.pitchRate = -0.08;
-      await D.wait(1.6);
+      swarm(14);
+      // 主砲のビームがすぐ横をかすめる
+      await D.wait(0.6);
+      {
+        const from = bs.localToWorld(bs.userData.mouthPos.clone());
+        const near = ride.local(75, 30, -60);
+        const to = from.clone().add(near.clone().sub(from).normalize().multiplyScalar(14000));
+        W.effects.beam(from, to, { radius: 34, duration: 2.4 });
+        A.beam(2.4);
+        jolt(D, 0.8);
+        impact(D, 0.7, near);
+        D.ui.flash(0.25, 3, '#ffb0d8');
+        W.cabin.fxLight.color.set(0xff60b0); W.cabin.fxLight.intensity = 80;
+        D.tween(0.4, () => {}).then(() => W.cabin.fxLight.color.set(0xffaa55));
+      }
+      await D.wait(1.0);
       // 被弾
       const hit = async (k = 1) => {
         A.hit();
         jolt(D, k);
         D.ui.flash(0.35 * k, 4, '#ffd0a0');
+        impact(D, k);
         W.cabin.fxLight.intensity = 60;
         W.fxPass.uniforms.glitch.value = 0.6 * k;
         D.tween(0.6, (x) => { W.fxPass.uniforms.glitch.value = 0.6 * k * (1 - x); });
@@ -417,6 +502,7 @@ export const CHAPTERS = [
       await hit(1.3);
       // 機関停止・めたんからの通信
       volley.stop();
+      speedLines(D, 0, 1.0);
       ride.free.yawRate = 0; ride.free.roll = 0; ride.free.pitchRate = 0; ride.free.tSpeed = 60; ride.free.accel = 0.6;
       W.shake.base = 0.12;
       A.ambient.engine(0.25, 2);
@@ -477,6 +563,7 @@ export const CHAPTERS = [
         beam.scale.set(60, d.length() + 30, 60);
       });
       D.tween(1.5, (k) => { beam.userData.uniforms.strength.value = k; });
+      setCenter(D, null); speedLines(D, 0.35, 6);
       jolt(D, 0.6);
       W.shake.base = 0.4;
       W.cabin.setMode('alert');
@@ -536,14 +623,20 @@ export const CHAPTERS = [
       await D.wait(0.8);
       // 砲のチャージ
       A.charge(7.5);
-      D.tween(7.5, (k) => { charge = k; W.shake.base = 0.1 + k * 0.9; W.fxPass.uniforms.tintAmount.value = k * 0.25; W.fxPass.uniforms.tint.value.set(1, 0.3, 0.6); }, easeIn);
+      D.tween(7.5, (k) => {
+        charge = k; W.shake.base = 0.1 + k * 0.9; W.fxPass.uniforms.tintAmount.value = k * 0.25; W.fxPass.uniforms.tint.value.set(1, 0.3, 0.6);
+        setCenter(D, W.interior.core.getWorldPosition(V()));
+        W.fxPass.uniforms.zoom.value = 0.14 * k; W.fxPass.uniforms.speedLines.value = 0.8 * k;
+      }, easeIn);
       await D.wait(4.6);
       A.seq.stop(0.5);
       await D.say('z_scream', { gap: 0 });
       // 暗転
-      D.ui.flash(1, 1.2, '#ffb0e0');
+      impact(D, 1.5);
+      D.ui.flash(0.8, 1.2, '#ffb0e0');
       A.explosion(3);
       await D.wait(0.15);
+      resetFx(D);
       D.ui.fade(1, 0);
       upd.stop();
       A.ambient.silence(0.05);
@@ -588,9 +681,15 @@ export const CHAPTERS = [
       W.interior.setState('burning');
       W.cabin.setMode('dark');
       W.cabin.guide.visible = true;
-      D.ui.flash(0.8, 1.5, '#ffb070');
+      D.ui.flash(0.6, 1.5, '#ffb070');
       D.ui.fade(0, 1.5);
       jolt(D, 1.2);
+      impact(D, 1.4, W.interior.core.getWorldPosition(V()));
+      {
+        const c = W.interior.core.getWorldPosition(V());
+        W.effects.explode(c, 40, { debris: 30, color: 0xff7030 });
+        W.effects.shockwave(c, { radius: 400, duration: 1.4, normal: V(0, 0, 1) });
+      }
       A.seq.play('escape', 1.5);
       A.ambient.rumble(0.7, 1);
       A.ambient.engine(0.5, 1);
@@ -710,6 +809,7 @@ export const CHAPTERS = [
           W.effects.sparkBurst(fs.p.clone().addScaledVector(fs.U, 11).addScaledVector(fs.R, (R() - 0.5) * 24), 30, 25, 0.25);
         }
       });
+      setCenter(D, null); speedLines(D, 0.5, 2.0); zoomBlur(D, 0.035, 2.0);
       // 通路を進む
       const run = D.tween(28, (k) => { u = k; }, (k) => (k < 0.15 ? k * k / 0.3 : k - 0.075) / 0.925);
       await D.wait(2.0);
@@ -721,6 +821,8 @@ export const CHAPTERS = [
         W.effects.explode(fe.p.clone().addScaledVector(fe.U, 6), 20, { debris: 20 });
         A.explosion(2.0);
         jolt(D, 1.0);
+        impact(D, 0.9);
+        D.tween(0.8, () => {}).then(() => { setCenter(D, null); zoomBlur(D, 0.035, 0.3); });
         W.fxPass.uniforms.glitch.value = 0.4;
         D.tween(0.5, (x) => { W.fxPass.uniforms.glitch.value = 0.4 * (1 - x); });
       };
@@ -734,7 +836,8 @@ export const CHAPTERS = [
       chase.stop();
       // 外へ
       A.whoosh(1.2, 0.6, true);
-      D.ui.flash(1, 1.5, '#ffffff');
+      D.ui.flash(0.75, 1.5, '#ffffff');
+      speedLines(D, 0, 1.5); zoomBlur(D, 0, 1.5);
     },
   },
 
@@ -779,8 +882,7 @@ export const CHAPTERS = [
       W.shake.base = 0.15;
       // コバコ号は少し前を飛ぶ
       const kbUpd = D.every((t, dt) => {
-        const target = ride.local(18 + Math.sin(t * 0.7) * 2, 3 + Math.sin(t * 1.1) * 1.5, -70);
-        kb.position.lerp(target, 1 - Math.exp(-dt * 3.6));
+        kbFollow(ride, kb, 18 + Math.sin(t * 0.7) * 2, 3 + Math.sin(t * 1.1) * 1.5, -70, 3.6, dt);
         kb.quaternion.slerp(ride.ship.quaternion, 1 - Math.exp(-dt * 3.6));
       });
       kb.position.copy(ride.local(18, 3, -120));
@@ -789,7 +891,7 @@ export const CHAPTERS = [
       const hull = (s = 1) => bs.localToWorld(V((R() - 0.5) * 300 * s, (R() - 0.4) * 200 * s, (R() - 0.5) * 1300 * s));
       const chain = D.every((t, dt) => {
         if (R() < dt * 9) {
-          W.effects.explode(hull(), 40 + R() * 60, { debris: 8, light: false, smoke: R() < 0.3 });
+          W.effects.explode(hull(), 40 + R() * 60, { debris: 8, light: false, smoke: R() < 0.3, flare: R() < 0.35 });
           if (R() < 0.4) A.explosion(1.2, 0, (R() - 0.5));
         }
       });
@@ -810,18 +912,22 @@ export const CHAPTERS = [
       // 大爆発
       A.seq.stop(0.5);
       A.bigExplosion();
-      D.ui.flash(1, 0.8, '#fff2e0');
+      D.ui.flash(0.7, 0.8, '#fff2e0');
+      impact(D, 1.8, center);
+      W.effects.flare(center, 260, 0xffc890, { life: 1.6, stretch: 30 });
+      W.effects.shockwave(center, { radius: 11000, duration: 6, normal: V(-0.1, 1, 0.3).normalize(), color: '#80c0ff' });
       const fb = W.fireball;
       fb.visible = true; fb.position.copy(center);
       W.effects.shockwave(center, { radius: 7000, duration: 4.5, normal: V(0.2, 1, 0.1).normalize() });
       W.effects.shockwave(center, { radius: 4500, duration: 3.5, normal: V(1, 0.3, 0.2).normalize(), color: '#ff90c0' });
-      for (let i = 0; i < 14; i++) W.effects.explode(hull(0.8), 120 + R() * 120, { debris: 20, light: false, smoke: false, sparks: false });
+      for (let i = 0; i < 14; i++) W.effects.explode(hull(0.8), 120 + R() * 120, { debris: 20, light: false, smoke: false, sparks: false, flare: false });
       await D.wait(0.25);
       bs.visible = false;
       D.tween(6.5, (k) => { const s = 150 + 1500 * easeOut(k); fb.scale.setScalar(s); fb.userData.uniforms.p.value = k; }).then(() => { fb.visible = false; });
       await D.wait(1.6);
       // 衝撃波が届く
       jolt(D, 1.6);
+      impact(D, 1.0);
       W.shake.base = 0.5;
       A.ambient.rumble(1.0, 0.3);
       W.cabin.flicker = 1.0;
@@ -849,8 +955,7 @@ export const CHAPTERS = [
       D.ride.startFree(150);
       const kb = W.kobako;
       D.kbUpd = D.every((t, dt) => {
-        const target = D.ride.local(18 + Math.sin(t * 0.7) * 2, 3 + Math.sin(t * 1.1) * 1.5, -70);
-        kb.position.lerp(target, 1 - Math.exp(-dt * 3.6));
+        kbFollow(D.ride, kb, 18 + Math.sin(t * 0.7) * 2, 3 + Math.sin(t * 1.1) * 1.5, -70, 3.6, dt);
         kb.quaternion.slerp(D.ride.ship.quaternion, 1 - Math.exp(-dt * 3.6));
       });
       W.kobako.position.copy(D.ride.local(18, 3, -70));
@@ -865,8 +970,7 @@ export const CHAPTERS = [
       // コバコ号が右の窓の横に並ぶ
       D.kbUpd?.stop();
       const side = D.every((t, dt) => {
-        const target = ride.local(15 + Math.sin(t * 0.7) * 1.5, 0.5 + Math.sin(t * 1.1) * 1.0, -6);
-        kb.position.lerp(target, 1 - Math.exp(-dt * 1.8));
+        kbFollow(ride, kb, 26 + Math.sin(t * 0.7) * 1.5, 0.5 + Math.sin(t * 1.1) * 1.0, -12, 1.8, dt);
         kb.quaternion.slerp(ride.ship.quaternion, 1 - Math.exp(-dt * 3.0));
       });
       await D.wait(2.5);
@@ -878,8 +982,7 @@ export const CHAPTERS = [
       side.stop();
       // コバコ号が前に出て、一緒にワープ
       const lead = D.every((t, dt) => {
-        const target = ride.local(0, 6, -60);
-        kb.position.lerp(target, 1 - Math.exp(-dt * 1.2));
+        kbFollow(ride, kb, 0, 6, -60, 1.2, dt);
         kb.quaternion.slerp(ride.ship.quaternion, 1 - Math.exp(-dt * 3.0));
       });
       await D.wait(2.0);
@@ -890,11 +993,14 @@ export const CHAPTERS = [
       A.warpCharge(3.0);
       W.warp.group.visible = true;
       fov(D, baseFov() + 18, 3.0);
+      setCenter(D, null); speedLines(D, 0.7, 3.0); zoomBlur(D, 0.05, 3.0);
       D.tween(3, (k) => { W.warp.set(4000 * k * k, 40 + 400 * k * k, 0); W.shake.base = 0.04 + k * 0.5; });
       const bye = D.say('z_bye2', { gap: 0 });
       await D.wait(3.0);
       A.warpBoom();
-      D.ui.flash(1, 1.5, '#e0f0ff');
+      D.ui.flash(0.8, 1.5, '#e0f0ff');
+      impact(D, 1.2);
+      speedLines(D, 0.45, 1.5); zoomBlur(D, 0.03, 1.5);
       W.setLocation('warp');
       kb.visible = false;
       lead.stop();
@@ -903,6 +1009,7 @@ export const CHAPTERS = [
       await D.wait(2.0);
       A.seq.stop(4);
       D.ui.fade(1, 3);
+      speedLines(D, 0, 3); zoomBlur(D, 0, 3);
       A.ambient.engine(0, 3);
       A.ambient.rumble(0, 3);
       await D.wait(3.5);

@@ -65,6 +65,10 @@ lines:
     who: zundamon
     text: 本日は、ここずんだポート第三埠頭を出発し、ワープ航法で銀河の名所をめぐる遊覧飛行をお楽しみいただきます。
     say: 本日は、ここずんだポート第三ふとうを出発し、ワープ航法で銀河の名所をめぐる遊覧飛行をお楽しみいただきます。
+  - id: z_dome
+    who: zundamon
+    face: happy
+    text: 本日ご乗船のずんだ号は、遊覧専用の全天周モニターを搭載。前も横も後ろも、宇宙をまるごとお楽しみいただけます。
   - id: z_belt
     who: zundamon
     face: convinced

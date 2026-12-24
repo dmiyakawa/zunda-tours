@@ -1,6 +1,7 @@
 // 発着所（ステーションの格納庫）、戦艦、配送船コバコ号。
 import * as THREE from 'three';
 import { canvasTexture, panelTexture, hdr, rng, glowSprite } from './common.js';
+import { adoptModel, triplanar } from './models.js';
 
 const box = (w, h, d, mat, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -65,7 +66,7 @@ export function makeSpaceport() {
   g.add(ribs);
 
   // 天井の照明
-  const lampMat = new THREE.MeshBasicMaterial({ color: hdr('#f2f8ff', 2.2) });
+  const lampMat = new THREE.MeshBasicMaterial({ color: hdr('#f2f8ff', 1.5) });
   const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.3, 1), lampMat, 64);
   let li = 0;
   for (let z = Z0 - 12; z > Z1 + 4; z -= 16) {
@@ -239,7 +240,7 @@ export function makeShuttle(color, r = Math.random) {
 
 // ---------------------------------------------------------------- 戦艦（漆黒のめたん号）
 // 艦首が -Z。長さはおよそ 1400。
-export function makeBattleship() {
+export function makeBattleship(model = null) {
   const g = new THREE.Group();
   const r = rng(66);
   const hullT = panelTexture({ w: 1024, h: 1024, base: '#3a3644', line: 'rgba(0,0,0,.7)', seed: 61, cells: 16, lights: 900, lightColor: '#ff4fa0', grime: 0.4 });
@@ -247,6 +248,7 @@ export function makeBattleship() {
   const hullMat = new THREE.MeshStandardMaterial({ map: hullT.color, emissiveMap: hullT.emissive, emissive: hdr('#ffffff', 2.4), roughness: 0.45, metalness: 0.75, color: 0x9a90a8 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x15131a, roughness: 0.5, metalness: 0.8 });
   const glowMat = new THREE.MeshBasicMaterial({ color: hdr('#ff2f8a', 3) });
+  if (model) return battleshipFromModel(model, hullT, darkMat, glowMat);
 
   // 主船体: 六角柱を先細りにして平たくつぶす
   const hull = new THREE.Mesh(new THREE.CylinderGeometry(40, 150, 1400, 6, 8), hullMat);
@@ -331,8 +333,35 @@ export function makeBattleship() {
   return outer;
 }
 
+// Blender で作った戦艦（build/blender/battleship.py）
+function battleshipFromModel(model, hullT, darkMat, glowMat) {
+  const g = new THREE.Group();
+  const hullMat = triplanar(new THREE.MeshStandardMaterial({ map: hullT.color, emissiveMap: hullT.emissive, emissive: hdr('#ffffff', 1.3),
+    roughness: 0.42, metalness: 0.75, color: 0xa89cb8 }), 1 / 420);
+  const marks = adoptModel(model, {
+    hull: hullMat, hull_dark: darkMat, glow: glowMat,
+    engine_core: new THREE.MeshBasicMaterial({ color: hdr('#ff60b0', 4) }),
+  });
+  g.add(model);
+  model.updateMatrixWorld(true);
+  const turrets = [], engines = [], blinkers = [];
+  model.traverse((o) => { if (/^turret_\d+$/.test(o.name)) turrets.push(o); });
+  for (const [name, m] of Object.entries(marks)) {
+    const p = m.getWorldPosition(new THREE.Vector3());
+    if (name.startsWith('engine_')) { const gl = glowSprite(0xff3a9a, 200, 0.9); gl.position.copy(p); g.add(gl); engines.push(gl); }
+    if (name.startsWith('blink_')) { const l = glowSprite(0xff2050, 24); l.position.copy(p); g.add(l); blinkers.push(l); }
+  }
+  const mouthPos = marks.mouth ? marks.mouth.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, -15, -320);
+  g.userData = { engines, turrets, blinkers, mouthPos, hullMat };
+  const outer = new THREE.Group();
+  g.scale.setScalar(1.4);
+  outer.add(g);
+  outer.userData = { ...g.userData, mouthPos: mouthPos.clone().multiplyScalar(1.4), inner: g };
+  return outer;
+}
+
 // ---------------------------------------------------------------- 配送船コバコ号
-export function makeKobakoShip() {
+export function makeKobakoShip(model = null) {
   const g = new THREE.Group();
   const orange = new THREE.MeshStandardMaterial({ color: 0xf08a24, roughness: 0.4, metalness: 0.3 });
   const white = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.5, metalness: 0.2 });
@@ -347,6 +376,31 @@ export function makeKobakoShip() {
     ctx.strokeStyle = '#5a3a1a'; ctx.lineWidth = 6; ctx.strokeRect(10, 10, w - 20, h - 20);
   });
   const cargoMat = new THREE.MeshStandardMaterial({ map: label, roughness: 0.9 });
+  if (model) {
+    const card = canvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#c49a62'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < w; i += 8) { ctx.fillStyle = `rgba(110,70,30,${0.12 + 0.08 * Math.sin(i)})`; ctx.fillRect(i, 0, 3, h); }
+      ctx.fillStyle = 'rgba(90,60,30,.15)'; ctx.fillRect(0, h * 0.62, w, 2);
+    });
+    card.wrapS = card.wrapT = THREE.RepeatWrapping;
+    const marks = adoptModel(model, {
+      orange, white, green, dark,
+      cardboard: triplanar(new THREE.MeshStandardMaterial({ map: card, roughness: 0.95 }), 1 / 3),
+      tape: new THREE.MeshStandardMaterial({ color: 0xa87a42, roughness: 0.45 }),
+      label: new THREE.MeshStandardMaterial({ map: Object.assign(label.clone(), { flipY: false }), roughness: 0.9, side: THREE.DoubleSide }),   // glTF の UV は上下が逆
+      glass: new THREE.MeshStandardMaterial({ color: 0x80e0ff, roughness: 0.05, metalness: 0.9, emissive: hdr('#2090c0', 0.5) }),
+      engine_core: new THREE.MeshBasicMaterial({ color: hdr('#70f0ff', 4) }),
+    });
+    g.add(model);
+    model.updateMatrixWorld(true);
+    const at = (n) => marks[n].getWorldPosition(new THREE.Vector3());
+    const thrusters = ['thruster_L', 'thruster_R'].map((n) => { const gl = glowSprite(0x50d8ff, 9, 0.9); gl.position.copy(at(n)); g.add(gl); return gl; });
+    const pom = glowSprite(0xffb040, 2.6); pom.position.copy(at('pom')); g.add(pom);
+    const blink = [glowSprite(0xff3030, 1.6), glowSprite(0x30ff60, 1.6)];
+    blink[0].position.copy(at('blink_L')); blink[1].position.copy(at('blink_R')); g.add(...blink);
+    g.userData = { thrusters, blink, pom };
+    return g;
+  }
   // 機首（オレンジ）と操縦席
   const nose = box(5, 3.2, 5, orange, 0, 0, -6); g.add(nose);
   const nose2 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.6, 3, 4, 1), orange);

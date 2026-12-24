@@ -51,7 +51,7 @@ export class Sky {
           neb += vec3(1.0,0.95,0.8) * pow(max(0.0, fd), 400.0) * 1.5 * focusAmt;
           // 恒星まわりのにじみ
           float s = max(0.0, dot(d, sunDir));
-          neb += sunColor * (pow(s, 60.0)*0.6 + pow(s, 8.0)*0.06);
+          neb += sunColor * (pow(s, 80.0)*0.35 + pow(s, 14.0)*0.022);   // 恒星のまわりのにじみは控えめに
           gl_FragColor = vec4(neb, 1.0);
         }`,
     });
@@ -108,7 +108,7 @@ export class Sky {
       const cx = w / 2;
       let gr = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
       gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.06, 'rgba(255,250,235,1)');
-      gr.addColorStop(0.15, 'rgba(255,220,170,.35)'); gr.addColorStop(0.5, 'rgba(255,180,120,.06)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      gr.addColorStop(0.12, 'rgba(255,220,170,.22)'); gr.addColorStop(0.4, 'rgba(255,180,120,.025)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = gr; ctx.fillRect(0, 0, w, w);
       ctx.globalCompositeOperation = 'lighter';
       const rr = rng(9);
@@ -122,7 +122,7 @@ export class Sky {
     }, { srgb: false });
     this.sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: burst, color: 0xffffff, blending: THREE.AdditiveBlending,
       transparent: true, depthWrite: false, depthTest: true, toneMapped: false }));
-    this.sunSprite.scale.setScalar(SKY_R * 0.2);
+    this.sunSprite.scale.setScalar(SKY_R * 0.12);   // 光源のにじみは控えめに
     this.sunSprite.renderOrder = -8;
     this.sun.add(this.sunSprite);
     this.group.add(this.sun);
@@ -142,7 +142,7 @@ export class Sky {
     const hasSun = p.sunColor !== '#000000';
     this.sun.visible = hasSun;
     this.sunSprite.position.copy(this.sunDir).multiplyScalar(SKY_R * 0.8);
-    this.sunSprite.material.color.set(p.sunColor).multiplyScalar(0.9);
+    this.sunSprite.material.color.set(p.sunColor).multiplyScalar(0.55);
     this.light.color.set(hasSun ? p.sunColor : '#000');
     this.light.intensity = hasSun ? 3.2 : 0;
     this.uniforms.focusAmt.value = 0;

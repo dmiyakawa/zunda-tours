@@ -1,6 +1,7 @@
 // 遊覧船ずんだ号の船室。全周ガラス張りのドームの中に、乗客（カメラ）の座席がひとつある。前方が -Z。
 import * as THREE from 'three';
 import { panelTexture, hdr, rng, glowSprite } from './common.js';
+import { adoptModel, triplanar } from './models.js';
 
 // ドーム（楕円体の上半分）の中心と半径
 const C = new THREE.Vector3(0, 0, -0.3);
@@ -44,7 +45,7 @@ function glassMaterial() {
 }
 
 export class Cabin {
-  constructor() {
+  constructor(model = null) {
     this.group = new THREE.Group();          // 船（この下に船室とカメラ）
     this.interior = new THREE.Group();
     this.group.add(this.interior);
@@ -152,39 +153,8 @@ export class Cabin {
     podTop.position.set(-1.2, 0.87, GZ + 0.12); this.interior.add(podTop);
 
     // 船体（ドームの下）。床より低く収めて、どの方向を見ても景色をさえぎらない
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0x8c9698, roughness: 0.5, metalness: 0.35 });
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.1, 0.7, 72, 1, true), hullMat);
-    collar.scale.set(RX, 1, RZ); collar.position.set(C.x, -0.35, C.z);
-    this.group.add(collar);
-    const band = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 72), greenMat);
-    band.rotation.x = Math.PI / 2; band.scale.set(RX + 0.02, RZ + 0.02, 1); band.position.set(C.x, -0.12, C.z);
-    this.group.add(band);
-    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), hullMat);
-    body.scale.set(3.4, 0.95, 7.2); body.position.set(0, -0.98, 1.4);
-    this.group.add(body);
-    const keel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 9), greenMat);   // 背中の緑の線（後ろへ）
-    keel.position.set(0, -0.06, 5.2); keel.rotation.x = 0.1; this.group.add(keel);
-    this.navLights = [];
-    for (const sgn of [-1, 1]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.1, 2.6), hullMat);
-      wing.position.set(sgn * 4.6, -0.75, 2.4); wing.rotation.set(0, sgn * 0.25, sgn * -0.05);
-      this.group.add(wing);
-      const ws = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.02, 0.18), greenMat);
-      ws.position.set(sgn * 4.6, -0.69, 1.6); ws.rotation.y = sgn * 0.25; this.group.add(ws);
-      const tip = glowSprite(sgn < 0 ? 0xff3030 : 0x30ff60, 0.8);
-      tip.position.set(sgn * 6.35, -0.8, 2.9);
-      this.group.add(tip);
-      this.navLights.push(tip);
-      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 2.8, 20), darkMat);
-      eng.rotation.x = Math.PI / 2; eng.position.set(sgn * 1.5, -0.85, 7.4); this.group.add(eng);
-    }
-    // エンジンの噴射（振り返ると下の方に見える）
-    this.engineGlow = [];
-    for (const sgn of [-1, 1]) {
-      const g = glowSprite(0x60c8ff, 2.2);
-      g.position.set(sgn * 1.5, -0.85, 8.9);
-      this.group.add(g); this.engineGlow.push(g);
-    }
+    if (model) this.hullFromModel(model, greenMat);
+    else this.simpleHull(greenMat, darkMat);
 
     // 照明（天頂の円盤から）
     this.ambient = new THREE.HemisphereLight(0xdfefff, 0x445544, 0.35);
@@ -221,6 +191,66 @@ export class Cabin {
     this.flicker = 0;
     this._screenTimer = 0;
     this.r = rng(77);
+  }
+
+  // Blender で作った船体（build/blender/zundago.py）
+  hullFromModel(model, greenMat) {
+    const hullT = panelTexture({ base: '#8c9698', line: 'rgba(40,50,55,.45)', seed: 21, cells: 6, grime: 0.15 });
+    hullT.color.wrapS = hullT.color.wrapT = THREE.RepeatWrapping;
+    const marks = adoptModel(model, {
+      hull: triplanar(new THREE.MeshStandardMaterial({ map: hullT.color, roughness: 0.45, metalness: 0.35 }), 1 / 3),
+      green: greenMat,
+      dark: new THREE.MeshStandardMaterial({ color: 0x23292c, roughness: 0.5, metalness: 0.6 }),
+      engine_core: new THREE.MeshBasicMaterial({ color: hdr('#70d0ff', 3) }),
+      glow_green: this.trimMat,   // 警報時は赤くなる
+    });
+    this.group.add(model);
+    model.updateMatrixWorld(true);
+    const at = (n) => marks[n].getWorldPosition(new THREE.Vector3());
+    this.navLights = ['blink_L', 'blink_R'].map((n, i) => {
+      const tip = glowSprite(i ? 0x30ff60 : 0xff3030, 0.8); tip.position.copy(at(n)); this.group.add(tip); return tip;
+    });
+    this.engineGlow = ['engine_L', 'engine_R'].map((n) => {
+      const g = glowSprite(0x60c8ff, 2.0); g.position.copy(at(n)); this.group.add(g); return g;
+    });
+  }
+
+  // モデルがないときの簡易な船体
+  simpleHull(greenMat, darkMat) {
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x8c9698, roughness: 0.5, metalness: 0.35 });
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.1, 0.7, 72, 1, true), hullMat);
+    collar.scale.set(RX, 1, RZ); collar.position.set(C.x, -0.35, C.z);
+    this.group.add(collar);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 72), greenMat);
+    band.rotation.x = Math.PI / 2; band.scale.set(RX + 0.02, RZ + 0.02, 1); band.position.set(C.x, -0.12, C.z);
+    this.group.add(band);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), hullMat);
+    body.scale.set(3.4, 0.95, 7.2); body.position.set(0, -0.98, 1.4);
+    this.group.add(body);
+    const keel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 9), greenMat);   // 背中の緑の線（後ろへ）
+    keel.position.set(0, -0.06, 5.2); keel.rotation.x = 0.1; this.group.add(keel);
+    this.navLights = [];
+    for (const sgn of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.1, 2.6), hullMat);
+      wing.position.set(sgn * 4.6, -0.75, 2.4); wing.rotation.set(0, sgn * 0.25, sgn * -0.05);
+      this.group.add(wing);
+      const ws = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.02, 0.18), greenMat);
+      ws.position.set(sgn * 4.6, -0.69, 1.6); ws.rotation.y = sgn * 0.25; this.group.add(ws);
+      const tip = glowSprite(sgn < 0 ? 0xff3030 : 0x30ff60, 0.8);
+      tip.position.set(sgn * 6.35, -0.8, 2.9);
+      this.group.add(tip);
+      this.navLights.push(tip);
+      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 2.8, 20), darkMat);
+      eng.rotation.x = Math.PI / 2; eng.position.set(sgn * 1.5, -0.85, 7.4); this.group.add(eng);
+    }
+    // エンジンの噴射（振り返ると下の方に見える）
+    this.engineGlow = [];
+    for (const sgn of [-1, 1]) {
+      const g = glowSprite(0x60c8ff, 2.2);
+      g.position.set(sgn * 1.5, -0.85, 8.9);
+      this.group.add(g); this.engineGlow.push(g);
+    }
+
   }
 
   setGuideImage(img) {

@@ -46,6 +46,8 @@ class ParticlePool {
             col = vec3(4.0,2.6,1.0); alpha = (1.0-a) * exp(-d*6.0);
           } else if (vKind < 2.5) {  // 煙
             col = vec3(0.06,0.055,0.06); alpha = 0.55 * (1.0-a) * smoothstep(0.0,0.1,a) * (1.0-d);
+          } else if (vKind > 3.5) {  // ミサイルの白い航跡
+            col = mix(vec3(0.95,0.93,0.9), vec3(0.45,0.45,0.5), a); alpha = 0.5 * (1.0-a) * (1.0-d) * (1.0-d);
           } else {                   // 青白い光
             col = vec3(1.5,3.0,6.0); alpha = (1.0-a) * exp(-d*3.0);
           }
@@ -83,7 +85,7 @@ export class Effects {
   constructor(scene) {
     this.scene = scene;
     this.fire = new ParticlePool(6000, { additive: true });
-    this.smoke = new ParticlePool(2500, { additive: false });
+    this.smoke = new ParticlePool(9000, { additive: false });
     this.smoke.points.renderOrder = 1; this.fire.points.renderOrder = 2;
     scene.add(this.smoke.points, this.fire.points);
     this.r = rng(99);
@@ -96,8 +98,12 @@ export class Effects {
       scene.add(l); this.flashes.push(l);
     }
     this.flashIdx = 0;
-    this.debris = new Debris(scene);
+    this.debris = new Debris(scene, this);
     this.shockwaves = [];
+    this.missiles = [];
+    this.flares = [];
+    this.beams = [];
+    this.flareTex = streakTexture();
   }
 
   setScale(px) { this.fire.mat.uniforms.scale.value = px; this.smoke.mat.uniforms.scale.value = px; }
@@ -106,7 +112,7 @@ export class Effects {
   randDir(out) { do { out.set(this.rand(), this.rand(), this.rand()); } while (out.lengthSq() > 1 || out.lengthSq() < 0.01); return out.normalize(); }
 
   // 爆発。size はおおよその半径（ワールド単位）
-  explode(pos, size = 10, { sparks = true, smoke = true, debris = 0, light = true, inherit = null, color = 0xffa050 } = {}) {
+  explode(pos, size = 10, { sparks = true, smoke = true, debris = 0, light = true, inherit = null, color = 0xffa050, flare = true } = {}) {
     const n = Math.min(220, 40 + size * 4);
     for (let i = 0; i < n; i++) {
       this.randDir(this.v).multiplyScalar(size * (0.6 + this.r() * 1.8));
@@ -126,6 +132,7 @@ export class Effects {
       this.smoke.emit(this.p, this.v, 1.5 + this.r() * 2, size * (0.5 + this.r() * 0.5), 2.0, 2, 0.8);
     }
     if (debris) this.debris.burst(pos, debris, size, inherit);
+    if (flare) this.flare(pos, size, color);
     if (light) {
       const l = this.flashes[this.flashIdx++ % this.flashes.length];
       l.position.copy(pos); l.color.set(color);
@@ -152,6 +159,52 @@ export class Effects {
     this.scene.add(m);
     this.lasers.push({ m, dir: dir.clone().normalize(), speed, life });
     return m;
+  }
+
+  // 横に長く伸びる光条（アナモルフィックなレンズフレア風）
+  flare(pos, size = 10, color = 0xffa050, { life = 0.45, stretch = 26 } = {}) {
+    const mat = new THREE.SpriteMaterial({ map: this.flareTex, color: new THREE.Color(color).multiplyScalar(2.2), blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, toneMapped: false });
+    const sp = new THREE.Sprite(mat);
+    sp.position.copy(pos);
+    this.scene.add(sp);
+    this.flares.push({ sp, t: 0, life, size, stretch });
+  }
+
+  // ミサイル（白い煙を渦巻き状に引いて飛ぶ）。target は位置を返す関数
+  missile(from, vel, target, { speed = 900, turn = 2.2, fuse = 4, spiral = 6, size = 12, onExplode = null } = {}) {
+    this.missiles.push({ p: from.clone(), v: vel.clone(), shown: from.clone(), target, speed, turn, fuse, spiral, size, onExplode,
+      age: 0, phase: this.r() * 6.28, freq: 7 + this.r() * 5 });
+  }
+
+  // 太いビーム（主砲）。from から to まで、duration 秒
+  beam(from, to, { radius = 30, duration = 2.2, color = '#ff3a9a' } = {}) {
+    const len = from.distanceTo(to);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { time: { value: 0 }, p: { value: 0 }, color: { value: hdr(color, 1) } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: NOISE_GLSL + `uniform float time, p; uniform vec3 color; varying vec2 vUv;
+        void main(){
+          float edge = abs(vUv.x - 0.5) * 2.0;               // 0: 中心線（ビルボードではないので円周方向）
+          float core = pow(max(0.0, cos(vUv.x * 6.2831853)) , 1.0);
+          float n = 0.7 + 0.3 * snoise(vec3(vUv.x * 8.0, vUv.y * 60.0 - time * 40.0, time));
+          float life = smoothstep(0.0, 0.08, p) * (1.0 - smoothstep(0.6, 1.0, p));
+          vec3 col = color * 3.0 * n + vec3(4.0) * pow(n, 6.0);
+          gl_FragColor = vec4(col * life * 0.6, 1.0);
+        }`,
+    });
+    const g = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true); g.rotateX(Math.PI / 2);
+    const m = new THREE.Mesh(g, mat);
+    m.position.copy(from).lerp(to, 0.5);
+    m.lookAt(to);
+    m.scale.set(radius, radius, len);
+    this.scene.add(m);
+    // 芯（白く細い）
+    const coreM = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: hdr('#fff0f8', 6), toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    coreM.scale.set(radius * 0.3, radius * 0.3, 1);
+    m.add(coreM);
+    this.beams.push({ m, coreM, t: 0, duration, radius });
   }
 
   shockwave(pos, { radius = 3000, duration = 3, color = '#ffb070', normal = new THREE.Vector3(0, 1, 0) } = {}) {
@@ -184,6 +237,59 @@ export class Effects {
       if (L.life <= 0) { this.scene.remove(L.m); L.m.material.dispose(); return false; }
       return true;
     });
+    this.flares = this.flares.filter((f) => {
+      f.t += dt;
+      const k = f.t / f.life;
+      if (k >= 1) { this.scene.remove(f.sp); f.sp.material.dispose(); return false; }
+      const w = f.size * f.stretch * (0.6 + 0.6 * k), h = f.size * 0.9 * (1 - k * 0.6);
+      f.sp.scale.set(w, h, 1);
+      f.sp.material.opacity = (1 - k) * (1 - k);
+      return true;
+    });
+    const tgt = this.v;
+    this.missiles = this.missiles.filter((M) => {
+      M.age += dt;
+      M.target(tgt);
+      const dist = tgt.distanceTo(M.p);
+      if (M.age > M.fuse || dist < M.speed * 0.06) {
+        this.explode(M.shown, M.size, { debris: 4, color: 0xffb060 });
+        this.shockwave(M.shown, { radius: M.size * 9, duration: 0.6, normal: this.randDir(new THREE.Vector3()) });
+        M.onExplode?.(M.shown);
+        return false;
+      }
+      // 目標へ向けて曲がる（はじめは発射の勢いのまま）
+      const want = tgt.clone().sub(M.p).normalize().multiplyScalar(M.speed);
+      M.v.lerp(want, 1 - Math.exp(-dt * M.turn * Math.min(1, M.age * 1.5)));
+      M.p.addScaledVector(M.v, dt);
+      // 渦巻き（見かけの位置だけずらす）
+      const fwd = M.v.clone().normalize();
+      const side = new THREE.Vector3(0, 1, 0).cross(fwd).normalize();
+      const up = fwd.clone().cross(side);
+      const a = M.phase + M.age * M.freq;
+      const sp = M.spiral * Math.min(1, M.age * 2);
+      const prev = M.shown.clone();
+      M.shown.copy(M.p).addScaledVector(side, Math.cos(a) * sp).addScaledVector(up, Math.sin(a) * sp);
+      // 航跡: 前の位置から今の位置まで、すき間なく煙を置く
+      const n = Math.min(24, Math.ceil(prev.distanceTo(M.shown) / (M.size * 0.3)));
+      for (let i = 1; i <= n; i++) {
+        this.p.copy(prev).lerp(M.shown, i / n);
+        this.smoke.emit(this.p, this.randDir(new THREE.Vector3()).multiplyScalar(3), 1.6 + this.r() * 1.2, M.size * 0.3, 2.6, 4, 0.5);
+      }
+      this.fire.emit(M.shown, fwd.clone().multiplyScalar(-M.speed * 0.15), 0.07, M.size * 0.55, 0, 0, 0);
+      this.fire.emit(M.shown, fwd.clone().multiplyScalar(-M.speed * 0.1), 0.05, M.size * 0.25, 0, 1, 0);
+      return true;
+    });
+    this.beams = this.beams.filter((B) => {
+      B.t += dt;
+      const p = Math.min(1, B.t / B.duration);
+      const u = B.m.material.uniforms; u.time.value += dt; u.p.value = p;
+      const wob = 1 + 0.15 * Math.sin(B.t * 60);
+      const grow = Math.min(1, p * 10) * (1 - Math.max(0, p - 0.7) / 0.3);
+      B.m.scale.x = B.m.scale.y = B.radius * wob * Math.max(0.02, grow);
+      B.coreM.material.opacity = grow;
+      if (p >= 1) { this.scene.remove(B.m); B.m.material.dispose(); return false; }
+      return true;
+    });
     this.shockwaves = this.shockwaves.filter((s) => {
       s.t += dt;
       const p = Math.min(1, s.t / s.duration);
@@ -197,6 +303,9 @@ export class Effects {
 
   clear() {
     for (const p of [this.fire, this.smoke]) p.life.fill(0);
+    this.missiles = [];
+    this.flares.forEach((f) => this.scene.remove(f.sp)); this.flares = [];
+    this.beams.forEach((B) => this.scene.remove(B.m)); this.beams = [];
     this.lasers.forEach((L) => this.scene.remove(L.m)); this.lasers = [];
     this.shockwaves.forEach((s) => this.scene.remove(s.m)); this.shockwaves = [];
     this.debris.clear();
@@ -206,7 +315,8 @@ export class Effects {
 
 // 飛び散る破片
 class Debris {
-  constructor(scene) {
+  constructor(scene, fx) {
+    this.fx = fx;
     this.n = 400;
     const geo = new THREE.TetrahedronGeometry(1, 0);
     this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x3a3640, roughness: 0.6, metalness: 0.7, emissive: 0x200800 }), this.n);
@@ -227,6 +337,8 @@ class Debris {
       if (inherit) it.v.add(inherit);
       it.spin.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       it.s = size * (0.05 + Math.random() * 0.15);
+      it.trail = Math.random() < 0.45;   // 半分ほどは煙と火の粉を引く
+      it.burn = 0.8 + Math.random() * 1.5;
     }
   }
 
@@ -236,6 +348,15 @@ class Debris {
       if (it.life <= 0) { this.m4.makeScale(0, 0, 0); this.mesh.setMatrixAt(i, this.m4); continue; }
       it.life -= dt;
       it.p.addScaledVector(it.v, dt);
+      if (it.trail && this.fx && dt > 0) {   // 煙は毎秒 24 個（フレームレートによらない）
+        const burning = it.burn > 0; it.burn -= dt;
+        it.acc = (it.acc || 0) + dt * 24;
+        while (it.acc >= 1) {
+          it.acc -= 1;
+          this.fx.smoke.emit(it.p, it.v.clone().multiplyScalar(0.1), 1.2, it.s * 2.2, 2.0, 2, 0.5);
+          if (burning) this.fx.fire.emit(it.p, it.v.clone().multiplyScalar(0.2), 0.25, it.s * 2.5, 0.5, 0, 1);
+        }
+      }
       it.rot.x += it.spin.x * dt; it.rot.y += it.spin.y * dt; it.rot.z += it.spin.z * dt;
       this.q.setFromEuler(it.rot);
       const s = it.life > 0 ? it.s : 0;
@@ -368,4 +489,19 @@ export function makeFireball() {
   m.userData.uniforms = uniforms;
   m.visible = false;
   return m;
+}
+
+// 光条用のテクスチャ（横に細長い光）
+function streakTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  const gx = ctx.createLinearGradient(0, 0, 256, 0);
+  gx.addColorStop(0, 'rgba(255,255,255,0)'); gx.addColorStop(0.5, 'rgba(255,255,255,1)'); gx.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gx; ctx.fillRect(0, 0, 256, 64);
+  ctx.globalCompositeOperation = 'destination-in';
+  const gy = ctx.createLinearGradient(0, 0, 0, 64);
+  gy.addColorStop(0, 'rgba(0,0,0,0)'); gy.addColorStop(0.5, 'rgba(0,0,0,1)'); gy.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gy; ctx.fillRect(0, 0, 256, 64);
+  const t = new THREE.CanvasTexture(c);
+  return t;
 }

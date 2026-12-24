@@ -13,6 +13,7 @@ import { Cabin } from './world/cabin.js';
 import { makeSpaceport, makeBattleship, makeKobakoShip, animateKobako } from './world/ships.js';
 import { Effects, Warp, makeTractorBeam, makeFireball } from './world/effects.js';
 import { BattleshipInterior } from './world/escape.js';
+import { loadModels } from './world/models.js';
 import { clamp } from './world/common.js';
 import { runStory, CHAPTERS } from './story.js';
 
@@ -38,10 +39,13 @@ const fxPass = new ShaderPass({
     tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.35 }, aberration: { value: 0.0015 },
     grain: { value: 0.035 }, tint: { value: new THREE.Color(1, 0.1, 0.15) }, tintAmount: { value: 0 }, glitch: { value: 0 },
     exposure: { value: 1 },
+    // 演出用: zoom（中心への放射ブラー）, speedLines（集中線）, invert（反転の衝撃コマ）, center（その中心。画面座標 0..1）
+    zoom: { value: 0 }, speedLines: { value: 0 }, invert: { value: 0 }, center: { value: new THREE.Vector2(0.5, 0.5) }, aspect: { value: 1.78 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse; uniform float time, vignette, aberration, grain, tintAmount, glitch, exposure; uniform vec3 tint;
+    uniform float zoom, speedLines, invert, aspect; uniform vec2 center;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
@@ -57,10 +61,30 @@ const fxPass = new ShaderPass({
       col.r = texture2D(tDiffuse, uv + d * ab).r;
       col.g = texture2D(tDiffuse, uv).g;
       col.b = texture2D(tDiffuse, uv - d * ab).b;
+      if (zoom > 0.001) {   // 放射ブラー
+        vec2 dir = center - uv; vec3 acc = col;
+        for (int i = 1; i < 12; i++) acc += texture2D(tDiffuse, uv + dir * (float(i) / 12.0) * zoom).rgb;
+        col = acc / 12.0;
+      }
       col *= exposure;
+      if (speedLines > 0.001) {   // 集中線
+        vec2 q = (uv - center) * vec2(aspect, 1.0);
+        float r = length(q), ang = atan(q.y, q.x) / 6.2831853 * 180.0;
+        float id = floor(ang), f = fract(ang);
+        float h = hash(vec2(id, floor(time * 18.0)));
+        float on = step(1.0 - 0.45 * speedLines, h);
+        float w = smoothstep(0.5, 0.0, abs(f - 0.5)) ;
+        float line = on * w * smoothstep(0.22 + 0.35 * hash(vec2(id, 7.0)), 0.9, r);
+        col = mix(col, vec3(1.0), clamp(line * speedLines, 0.0, 0.85));
+      }
       col = mix(col, col * tint * 1.6 + tint * 0.04, tintAmount);
       col *= 1.0 - vignette * dot(d, d) * 2.2;
       col += (hash(uv * 911.0 + time) - 0.5) * grain;
+      if (invert > 0.001) {   // 衝撃コマ: 黒地に明るいところだけ白く抜く（画面全体は光らせない）
+        float l = dot(clamp(col, 0.0, 1.0), vec3(0.3, 0.59, 0.11));
+        vec3 sil = vec3(smoothstep(0.12, 0.3, l)) * vec3(1.0, 0.9, 0.85);
+        col = mix(col, sil, invert);
+      }
       gl_FragColor = vec4(col, 1.0);
     }`,
 });
@@ -71,7 +95,11 @@ composer.addPass(new OutputPass());
 const sky = new Sky();
 scene.add(sky.group, sky.light, sky.light.target);
 
-const cabin = new Cabin();
+// Blender で作った船のモデル（読み込めなければ手作りの形）
+document.getElementById('btn-start').textContent = '読み込み中…';
+const models = await loadModels();
+
+const cabin = new Cabin(models.zundago);
 scene.add(cabin.group);
 cabin.seat.add(camera);
 
@@ -89,7 +117,7 @@ mochizuki.rotation.set(0.12, 0, 0.32);
 mochi.add(mochizuki);
 const debris = makeRingDebris(2200, new THREE.Vector3(4500, 260, 4500));
 mochi.add(debris);
-const battleship = makeBattleship();
+const battleship = makeBattleship(models.battleship);
 battleship.visible = false;
 mochi.add(battleship);
 const tractor = makeTractorBeam();
@@ -98,7 +126,7 @@ const fireball = makeFireball();
 mochi.add(fireball);
 scene.add(mochi);
 
-const kobako = makeKobakoShip();
+const kobako = makeKobakoShip(models.kobako);
 kobako.visible = false;
 scene.add(kobako);
 
@@ -244,6 +272,7 @@ function togglePause() {
   if (!started) return;
   paused = !paused;
   if (paused) audio.ctx.suspend(); else audio.ctx.resume();
+  audio.seq.setPaused(paused);
   document.getElementById('btn-pause').textContent = paused ? '▶' : '⏸';
 }
 function toggleMute() {
@@ -307,6 +336,7 @@ function resize() {
   // 縦長の画面では視野を広げる
   camera.fov = w / h < 1 ? 90 : 72;
   camera.updateProjectionMatrix();
+  fxPass.uniforms.aspect.value = w / h;
   effects.setScale(h * pr / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
 }
 addEventListener('resize', resize);
@@ -344,12 +374,16 @@ async function start() {
   started = true;
   document.getElementById('start').classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
+  audio.prepareTracks();   // クリックの中で（await より前に）
   await audio.init();
   await audio.resume();
   audioNow = () => audio.ctx.currentTime;
   lastT = audioNow();
   // 台詞の音声を先読み
   Object.values(DATA.lines).forEach((ln) => audio.load(ln.audio).catch((e) => console.warn(e)));
+  // 生成した曲を先読み（途中の章から始めるときは、少しだけ読み込みを待つ）
+  const tracks = audio.seq.preload();
+  if (startCh > 0) await Promise.race([tracks, new Promise((r) => setTimeout(r, 4000))]);
   await runStory(D, startCh);
   document.getElementById('hud').classList.add('hidden');
   document.getElementById('end').classList.remove('hidden');
