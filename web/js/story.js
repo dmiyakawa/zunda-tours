@@ -155,6 +155,16 @@ function resetFx(D) {
   u.zoom.value = 0; u.speedLines.value = 0; u.invert.value = 0; u.center.value.set(0.5, 0.5);
 }
 
+// 格納庫を出発前の状態に（クランプ・床の誘導灯・着地する船）。landed: 船はもう着地している
+function resetHangar(W, landed) {
+  const ud = W.spaceport.userData;
+  ud.clamps.forEach((c) => { c.rotation.z = 0; c.position.y = -1.8; });
+  const black = new THREE.Color(0, 0, 0);
+  for (let i = 0; i < ud.guideN * 2; i++) ud.guide.setColorAt(i, black);
+  if (ud.guide.instanceColor) ud.guide.instanceColor.needsUpdate = true;
+  ud.life.landT = landed ? -1e9 : Infinity;
+}
+
 // ---------------------------------------------------------------- 戦闘まわり
 // 戦艦のまわりを飛び回る道筋。Blender の座標（x 右, y 艦首方向, z 上）で書き、戦艦のローカル座標（艦首 -Z, ×1.4）に直す。
 // 艦首の右上から入り、右舷の張り出しすれすれ → 艦尾を回って → 艦橋の脇を抜け → 艦首の先で潜って → 艦底をくぐり、右へ抜ける
@@ -400,7 +410,8 @@ export const CHAPTERS = [
       W.cabin.screenInfo.dest = '出発: ずんだポート 第三埠頭';
       W.guideView(0, -0.05);
       W.camera.fov = baseFov(); W.camera.updateProjectionMatrix();
-      W.spaceport.userData.clamps.forEach((c, i) => { c.rotation.z = 0; });
+      resetHangar(W, false);
+      W.cabin.tabletOn = true; W.cabin.tablet.pin(null, 0);
     },
     async run(D) {
       const W = D.W, A = D.audio;
@@ -410,13 +421,20 @@ export const CHAPTERS = [
       await D.wait(2.0);
       A.chime();
       await D.wait(2.0);
+      const tab = W.cabin.tablet;
+      tab.pin('pamphlet', Infinity);   // はじめはパンフレットを見せながら
+      // 前の船が外から入ってきて、右前の台に着地する
+      D.wait(9).then(() => W.spaceport.userData.life.land(D.t));
       await D.say('z_welcome');
       await D.say('z_intro');
       await D.say('z_dome');
+      tab.pin(null, 0);
       await D.say('z_look', { gap: 0.4 });
       await D.say('z_belt');
       await D.say('z_stand');
+      tab.pin('mochi', Infinity);      // 「ずんだ餅以外のお土産は」で、売店の広告
       await D.say('z_food', { gap: 0.4 });
+      tab.pin(null, 0);
       await D.say('z_cockpit', { gap: 0.6 });
       // 台ごと床下の操縦席へ下りていく
       A.lift(2.4);
@@ -444,6 +462,7 @@ export const CHAPTERS = [
       D.ride.setPose(V(0, 0, 0), V(0, 0, -10));
       W.cabin.setMode('normal');
       W.cabin.guide.visible = false; W.cabin.podDrop = 1;
+      resetHangar(W, true);
       W.cabin.screenInfo.status = '出港準備中';
       W.cabin.screenInfo.dest = '行き先: ガス惑星モチヅキ';
       W.guideView(0, 0);
@@ -456,7 +475,7 @@ export const CHAPTERS = [
       // クランプ解除
       A.clunk();
       jolt(D, 0.3);
-      W.spaceport.userData.clamps.forEach((c, i) => D.tween(1.5, (k) => { c.rotation.z = (i ? -1 : 1) * 1.2 * k; c.position.y = -0.5 + 2.5 * (1 - k) + 0.5; }, easeOut));
+      W.spaceport.userData.clamps.forEach((c, i) => D.tween(1.5, (k) => { c.rotation.z = (i ? -1 : 1) * 1.2 * k; c.position.y = -1.8 - 1.2 * k; }, easeOut));
       await D.wait(1.0);
       A.ignition();
       A.ambient.engine(0.4, 2);
@@ -1510,7 +1529,7 @@ function DATA(D, id) { return D.data.lines[id]; }
 export async function runStory(D0, from = 0) {
   D0.ride ??= new Ride(D0);
   let fresh = from > 0;
-  for (let i = from; i < CHAPTERS.length; i++) {
+  for (let i = from; i < CHAPTERS.length;) {
     const ch = CHAPTERS[i];
     const { D, skipped } = D0.scope();   // この章の演出の場（「次の場面へ」で閉じる）
     if (fresh) {
@@ -1522,11 +1541,11 @@ export async function runStory(D0, from = 0) {
     } else if (ch.setupOnEnter) {
       ch.setup?.(D);
     }
-    D0.chapter = i;
+    D0.chapter = i; D0.chapterT0 = D0.t;
     console.log('chapter', i, ch.title, D0.t.toFixed(1));
-    const r = await Promise.race([ch.run(D).then(() => 'done'), skipped]);
-    fresh = r === 'skip';
-    if (fresh) resetForSkip(D0);
+    const r = await Promise.race([ch.run(D).then(() => null), skipped]);
+    fresh = r !== null;
+    if (fresh) { resetForSkip(D0); i = Math.max(0, r.to); } else i++;
   }
 }
 

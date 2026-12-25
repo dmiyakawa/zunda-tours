@@ -1,5 +1,6 @@
 // 遊覧船ずんだ号の船室。全周ガラス張りのドームの中に、乗客（カメラ）の座席がひとつある。前方が -Z。
 import * as THREE from 'three';
+import { Tablet } from './tablet.js';
 import { panelTexture, hdr, rng, glowSprite } from './common.js';
 import { adoptModel, triplanar } from './models.js';
 
@@ -193,6 +194,11 @@ export class Cabin {
     this.guideBase = new THREE.Vector3(-1.2, 0.36, -1.2);
     this.interior.add(this.guide);
     this.guideTex = new Map();
+    // 出発前に手元に持っているタブレット（乗客の方へ向けて見せている）
+    this.tablet = new Tablet();
+    this.tablet.mat.clippingPlanes = [this.guideClip];
+    this.tabletOn = true;
+    this.interior.add(this.tablet.mesh);
     this.guideShake = 0;
 
     this.mode = 'normal';
@@ -276,6 +282,8 @@ export class Cabin {
   setMode(mode) { this.mode = mode; this.screenMode = mode === 'alert' ? 'alert' : mode === 'dark' ? 'damage' : mode === 'off' ? 'off' : 'normal'; }
 
   update(t, dt, camera) {
+    this.tablet.mesh.visible = this.guide.visible && this.tabletOn;
+    this.tablet.update(t);
     // 台の昇降（上面が床と同じ高さまで下がる）
     this.pod.position.y = 0.43 - 0.855 * this.podDrop;
     this.podTop.position.y = 0.87 - 0.855 * this.podDrop;
@@ -293,6 +301,12 @@ export class Cabin {
       this.guide.position.y += Math.abs(Math.sin(t * 23)) * 0.03 * this.guideShake;
       this.guide.rotation.y = Math.atan2(cp.x - gb.x, cp.z - gb.z);
       this.guide.rotation.z = Math.sin(t * 29) * 0.05 * this.guideShake;
+      // タブレット: 立ち絵の手前、胸の下あたりに、少し上へ傾けて持つ
+      const ry = this.guide.rotation.y, tb = this.tablet.mesh;
+      const fx = Math.sin(ry), fz = Math.cos(ry), rx = Math.cos(ry), rz = -Math.sin(ry);
+      tb.position.set(gb.x + fx * 0.14 + rx * 0.05, 1.07 - this.guideDrop * 1.55 + Math.sin(t * 1.3) * 0.006 + (this.guide.position.y - (gb.y + this.guide.scale.y / 2 - this.guideDrop * 1.55)),
+        gb.z + fz * 0.14 + rz * 0.05);
+      tb.rotation.set(-0.32, ry, Math.sin(t * 0.9) * 0.02);
     }
     // 照明
     const m = this.mode;

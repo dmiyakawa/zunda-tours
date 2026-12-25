@@ -3,7 +3,7 @@
 const $ = (s) => document.querySelector(s);
 
 // 通信ウィンドウに出す顔の位置（立ち絵画像に対する割合）。cx, cy: 顔の中心, size: 切り出す正方形の一辺 / 画像の高さ
-const FACE_CROP = {
+export const FACE_CROP = {
   zundamon: { cx: 0.47, cy: 0.27, size: 0.46 },
   metan: { cx: 0.45, cy: 0.27, size: 0.46 },
   kobako: { cx: 0.36, cy: 0.33, size: 0.44 },

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { canvasTexture, panelTexture, hdr, rng, glowSprite } from './common.js';
 import { adoptModel, triplanar } from './models.js';
+import { addHangarLife, containerMaterial } from './hangar.js';
 
 const box = (w, h, d, mat, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -92,29 +93,50 @@ export function makeSpaceport() {
 
   // 停泊中の他の船
   const colors = [0x3d7cc9, 0xd0d4d8, 0xc94a3d, 0xe0b030, 0x7b5bc9];
+  let landPad = null;
   for (let i = 0; i < 6; i++) {
     const side = i % 2 ? 1 : -1;
     const z = Z0 - 30 - Math.floor(i / 2) * 55 - r() * 10;
     const sh = makeShuttle(colors[i % colors.length], r);
     sh.position.set(side * (22 + r() * 6), FY + 2.2, z);
     sh.rotation.y = side * (0.4 + r() * 0.3);
-    g.add(sh);
+    if (i === 3) landPad = { x: sh.position.x, z, y: 2.2 };   // 右前の台は空けておき、外から来る船が着地する
+    else g.add(sh);
     // 駐機台
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.6, 32), new THREE.MeshStandardMaterial({ color: 0x3a4045, metalness: 0.6, roughness: 0.5 }));
     pad.position.set(sh.position.x, FY + 0.3, z); g.add(pad);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(8.6, 0.15, 6, 48), new THREE.MeshBasicMaterial({ color: hdr('#ffcc33', 1.5) }));
     ring.rotation.x = Math.PI / 2; ring.position.set(sh.position.x, FY + 0.62, z); g.add(ring);
+    if (i === 3) landPad.ring = ring;
   }
   // 自分の駐機台とクランプ
   const myPad = new THREE.Mesh(new THREE.CylinderGeometry(6, 6.5, 1.6, 32), new THREE.MeshStandardMaterial({ color: 0x40484e, metalness: 0.6, roughness: 0.5 }));
   myPad.position.set(0, FY + 0.8 - 0.2, 0); g.add(myPad);
-  const clampMat = new THREE.MeshStandardMaterial({ color: 0xffb020, metalness: 0.4, roughness: 0.5 });
+  // クランプ（船のすぐ横に見えるので、塗装のはげた黄色に警告帯・ボルト・油圧シリンダーをつける）
+  const clampTex = canvasTexture(128, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#e8a018'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 400; i++) { ctx.fillStyle = `rgba(${60 + Math.random() * 40},${50 + Math.random() * 30},30,${Math.random() * 0.25})`; ctx.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 4, 1 + Math.random() * 3); }
+    for (let i = -4; i < 12; i++) { ctx.fillStyle = i % 2 ? '#141414' : '#f0b020'; ctx.beginPath(); ctx.moveTo(i * 22, h * 0.8); ctx.lineTo(i * 22 + 22, h * 0.8); ctx.lineTo(i * 22 + 2, h); ctx.lineTo(i * 22 - 20, h); ctx.fill(); }
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, w, 6); ctx.fillRect(0, h * 0.4, w, 3);
+    ctx.fillStyle = '#5a5048'; for (const y of [18, h * 0.4 + 14, h * 0.72]) for (const x of [16, w - 16]) { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }
+    ctx.fillStyle = 'rgba(20,20,20,.85)'; ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center'; ctx.fillText('CL-03', w / 2, h * 0.28);
+    const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(0,0,0,.25)'); g.addColorStop(0.5, 'rgba(255,255,255,.06)'); g.addColorStop(1, 'rgba(0,0,0,.3)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  });
+  const clampMat = new THREE.MeshStandardMaterial({ map: clampTex, metalness: 0.35, roughness: 0.55 });
+  const pistonMat = new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.9, roughness: 0.2 });
   const clamps = [];
   for (const s of [-1, 1]) {
     const c = new THREE.Group();
-    c.add(box(1.2, 4, 1.2, clampMat, 0, 0, 0));
-    c.add(box(2.5, 0.8, 1.2, clampMat, -s * 1.0, 1.8, 0));
-    c.position.set(s * 4.6, FY + 2.5, 0.5);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 4, 10), clampMat); c.add(post);
+    c.add(box(2.6, 0.8, 1.3, clampMat, -s * 1.0, 1.8, 0));
+    c.add(box(0.5, 1.0, 1.4, clampMat, -s * 2.2, 1.5, 0));             // つかむ爪
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.2, 10), clampMat);
+    cyl.position.set(-s * 0.55, 0.4, 0.62); cyl.rotation.z = s * 0.5; c.add(cyl);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.6, 8), pistonMat);
+    rod.position.set(-s * 1.0, 1.25, 0.62); rod.rotation.z = s * 0.5; c.add(rod);
+    c.add(box(1.8, 0.4, 1.8, darkClamp(), 0, -1.9, 0));                   // 台座
+    c.position.set(s * 5.0, FY + 1.2, 0.5);   // 船体の横腹をつかむ高さ（座席からは少し見下ろす）
     g.add(c); clamps.push(c);
   }
   // クレーンとコンテナ
@@ -122,12 +144,12 @@ export function makeSpaceport() {
     const z = Z0 - 40 - i * 45;
     const x = (r() - 0.5) * 40;
     const cable = box(0.2, 12, 0.2, ribMat, x, FY + Ht - 8, z);
-    const cont = box(6, 4, 10, new THREE.MeshStandardMaterial({ color: [0xb84a2a, 0x2a6ab8, 0x3a9a4a][i % 3], roughness: 0.7 }), x, FY + Ht - 16, z);
+    const cont = box(6, 4, 10, containerMaterial(i), x, FY + Ht - 16, z);
     g.add(cable, cont);
   }
   for (let i = 0; i < 18; i++) {   // 床のコンテナ
     const s = r() < 0.5 ? -1 : 1;
-    const c = box(4 + r() * 3, 2.5 + r() * 2, 6 + r() * 4, new THREE.MeshStandardMaterial({ color: [0x8a6a4a, 0x5a6a7a, 0x6a5a4a, 0x3a5a3a][i % 4], roughness: 0.8 }),
+    const c = box(4 + r() * 3, 2.5 + r() * 2, 6 + r() * 4, containerMaterial(i + 3, { stripe: i % 5 === 0 }),
       s * (29 + r() * 3), 0, Z0 - 10 - r() * (L - 40));
     c.position.y = FY + c.geometry.parameters.height / 2;
     g.add(c);
@@ -173,7 +195,10 @@ export function makeSpaceport() {
   const station = makeStationHull(Z1, FY + Ht / 2);
   g.add(station);
 
-  g.userData = { clamps, guide, guideN, field, gateLights, station, hemi, Z1 };
+  // 走り回る車両・クレーン・着地する船・壁の広告
+  const life = addHangarLife(g, { Wd, Ht, Z0, Z1, FY, makeShuttle, landPad });
+
+  g.userData = { clamps, guide, guideN, field, gateLights, station, hemi, Z1, life };
   return g;
 }
 
@@ -220,6 +245,8 @@ function makeStationHull(zGate, yMid) {
   s.userData.ring = ring;
   return s;
 }
+
+function darkClamp() { return new THREE.MeshStandardMaterial({ color: 0x3a3e44, metalness: 0.7, roughness: 0.45 }); }
 
 export function makeShuttle(color, r = Math.random) {
   const g = new THREE.Group();

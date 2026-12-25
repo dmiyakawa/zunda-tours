@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { Audio } from './audio.js';
-import { UI, Portraits } from './ui.js';
+import { UI, Portraits, FACE_CROP } from './ui.js';
 import { Sky, makeEdamame, makeMochizuki, updatePlanet, makeRingDebris } from './world/space.js';
 import { Cabin } from './world/cabin.js';
 import { makeSpaceport, makeBattleship, makeKobakoShip, animateKobako, makeAnkoFighter, animateAnko } from './world/ships.js';
@@ -201,6 +201,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'm' || e.key === 'M') toggleMute();
   if (e.key === 'c' || e.key === 'C') W.recenter();
   if (e.key === 'n' || e.key === 'N') skipScene();
+  if (e.key === 'b' || e.key === 'B') backScene();
 });
 addEventListener('keyup', (e) => keys.delete(e.key));
 
@@ -310,6 +311,8 @@ document.getElementById('btn-pause').onclick = togglePause;
 document.getElementById('btn-mute').onclick = toggleMute;
 document.getElementById('btn-center').onclick = () => W.recenter();
 document.getElementById('btn-next').onclick = () => skipScene();
+document.getElementById('btn-prev').onclick = () => backScene();
+document.getElementById('btn-home').onclick = () => { location.href = location.pathname; };
 
 // ---------------------------------------------------------------- 次の場面へ
 // 章ごとに「場」を作り、章の演出はその場を通して待ち・補間・毎フレーム処理を使う。
@@ -327,17 +330,23 @@ D.scope = () => {
     say: (id, o = {}) => (dead ? never() : guard(D.say(id, { ...o, alive: () => !dead }))),
   };
   const proxy = new Proxy(D, { get: (t, k) => (k in over ? over[k] : t[k]), set: (t, k, v) => { t[k] = v; return true; } });
-  const skipped = new Promise((r) => { skipRes = () => { dead = true; r('skip'); }; });
+  const skipped = new Promise((r) => { skipRes = (to) => { dead = true; r({ to }); }; });
   return { D: proxy, skipped };
 };
-function skipScene() {
+// to: 飛んだ先の章（省略で次の章）
+function skipScene(to = D.chapter + 1) {
   if (!started || !skipRes || !D.ui) return;
   if (paused) togglePause();
   const r = skipRes; skipRes = null;
   D.gen++;
   audio.cut();
   D.ui.endLine(); D.ui.hideDialog();
-  r();
+  r(to);
+}
+// 場面の最初へ。始まって 3 秒以内なら一つ前の場面へ
+function backScene() {
+  if (!started) return;
+  skipScene(D.t - (D.chapterT0 ?? 0) > 3 || D.chapter === 0 ? D.chapter : D.chapter - 1);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && started && !paused) togglePause(); });
 
@@ -365,6 +374,12 @@ function frame() {
   updatePlanet(mochizuki, sky.sunDir, now);
   spaceport.userData.field.material.uniforms.time.value = now;
   spaceport.userData.station.userData.ring.rotation.z = now * 0.01;
+  if (home.visible) {
+    spaceport.userData.life.update(now, dt);
+    // 格納庫の中は屋内なので恒星の光を当てない（船体に強い照り返しが出る）。ゲートを出るにつれて明るく
+    const zl = spaceport.worldToLocal(cabin.group.getWorldPosition(ndc)).z, Z1 = spaceport.userData.Z1;
+    sky.light.intensity = 3.2 * THREE.MathUtils.smoothstep(-zl, -Z1 - 10, -Z1 + 80);
+  }
   battleship.userData.blinkers.forEach((b, i) => { b.material.opacity = Math.sin(now * 3 + i * 1.7) > 0.6 ? 1 : 0.1; });
   tractor.userData.uniforms.time.value = now;
   fireball.userData.uniforms.time.value = now;
@@ -421,6 +436,7 @@ let startCh = parseInt(params.get('ch') || '0', 10) || 0;
   let n = 0;
   await portraits.preload(() => { n++; startBtn.textContent = `読み込み中… ${n}`; });
   D.ui = new UI(DATA, portraits);
+  cabin.tablet.setFaces(portraits, FACE_CROP);
   setLocation('home');
   // 起動直後の画面: 格納庫に停泊中
   CHAPTERS[0].setup?.(D);
