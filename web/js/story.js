@@ -1424,18 +1424,21 @@ export const CHAPTERS = [
           if (R() < 0.4) A.explosion(1.2, 0, (R() - 0.5));
         }
       });
-      // 全速で離脱（時間で位置を決める）
-      const q0 = ride.base.q.clone();
+      // 全速で離脱（時間で位置を決める）。船はずっと逃げる向きのまま
       const p1 = p0.clone().addScaledVector(away, 1000);
       await D.tween(3.2, (k) => { ride.base.p.copy(p0).lerp(p1, k); ride.speed = 470; }, easeOut);
-      // 船を振り向かせて戦艦の最期を見せる（離れながら）
-      W.guideView(0, 0, 0.8);
-      const qBack = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p1, center, Y));
+      // 視点だけ後ろへ振り向けて、戦艦の最期を見せる（離れながら）
+      const toBs = () => {
+        const d = center.clone().sub(ride.ship.position).applyQuaternion(ride.ship.quaternion.clone().invert());
+        return [Math.atan2(-d.x, -d.z), clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.6, 0.6)];
+      };
+      W.guideView(...toBs(), 0.8);
+      const lookBs = D.every(() => { W.guideView(...toBs(), 0.8, { track: true }); });   // 自分で見回しているあいだは追わない
       const p2 = p1.clone().addScaledVector(away, 500);
       A.ambient.engine(0.5, 2);
-      await D.tween(4, (k) => { ride.base.q.copy(q0).slerp(qBack, easeInOut(k)); ride.base.p.copy(p1).lerp(p2, k); ride.speed = 220; });
+      await D.tween(4, (k) => { ride.base.p.copy(p1).lerp(p2, k); ride.speed = 220; });
       const p3 = p2.clone().addScaledVector(away, 1800);
-      const drift = D.tween(11, (k) => { ride.base.p.copy(p2).lerp(p3, k); ride.base.q.copy(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ride.base.p, center, Y))); ride.speed = 150; });
+      const drift = D.tween(11, (k) => { ride.base.p.copy(p2).lerp(p3, k); ride.speed = 150; });
       // あんこもんの戦闘機が、崩れる戦艦から逃げていく
       {
         const an = W.anko, ak = ankoCtl(D);
@@ -1475,11 +1478,11 @@ export const CHAPTERS = [
       await D.wait(3.5);
       A.ambient.rumble(0.0, 3);
       await drift;
-      // 前を向き直して、自由飛行へ
-      const q2 = ride.base.q.clone();
-      const qFwd = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ride.base.p, ride.base.p.clone().add(away), Y));
+      // 視点を前へ戻して、自由飛行へ
+      lookBs.stop();
       A.seq.play('triumph', 2);
-      await D.tween(4, (k) => { ride.base.q.copy(q2).slerp(qFwd, k); }, easeInOut);
+      W.guideView(0, 0, 0.7);
+      await D.wait(4);
       ride.startFree(150);
       D.kbUpd = kbUpd;
     },
