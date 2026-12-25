@@ -90,10 +90,37 @@ export class BattleshipInterior {
   }
 
   buildCorridor() {
-    const pts = [[0, 0, -281], [0, 0, -420], [30, -6, -600], [110, -18, -790], [140, 4, -990], [70, 26, -1190],
-                 [-40, 14, -1380], [-110, -16, -1570], [-70, -30, -1760], [0, -8, -1950], [10, 0, -2150], [0, 0, -2350]];
-    this.curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+    // 直線を直角に曲がりながらつなぐ（空間を歪めて広げてあるので、外から見た戦艦より長い）。
+    // 角は二次ベジェで丸める（半径 ≈ RD/√2。通路の幅 ±17 より十分大きく）。高さはゆるやかに上下させる
+    const RD = 90;
+    const legs = [[375, 'R'], [350, 'L'], [450, 'L'], [650, 'R'], [350, 'R'], [450, 'L'], [375, 'L'], [325, 'R'], [500, null]];
+    const V3 = (x, y, z) => new THREE.Vector3(x, y, z), up0 = V3(0, 1, 0);
+    let dir = V3(0, 0, -1), cur = V3(0, 0, -281), from = cur.clone();
+    const flat = [];        // 高さを付ける前の点（4 m ごと）
+    const corners = [];
+    const line = (a, b) => { const n = Math.max(1, Math.round(a.distanceTo(b) / 4)); for (let i = flat.length ? 1 : 0; i <= n; i++) flat.push(a.clone().lerp(b, i / n)); };
+    legs.forEach(([len, turn]) => {
+      const corner = cur.clone().addScaledVector(dir, len);
+      if (!turn) { line(from, corner); return; }
+      const right = new THREE.Vector3().crossVectors(dir, up0);
+      const out = turn === 'R' ? right : right.clone().negate();
+      const a = corner.clone().addScaledVector(dir, -RD), b = corner.clone().addScaledVector(out, RD);
+      line(from, a);
+      const bz = new THREE.QuadraticBezierCurve3(a, corner, b);
+      const i0 = flat.length;
+      for (let i = 1; i <= 36; i++) flat.push(bz.getPoint(i / 36));
+      corners.push({ i0, i1: flat.length - 1, turn, bz });
+      cur = corner; dir = out; from = b;
+    });
+    let sAcc = 0;
+    const pts = flat.map((p, i) => { if (i) sAcc += p.distanceTo(flat[i - 1]); return V3(p.x, -20 * (1 - Math.cos(2 * Math.PI * sAcc / 1750)), p.z); });
+    this.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    this.curve.arcLengthDivisions = pts.length * 4;
     const length = this.length = this.curve.getLength();
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    const uOfI = (i) => cum[i] / cum[cum.length - 1];
+    this.corners = corners.map((c) => ({ u0: uOfI(c.i0), u1: uOfI(c.i1), turn: c.turn, i0: c.i0, i1: c.i1 }));
+    this.cornerPts = pts;
     const segs = Math.ceil(length / 4);
     const frames = this.frames = [];
     const up = new THREE.Vector3(0, 1, 0);
@@ -187,7 +214,9 @@ export class BattleshipInterior {
     const obsMat = new THREE.MeshStandardMaterial({ color: 0x6a5634, roughness: 0.5, metalness: 0.7 });
     const pipeMat = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.4, metalness: 0.8 });
     const r = this.r;
+    const nearCorner = (u) => this.corners.some((c) => u > c.u0 - 60 / length && u < c.u1 + 60 / length);
     for (let d = 140; d < length - 120; d += 70 + r() * 60) {
+      if (nearCorner(d / length)) continue;   // 角の中では、船が大きく傾くので置かない
       const f = this.frameAt(d / length);
       basis.makeBasis(f.R, f.U, f.T.clone().negate());
       const kind = r();
@@ -207,6 +236,32 @@ export class BattleshipInterior {
       m.quaternion.setFromRotationMatrix(basis);
       this.group.add(m);
     }
+
+    // 角の外側の壁に、曲がる向きを示す矢印（シェブロン）を並べる
+    const chevTex = canvasTexture(256, 192, (ctx, w, h) => {
+      ctx.fillStyle = '#100800'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ff9a20';
+      for (const x0 of [30, 120]) {
+        ctx.beginPath(); ctx.moveTo(x0, 20); ctx.lineTo(x0 + 50, 20); ctx.lineTo(x0 + 110, h / 2); ctx.lineTo(x0 + 50, h - 20); ctx.lineTo(x0, h - 20); ctx.lineTo(x0 + 60, h / 2); ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = '#ff9a20'; ctx.lineWidth = 6; ctx.strokeRect(5, 5, w - 10, h - 10);
+    });
+    const chevMat = new THREE.MeshBasicMaterial({ map: chevTex, color: hdr('#ffffff', 2.2), side: THREE.DoubleSide, toneMapped: true });
+    const chevGeo = new THREE.PlaneGeometry(11, 8);
+    const cp = this.cornerPts, upv = new THREE.Vector3(0, 1, 0);
+    this.corners.forEach((c) => {
+      for (const k of [0.15, 0.38, 0.62, 0.85]) {
+        const i = Math.round(c.i0 + (c.i1 - c.i0) * k);
+        const p = cp[i], T = cp[Math.min(cp.length - 1, i + 1)].clone().sub(cp[Math.max(0, i - 1)]).normalize();
+        const right = new THREE.Vector3().crossVectors(T, upv).normalize();
+        const outer = c.turn === 'R' ? right.clone().negate() : right;
+        const m = new THREE.Mesh(chevGeo, chevMat);
+        m.position.copy(p).addScaledVector(outer, 16.3).addScaledVector(upv, 1);
+        m.lookAt(p.clone().addScaledVector(upv, 1));
+        if (c.turn === 'L') m.scale.x = -1;
+        this.group.add(m);
+      }
+    });
 
     // 出口の光
     const endF = this.frameAt(1);

@@ -12,6 +12,7 @@ const R = rng(2024);
 class Ride {
   constructor(D) {
     this.D = D;
+    this.dir = D;   // 曲線をたどる tween を回す演出の場。章ごとに、その章の場（スコープ）に差し替える（飛ばした章の動きが残らないように）
     this.ship = D.W.cabin.group;
     this.offset = { roll: 0, pitch: 0, yaw: 0, pos: V(0, 0, 0) };   // 揺さぶり用の上乗せ
     this.free = { speed: 0, yawRate: 0, pitchRate: 0, roll: 0, rollNow: 0, tSpeed: 0, accel: 1 };
@@ -50,7 +51,7 @@ class Ride {
     this.mode = 'curve';
     this.curve = curve;
     let lastP = null;
-    return this.D.tween(dur, (k) => {
+    return this.dir.tween(dur, (k) => {
       const u = lerp(u0, u1, k);
       this.placeOnCurve(curve, u, { bank, maxBank });
       if (lastP) this.speed = lerp(this.speed || 0, lastP.distanceTo(this.base.p) / Math.max(1e-3, this.lastDt || 0.016), 0.1);
@@ -619,8 +620,9 @@ export const CHAPTERS = [
       W.guideView(0, 0, 0.6, { minor: true });
       await D.wait(4.5);
       await D.say('z_close', { gap: 1 });
-      await D.wait(13);                  // 岩の間を抜ける
-      await flight;
+      await D.wait(3);
+      await D.say('z_trivia1', { gap: 1.2 });
+      await flight;                      // 岩の間を抜ける（終わると、そのまま第3章の蘊蓄の続きへ）
     },
   },
 
@@ -640,12 +642,15 @@ export const CHAPTERS = [
       const W = D.W, A = D.audio, ride = D.ride, bs = W.battleship;
       ride.startFree(ride.speed || 250);
       ride.free.tSpeed = 200;
-      W.guideView(0, 0, 1);
-      // 警報
+      // 蘊蓄の途中で、警報が割り込む
+      const tr = D.say('z_trivia2', { gap: 0 });
+      await D.wait(DATA(D, 'z_trivia2').duration - 0.6);
       A.seq.stop(0.3);
       A.beep(96, 0, 0.06); A.beep(96, 0.1, 0.06); A.beep(96, 0.2, 0.06);
       W.cabin.screenInfo.blips = [{ x: -0.1, y: -0.8, size: 9, color: '#ff4050' }];
-      await D.wait(0.6);
+      await tr;
+      W.guideView(0, 0, 1);
+      await D.wait(0.3);
       await D.say('z_alert', { gap: 0.1 });
       W.cabin.setMode('alert');
       D.ui.alert(true);
@@ -774,9 +779,9 @@ export const CHAPTERS = [
       // 艦橋の脇: ローリングで光弾をかわし、砲台どうしの撃ち合いで砲台が吹き飛ぶ
       at(uAt[8] - 0.03, () => {
         D.tween(1.4, (k) => { ride.offset.roll = -Math.PI * 2 * k; }, easeInOut).then(() => { ride.offset.roll = 0; });
-        for (let i = 0; i < 10; i++) setTimeout(() => { kit.fire(8 + R() * 25); A.laser((R() - 0.5) * 1.5, 0.1); }, i * 90);
+        for (let i = 0; i < 10; i++) D.wait(i * 0.09).then(() => { kit.fire(8 + R() * 25); A.laser((R() - 0.5) * 1.5, 0.1); });
         const ts = near(pts[8].clone().lerp(pts[9], 0.5), 3);
-        ts.forEach((tr, i) => setTimeout(() => kit.destroy(tr, 0.8), 500 + i * 450));
+        ts.forEach((tr, i) => D.wait(0.5 + i * 0.45).then(() => kit.destroy(tr, 0.8)));
       });
       // 艦首を越えて急降下
       at(uAt[10], () => { A.whoosh(1.0, 0.5, true); speedLines(D, 0.6, 0.5); });
@@ -823,7 +828,7 @@ export const CHAPTERS = [
     },
     async run(D) {
       const W = D.W, A = D.audio, ride = D.ride, bs = W.battleship, kit = battleKit(D), ak = ankoCtl(D);
-      if (!A.seq.song) A.seq.play('danger', 1);
+      // 曲は、あんこもんが近づいてきたところで入場曲を始める
       W.cabin.setMode('alert');
       A.ambient.engine(0.9, 1);
       ride.startFree(ride.speed || 450);
@@ -843,6 +848,7 @@ export const CHAPTERS = [
       // 前方から何か来る
       W.cabin.screenInfo.blips = [{ x: 0.08, y: -0.9, size: 8, color: '#ff8040' }];
       A.beep(90, 0, 0.06); A.beep(90, 0.12, 0.06);
+      A.seq.play('rival', 0.4);   // あんこもんの入場曲（ファンファーレから）
       ak.set('approach');
       await D.wait(2.0);
       const sayA = D.say('a_appear', { gap: 0 });
@@ -1218,12 +1224,13 @@ export const CHAPTERS = [
       await D.say('k_follow', { gap: 0.2 });
       await D.say('z_go', { gap: 0 });
       await kbFly;
-      // 通路の入口へ
-      await D.tween(4, (k) => {
-        const p = V(0, lerp(8, 0, k), lerp(-40, -275, easeIn(k)));
-        ride.setPose(p, V(0, 0, p.z - 100));
-        kb.position.set(0, 0, -275 - 60 * k);
-      }, (x) => x);
+      // 通路の入口へ（ここでは加速しきらず、入口でいったん止まる。全速力は第9章の頭から）
+      const pIn = W.interior.frameAt(0).p;
+      await D.tween(4.5, (k) => {
+        const p = V(0, lerp(8, pIn.y, k), lerp(-40, pIn.z, k));
+        ride.setPose(p, V(0, pIn.y, p.z - 100));
+        kb.position.set(0, pIn.y - 2, lerp(-275, pIn.z - 70, k));
+      }, easeInOut);
       booms.stop();
       upd.stop();
     },
@@ -1255,33 +1262,47 @@ export const CHAPTERS = [
       const L = I.length;
       const kb = W.kobako;
       const m4 = new THREE.Matrix4();
-      let u = 0, uPrev = 0;
+      const u0 = W.fxPass.uniforms;
+      // 速さは台本が vT で決め、ここで加速しながら追う（入口で止まった状態から）
+      let s = 0, v = 0, vT = 95, acc = 1.4, roll = 0, done;
+      const end = new Promise((r) => { done = r; });
+      const cornerAt = (u) => I.corners.find((c) => u > c.u0 - 40 / L && u < c.u1 + 20 / L);
+      let lastCorner = null;
       const chase = D.every((t, dt) => {
         I.update(t, dt, { effects: W.effects });
+        v += (vT - v) * (1 - Math.exp(-dt * acc));
+        s = Math.min(L, s + v * dt);
+        const u = s / L;
         // 船の位置と姿勢（少し左右に揺れながら）
         const f = I.frameAt(u);
-        const wob = V(Math.sin(t * 0.9) * 3.5, Math.sin(t * 1.3) * 2.0, 0);
+        const wob = V(Math.sin(t * 0.9) * 3.0, Math.sin(t * 1.3) * 1.8, 0);
         const p = f.p.clone().addScaledVector(f.R, wob.x).addScaledVector(f.U, wob.y);
-        const f2 = I.frameAt(u + 30 / L);
+        const f2 = I.frameAt(u + 40 / L);
         const turn = f2.T.clone().sub(f.T).dot(f.R);
         ride.base.p.copy(p);
         m4.makeBasis(f.R, f.U, f.T.clone().negate());
         ride.base.q.setFromRotationMatrix(m4);
-        ride.offset.roll = lerp(ride.offset.roll, clamp(-turn * 3.0, -0.6, 0.6), 0.05);
-        ride.speed = (u - uPrev) * L / Math.max(dt, 1e-3);
-        uPrev = u;
+        roll += (clamp(-turn * 2.2, -1.25, 1.25) - roll) * (1 - Math.exp(-dt * 6));   // 角では大きく傾けて曲がる
+        ride.offset.roll = roll;
+        ride.speed = v;
+        // 角を曲がるたび: 空間の歪み（色ずれと画面の歪み）と、風切り音
+        const c = cornerAt(u);
+        if (c && c !== lastCorner) { A.whoosh(0.9, 0.55, c.turn === 'R'); jolt(D, 0.25); }
+        lastCorner = c;
+        if (u0.aberration) u0.aberration.value = lerp(u0.aberration.value, c ? 0.012 : 0.0015, 1 - Math.exp(-dt * 8));
         // 先導するコバコ号
-        const uk = Math.min(1, u + 55 / L);
+        const uk = Math.min(1, u + 70 / L);
         const fk = I.frameAt(uk);
+        const tk = I.frameAt(uk + 40 / L).T.clone().sub(fk.T).dot(fk.R);
         kb.position.copy(fk.p).addScaledVector(fk.R, Math.sin(t * 1.1) * 3).addScaledVector(fk.U, -2 + Math.sin(t * 1.7) * 2);
         m4.makeBasis(fk.R, fk.U, fk.T.clone().negate());
         kb.quaternion.setFromRotationMatrix(m4);
-        kb.rotateZ(Math.sin(t * 1.3) * 0.25);
+        kb.rotateZ(Math.sin(t * 1.3) * 0.15 + clamp(-tk * 2.4, -1.3, 1.3));
         // 通路の灯り
         I.shipLight.position.copy(p).addScaledVector(f.T, 20);
         // 前方の壁で爆発
-        if (R() < dt * 3.2) {
-          const ue = u + (80 + R() * 160) / L;
+        if (R() < dt * 3.6) {
+          const ue = u + (90 + R() * 180) / L;
           if (ue < 0.97) {
             const fe = I.frameAt(ue);
             const ang = R() * Math.PI * 2;
@@ -1290,8 +1311,8 @@ export const CHAPTERS = [
             A.explosion(0.6, 0, clamp(Math.cos(ang), -1, 1) * 0.6);
           }
         }
-        // 後ろから迫る炎の壁
-        const ub = u - 70 / L;
+        // 後ろから迫る炎の壁（速く走るほど少し離れる）
+        const ub = u - (60 + v * 0.15) / L;
         if (ub > 0) {
           const fb = I.frameAt(ub);
           for (let i = 0; i < 6; i++) {
@@ -1305,36 +1326,46 @@ export const CHAPTERS = [
           const fs = I.frameAt(u + (20 + R() * 60) / L);
           W.effects.sparkBurst(fs.p.clone().addScaledVector(fs.U, 11).addScaledVector(fs.R, (R() - 0.5) * 24), 30, 25, 0.25);
         }
+        if (s >= L) done();
       });
+      // 発進（入口で止まっていたところから一気に）
+      A.whoosh(1.4, 0.7, true);
       setCenter(D, null); speedLines(D, 0.5, 2.0); zoomBlur(D, 0.035, 2.0);
-      // 通路を進む
-      const run = D.tween(28, (k) => { u = k; }, (k) => (k < 0.15 ? k * k / 0.3 : k - 0.075) / 0.925);
-      await D.wait(2.0);
-      await D.say('m_noo', { gap: 3 });
-      await D.wait(2.5);
       // 大きな爆発で揺れる
-      const bigBoom = async () => {
-        const fe = I.frameAt(u + 60 / L);
+      const bigBoom = () => {
+        const fe = I.frameAt(s / L + 70 / L);
         W.effects.explode(fe.p.clone().addScaledVector(fe.U, 6), 20, { debris: 20 });
         A.explosion(2.0);
         jolt(D, 1.0);
         impact(D, 0.9);
         D.tween(0.8, () => {}).then(() => { setCenter(D, null); zoomBlur(D, 0.035, 0.3); });
-        W.fxPass.uniforms.glitch.value = 0.4;
-        D.tween(0.5, (x) => { W.fxPass.uniforms.glitch.value = 0.4 * (1 - x); });
+        u0.glitch.value = 0.4;
+        D.tween(0.5, (x) => { u0.glitch.value = 0.4 * (1 - x); });
       };
-      await D.wait(2.5);
-      await bigBoom();
-      await D.wait(4.0);
-      await bigBoom();
-      await D.wait(3.0);
+      await D.wait(1.0);
+      await D.say('k_warp', { gap: 0.3 });
+      await D.say('k_dash', { gap: 0.1 });
+      // 全速力
+      vT = 165; acc = 0.9;
+      A.whoosh(1.6, 0.8, true); A.ambient.engine(1.0, 0.5);
+      speedLines(D, 0.75, 1.5); zoomBlur(D, 0.06, 1.5); fov(D, baseFov() + 10, 2.0);
+      await D.say('z_dash', { gap: 0.8 });
+      bigBoom();
+      await D.wait(1.6);
+      await D.say('m_noo', { gap: 1.5 });
+      bigBoom();
+      // 出口が見えるところ（最後の直線）まで
+      const lastLeg = I.corners[I.corners.length - 1].u1;
+      while (s / L < lastLeg + 40 / L) await D.wait(0.1);
       await D.say('z_exit', { gap: 0 });
-      await run;
+      await end;
       chase.stop();
+      if (u0.aberration) u0.aberration.value = 0.0015;
+      ride.offset.roll = 0;
       // 外へ
       A.whoosh(1.2, 0.6, true);
       D.ui.flash(0.75, 1.5, '#ffffff');
-      speedLines(D, 0, 1.5); zoomBlur(D, 0, 1.5);
+      speedLines(D, 0, 1.5); zoomBlur(D, 0, 1.5); fov(D, baseFov(), 1.5);
     },
   },
 
@@ -1532,6 +1563,7 @@ export async function runStory(D0, from = 0) {
   for (let i = from; i < CHAPTERS.length;) {
     const ch = CHAPTERS[i];
     const { D, skipped } = D0.scope();   // この章の演出の場（「次の場面へ」で閉じる）
+    D0.ride.dir = D;
     if (fresh) {
       // 途中から（または飛ばしてきた）: その章の準備をしてから始める
       ch.setup?.(D);
@@ -1563,10 +1595,11 @@ function resetForSkip(D) {
   const u = W.fxPass.uniforms;
   if (u.glitch) u.glitch.value = 0;
   if (u.tintAmount) u.tintAmount.value = 0;
+  if (u.aberration) u.aberration.value = 0.0015;
   W.shake.amp = 0; W.shake.base = 0;
   Object.assign(ride.offset, { roll: 0, pitch: 0, yaw: 0 }); ride.offset.pos.set(0, 0, 0);
   Object.assign(ride.free, { yawRate: 0, pitchRate: 0, roll: 0, rollNow: 0, accel: 1 });
-  ride.mode = 'none';
+  ride.mode = 'none'; ride.bankNow = 0; ride.speed = 0; ride.free.speed = 0; ride.free.tSpeed = 0;
   W.cabin.flicker = 0; W.cabin.fxLight.intensity = 0;
   W.cabin.screenInfo.blips = []; W.cabin.screenInfo.shield = 100;
   W.camera.fov = baseFov(); W.camera.updateProjectionMatrix();

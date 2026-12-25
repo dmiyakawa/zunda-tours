@@ -613,7 +613,8 @@ const TRACKS = {
   scenic: { url: 'assets/gen/music/scenic.mp3', gain: 1.0, fallback: 'cruise' },    // 遊覧
   danger: { url: 'assets/gen/music/danger.mp3', gain: 1.0, fallback: 'danger' },    // 襲撃
   dark: { url: 'assets/gen/music/dark.mp3', gain: 1.0, fallback: 'dark' },          // 漆黒のめたん
-  escape: { url: 'assets/gen/music/escape.mp3', gain: 1.0, fallback: 'escape' },    // 救出・脱出
+  rival: { url: 'assets/gen/music/rival.mp3', gain: 1.0, fallback: 'danger' },     // あんこもん登場（ファンファーレの入りから）
+  escape: { url: 'assets/gen/music/escape2.mp3', gain: 1.0, fallback: 'escape' },   // 救出・脱出（激しさと希望）
 };
 
 const SONGS = {
