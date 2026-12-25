@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { canvasTexture, panelTexture, hdr, rng, glowSprite } from './common.js';
 import { adoptModel, triplanar } from './models.js';
 import { addHangarLife, containerMaterial } from './hangar.js';
+import { makeStation } from './station.js';
 
 const box = (w, h, d, mat, x = 0, y = 0, z = 0) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -139,20 +140,34 @@ export function makeSpaceport() {
     c.position.set(s * 5.0, FY + 1.2, 0.5);   // 船体の横腹をつかむ高さ（座席からは少し見下ろす）
     g.add(c); clamps.push(c);
   }
-  // クレーンとコンテナ
-  for (let i = 0; i < 5; i++) {
-    const z = Z0 - 40 - i * 45;
-    const x = (r() - 0.5) * 40;
-    const cable = box(0.2, 12, 0.2, ribMat, x, FY + Ht - 8, z);
-    const cont = box(6, 4, 10, containerMaterial(i), x, FY + Ht - 16, z);
-    g.add(cable, cont);
-  }
-  for (let i = 0; i < 18; i++) {   // 床のコンテナ
-    const s = r() < 0.5 ? -1 : 1;
-    const c = box(4 + r() * 3, 2.5 + r() * 2, 6 + r() * 4, containerMaterial(i + 3, { stripe: i % 5 === 0 }),
-      s * (29 + r() * 3), 0, Z0 - 10 - r() * (L - 40));
-    c.position.y = FY + c.geometry.parameters.height / 2;
-    g.add(c);
+  // コンテナ置き場: 船の通り道・駐機台・ゲートから離した左右の壁ぎわに、柵で囲ってきちんと積む
+  // （ゲートの近くや着地する船の下には何も置かない）
+  const YZ0 = -122, YZ1 = -174;   // 置き場の前後
+  const yardLine = new THREE.MeshBasicMaterial({ color: hdr('#f0b020', 0.9) });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xd8a020, roughness: 0.5, metalness: 0.5 });
+  let ci = 0;
+  for (const s of [-1, 1]) {
+    const xIn = s * 23.5, xc = s * 29.5;
+    // 床の黄色い枠と、内側の柵
+    g.add(box(0.4, 0.03, YZ0 - YZ1, yardLine, xIn, FY + 0.02, (YZ0 + YZ1) / 2));
+    for (const z of [YZ0, YZ1]) g.add(box(Math.abs(xc - xIn) * 2, 0.03, 0.4, yardLine, (xIn + s * 35) / 2, FY + 0.02, z));
+    for (let z = YZ0 - 2; z >= YZ1 + 2; z -= 6) g.add(box(0.15, 1.1, 0.15, railMat, xIn, FY + 0.55, z));
+    g.add(box(0.12, 0.12, YZ0 - YZ1 - 4, railMat, xIn, FY + 1.1, (YZ0 + YZ1) / 2));
+    g.add(box(0.12, 0.12, YZ0 - YZ1 - 4, railMat, xIn, FY + 0.6, (YZ0 + YZ1) / 2));
+    // 2 段積み（列をそろえる）
+    for (let z = YZ0 - 7; z > YZ1 + 6; z -= 10.5) {
+      const levels = 1 + (r() < 0.7 ? 1 : 0);
+      for (let lv = 0; lv < levels; lv++) {
+        const c = box(6, 2.6, 10, containerMaterial(ci + 3, { stripe: ci % 5 === 0 }), xc + (r() - 0.5) * 0.3, FY + 1.3 + lv * 2.62, z);
+        c.rotation.y = (r() - 0.5) * 0.02;
+        g.add(c); ci++;
+      }
+    }
+    // 置き場の上を走る小さな天井クレーン（吊り荷は置き場の上だけ）
+    const z = YZ1 + 12 + r() * 20;
+    g.add(box(0.2, 9, 0.2, ribMat, xc, FY + Ht - 5.5, z));
+    g.add(box(6, 2.6, 10, containerMaterial(ci + 7), xc, FY + Ht - 11.3, z));
+    g.add(box(12, 1.2, 1.2, railMat, xc, FY + Ht - 1.5, z));
   }
 
   // 出口（ゲート）
@@ -192,7 +207,7 @@ export function makeSpaceport() {
   }
 
   // ステーションの外観（出口の外側）
-  const station = makeStationHull(Z1, FY + Ht / 2);
+  const station = makeStation(Z1, FY + Ht / 2, makeShuttle);
   g.add(station);
 
   // 走り回る車両・クレーン・着地する船・壁の広告
@@ -200,50 +215,6 @@ export function makeSpaceport() {
 
   g.userData = { clamps, guide, guideN, field, gateLights, station, hemi, Z1, life };
   return g;
-}
-
-function makeStationHull(zGate, yMid) {
-  const s = new THREE.Group();
-  const hullT = panelTexture({ base: '#8a9096', seed: 31, cells: 10, lights: 500, lightColor: '#ffe2a8' });
-  for (const t of [hullT.color, hullT.emissive]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 4); }
-  const hullMat = new THREE.MeshStandardMaterial({ map: hullT.color, emissiveMap: hullT.emissive, emissive: hdr('#ffffff', 2), roughness: 0.6, metalness: 0.5 });
-  // 正面の壁（ゲートの周り）
-  const face = new THREE.Shape();
-  face.moveTo(-400, -260); face.lineTo(400, -260); face.lineTo(400, 260); face.lineTo(-400, 260); face.lineTo(-400, -260);
-  const hole = new THREE.Path(); hole.moveTo(-35, -17); hole.lineTo(35, -17); hole.lineTo(35, 17); hole.lineTo(-35, 17); hole.lineTo(-35, -17);
-  face.holes.push(hole);
-  const fg = new THREE.ExtrudeGeometry(face, { depth: 6, bevelEnabled: false });
-  const uv = fg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 100, uv.getY(i) / 100);
-  const fm = new THREE.Mesh(fg, hullMat);
-  fm.position.set(0, yMid, zGate - 2);
-  s.add(fm);
-  // 本体の円筒（ハブ）
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(420, 420, 600, 48, 1, true), hullMat);
-  hub.rotation.x = Math.PI / 2; hub.position.set(0, yMid, zGate + 300);
-  s.add(hub);
-  // 回転するリング
-  const ringT = panelTexture({ base: '#9aa0a6', seed: 32, cells: 12, lights: 900, lightColor: '#ffe9c0' });
-  for (const t of [ringT.color, ringT.emissive]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 1); }
-  const ringMat = new THREE.MeshStandardMaterial({ map: ringT.color, emissiveMap: ringT.emissive, emissive: hdr('#ffffff', 2.2), roughness: 0.5, metalness: 0.5 });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1500, 90, 24, 160), ringMat);
-  ring.position.set(0, yMid, zGate + 500);
-  s.add(ring);
-  for (let i = 0; i < 6; i++) {
-    const sp = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 1100, 12), hullMat);
-    const a = (i / 6) * Math.PI * 2;
-    sp.position.set(Math.cos(a) * 950, yMid + Math.sin(a) * 950, zGate + 500);
-    sp.rotation.z = a + Math.PI / 2;
-    s.add(sp);
-  }
-  // 航行灯
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const l = glowSprite(i % 2 ? 0xff5050 : 0xffffff, 40);
-    l.position.set(Math.cos(a) * 1600, yMid + Math.sin(a) * 1600, zGate + 500);
-    s.add(l);
-  }
-  s.userData.ring = ring;
-  return s;
 }
 
 function darkClamp() { return new THREE.MeshStandardMaterial({ color: 0x3a3e44, metalness: 0.7, roughness: 0.45 }); }

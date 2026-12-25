@@ -53,7 +53,7 @@ export class Tablet {
 
   // 顔の切り出し（立ち絵から）
   face(ctx, who, x, y, s, { round = false, gray = false } = {}) {
-    const img = this.portraits?.get(who, 'normal', 'closed');
+    const img = this.portraits?.get(who, 'plain', 'closed');   // 闇落ち前の顔があればそちら（ニュース写真）
     if (!img) { ctx.fillStyle = '#888'; ctx.fillRect(x, y, s, s); return; }
     const fc = this.crop[who] || { cx: 0.5, cy: 0.3, size: 0.5 };
     const ss = fc.size * img.height;
@@ -119,7 +119,7 @@ export class Tablet {
     let x = SX + SW - ((t * 95) % (this.newsW + SW * 0.2));
     for (let rep = 0; rep < 2; rep++) {
       for (const n of NEWS) {
-        if (n.face) { this.face(ctx, n.face, x, y + 9, faceW, { gray: true }); x += faceW + 8; }
+        if (n.face) { this.face(ctx, n.face, x, y + 9, faceW); x += faceW + 8; }
         ctx.fillStyle = '#ffffff'; ctx.fillText(n.text, x, y + TICK_H / 2 + 2);
         x += ctx.measureText(n.text).width;
         ctx.fillStyle = '#ffcc33'; ctx.fillText('◆', x + gap / 2 - 13, y + TICK_H / 2 + 2);

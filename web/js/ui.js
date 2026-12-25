@@ -7,6 +7,8 @@ export const FACE_CROP = {
   zundamon: { cx: 0.47, cy: 0.27, size: 0.46 },
   metan: { cx: 0.45, cy: 0.27, size: 0.46 },
   kobako: { cx: 0.36, cy: 0.33, size: 0.44 },
+  tsumugi: { cx: 0.45, cy: 0.28, size: 0.46 },
+  ankomon: { cx: 0.42, cy: 0.37, size: 0.46 },
 };
 
 export class Portraits {
@@ -20,6 +22,7 @@ export class Portraits {
     const jobs = [];
     for (const [who, sp] of Object.entries(this.data.speakers)) {
       if (!sp.tachie) continue;
+      if (sp.tachie.plain) sp.tachie.faces = { ...sp.tachie.faces, plain: { closed: sp.tachie.plain } };   // 影を落とす前の顔
       for (const [face, files] of Object.entries(sp.tachie.faces)) {
         for (const [mouth, url] of Object.entries(files)) {
           jobs.push(new Promise((res) => {
@@ -93,12 +96,14 @@ export class UI {
   showLine(id, { mode, start, analyser, face }) {
     const ln = this.data.lines[id];
     const sp = this.data.speakers[ln.who];
-    this.current = { id, who: ln.who, face: face || ln.face, mode, text: ln.text, start, duration: ln.duration, analyser, sp };
+    this.current = { id, who: ln.who, face: face || ln.face, mode, text: ln.text, start, duration: ln.duration, analyser, sp, silhouette: !!ln.silhouette };
+    // 名札は台詞ごとに上書きできる（名乗る前は「？？？」）
+    const name = ln.name ?? sp.name, title = ln.title ?? (ln.name ? '' : sp.title);
     this.face.speak(ln.mouth, start);
     if (mode === 'subtitle') {
       this.comm.classList.add('hidden');
       this.subtitle.classList.remove('hidden');
-      this.subtitle.querySelector('.name').textContent = sp.name;
+      this.subtitle.querySelector('.name').textContent = name;
       this.subtitle.querySelector('.name').style.color = sp.color;
       this.subtitle.querySelector('.text').textContent = '';
     } else {
@@ -107,8 +112,8 @@ export class UI {
       this.comm.classList.remove('hidden');
       if (wasHidden) { this.comm.style.animation = 'none'; void this.comm.offsetWidth; this.comm.style.animation = ''; }
       this.comm.style.setProperty('--c', sp.color);
-      this.comm.querySelector('.name').textContent = sp.name;
-      this.comm.querySelector('.title').textContent = sp.title;
+      this.comm.querySelector('.name').textContent = name;
+      this.comm.querySelector('.title').textContent = title;
       this.comm.querySelector('.text').textContent = '';
       this.comm.classList.toggle('noisy', !!sp.dark);
     }
@@ -193,7 +198,12 @@ export class UI {
     ctx.lineWidth = 1;
     for (let i = 0; i < W; i += 16) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, W); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke(); }
     const bob = c.ended ? 0 : Math.sin(now * 9) * 1.2;
-    ctx.drawImage(img, fc.cx * img.width - s / 2, fc.cy * img.height - s / 2 + bob, s, s, 0, 0, W, W);
+    if (c.silhouette) {
+      // 顔を影にして、輪郭だけ逆光で浮かせる（誰が来たのかはまだ分からない）
+      ctx.filter = 'brightness(0) drop-shadow(0 0 6px rgba(255,190,120,.85))';
+      ctx.drawImage(img, fc.cx * img.width - s / 2, fc.cy * img.height - s / 2 + bob, s, s, 0, 0, W, W);
+      ctx.filter = 'none';
+    } else ctx.drawImage(img, fc.cx * img.width - s / 2, fc.cy * img.height - s / 2 + bob, s, s, 0, 0, W, W);
     if (c.sp.dark && Math.random() < 0.08) {   // たまに走るノイズ
       const y = Math.random() * W, h = 4 + Math.random() * 18;
       ctx.drawImage(this.commCanvas, 0, y, W, h, (Math.random() - 0.5) * 24, y, W, h);

@@ -1047,8 +1047,9 @@ export const CHAPTERS = [
       W.cabin.setMode('alert');
       // 9 秒で入口の手前まで → 扉が開くのを見ながら 4 秒で入口へ → 4 秒で奥へ
       const NEAR = 9, PULL = 13, IN = 4;
-      let inside = false;
-      const pull = D.tween(PULL + IN, (k) => {
+      let inside = false, cut = false;
+      D.tween(PULL + IN, (k) => {
+        if (cut) return;   // 暗転したら、ここでの動きはおしまい（続きは第7章の大広間）
         const t = k * (PULL + IN);
         const u = t < NEAR ? uFront * smooth(t / NEAR) : t < PULL ? lerp(uFront, uMouth, easeIn((t - NEAR) / (PULL - NEAR))) : lerp(uMouth, 1, easeOut((t - PULL) / IN));
         ride.placeOnCurve(path, u, { bank: 0 });
@@ -1077,18 +1078,17 @@ export const CHAPTERS = [
       await D.wait(1.0);
       A.ambient.engine(1.0, 0.5);   // 必死に逃げようとする
       await D.say('z_pulled', { gap: 0.8 });
-      await D.say('m_end', { gap: 0.3 });
-      // 奥まで引き込まれたら、後ろで扉が閉まる
-      await pull;
-      A.ambient.engine(0.2, 0.5);
-      A.bayDoor(2.4);
-      await D.tween(2.4, (k) => bs.userData.setBay(1 - k), easeInOut);
-      A.clunk(0.9);
-      jolt(D, 0.5);
-      W.shake.base = 0.05;
-      await D.wait(0.8);
-      D.ui.fade(1, 0.8);
-      await D.wait(1.0);
+      await D.say('m_end', { gap: 0.1 });
+      // 暗い格納口に入ったら、止まらないうちに暗転して大広間へ（後ろで扉が閉まる音だけ聞こえる）
+      while (!inside) await D.wait(0.05);
+      await D.wait(0.4);
+      D.ui.fade(1, 0.6);
+      await D.wait(0.7);
+      cut = true;
+      A.bayDoor(1.4);
+      A.ambient.engine(0.6, 0.3);
+      W.shake.base = 0.1;
+      await D.wait(1.2);
       ride.offset.roll = 0; ride.offset.yaw = 0;
       speedLines(D, 0, 0.1);
     },
@@ -1116,25 +1116,52 @@ export const CHAPTERS = [
     async run(D) {
       const W = D.W, A = D.audio, ride = D.ride;
       if (!A.seq.song) A.seq.play('dark', 1);
-      D.ui.fade(0, 1.2);
-      W.shake.base = 0.1;
+      D.ui.fade(0, 0.8);
+      W.shake.base = 0.15;
+      A.ambient.engine(0.6, 0.3);
       let charge = 0;
       const upd = D.every((t, dt) => { W.interior.update(t, dt, { charge, effects: W.effects }); });
-      // 大広間の中央まで引き込まれる
-      await D.tween(7, (k) => { ride.setPose(V(0, 5 + 3 * k, 110 - 150 * k), V(0, 5 + 3 * k + 10 * k, 0 - 150 * k)); }, easeOut);
-      A.clunk(0.9);
-      jolt(D, 0.6);
-      await D.wait(0.8);
-      // 砲のチャージ
-      A.charge(7.5);
-      D.tween(7.5, (k) => {
-        charge = k; W.shake.base = 0.1 + k * 0.9; W.fxPass.uniforms.tintAmount.value = k * 0.25; W.fxPass.uniforms.tint.value.set(1, 0.3, 0.6);
+      // 引き込まれた勢いのまま大広間の中ほどまで進み、見えない力で「ガコン！」と急に止められる
+      const SPEED = 34, z0 = 110, z1 = -40;
+      ride.speed = SPEED;
+      await D.tween((z0 - z1) / SPEED, (k) => {
+        const z = lerp(z0, z1, k), y = 5 + 3 * k;
+        ride.setPose(V(0, y, z), V(0, y + 4, z - 150));
+        ride.offset.roll = Math.sin(D.t * 1.6) * 0.05;
+      }, (x) => x);
+      ride.speed = 0;
+      A.clunk(1.2);
+      A.explosion(0.6);
+      A.ambient.engine(0, 0.15);
+      A.powerDown(1.6);
+      jolt(D, 1.4);
+      impact(D, 0.6);
+      W.cabin.flicker = 1;
+      // 前につんのめって、揺り戻す
+      D.tween(1.4, (k) => {
+        const e = Math.exp(-k * 5);
+        ride.offset.pitch = -0.16 * e * Math.cos(k * 14);
+        ride.offset.pos.set(0, 0, -1.6 * e * Math.cos(k * 11));
+        ride.offset.roll = 0.04 * e * Math.sin(k * 9);
+      }, (x) => x).then(() => { ride.offset.pitch = 0; ride.offset.pos.set(0, 0, 0); ride.offset.roll = 0; });
+      W.shake.base = 0.05;
+      // ここからは小声で四苦八苦（音楽も少し下げる）
+      A.music.gain.setTargetAtTime(0.25, A.now, 0.8);
+      await D.wait(1.2);
+      await D.say('z_stuck1', { gap: 0.5 });
+      // 砲のチャージ（四苦八苦しているうちに、前の砲が光りだす）
+      const CH = DATA(D, 'z_stuck2').duration + 0.5 + DATA(D, 'z_stuck3').duration + 0.4;
+      A.charge(CH + 2.9);
+      D.tween(CH + 2.9, (k) => {
+        charge = k; W.shake.base = 0.05 + k * 0.95; W.fxPass.uniforms.tintAmount.value = k * 0.25; W.fxPass.uniforms.tint.value.set(1, 0.3, 0.6);
         setCenter(D, W.interior.core.getWorldPosition(V()));
         W.fxPass.uniforms.zoom.value = 0.14 * k; W.fxPass.uniforms.speedLines.value = 0.8 * k;
       }, easeIn);
-      await D.wait(4.6);
+      await D.say('z_stuck2', { gap: 0.5 });
+      await D.say('z_stuck3', { gap: 0.4 });
       A.seq.stop(0.5);
       await D.say('z_scream', { gap: 0 });
+      A.music.gain.setTargetAtTime(0.42, A.now + 1, 0.5);
       // 暗転
       impact(D, 1.5);
       D.ui.flash(0.8, 1.2, '#ffb0e0');
@@ -1172,12 +1199,11 @@ export const CHAPTERS = [
       const W = D.W, A = D.audio, ride = D.ride;
       A.seq.stop(0.1);
       await D.wait(1.5);
-      A.heartbeat(3, 1.1);
+      A.heartbeat(3, 1.1, 1.6);
       await D.wait(3.6);
       A.static(0.8, 0.3);
       await D.wait(0.9);
-      await D.say('k_trust', { gap: 0.9 });
-      await D.say('z_miko', { mode: 'subtitle', gap: 0.6 });
+      await D.say('k_trust', { gap: 0.9 });   // 顔は影（誰かが助けに来た）
       // コバコの「配達」で動力炉が爆発
       A.explosion(3);
       A.explosion(2, 0.4, -0.5);
@@ -1207,30 +1233,44 @@ export const CHAPTERS = [
         const c = W.interior.core.position;   // 壊れた動力炉から炎
         W.effects.fire.emit(c.clone().add(V((R() - 0.5) * 30, (R() - 0.5) * 30, 10)), V((R() - 0.5) * 30, 20 + R() * 30, 20 + R() * 20), 1.2, 16, 1.5, 0, 0.5);
       });
-      await D.say('k_deliver', { gap: 0.3 });
-      // コバコ号が後ろから飛び込んでくる
+      // コバコ号が、前の燃えている通路（これから逃げる方向）から飛び出してきて、目の前で U ターンする
       const kb = W.kobako;
       kb.visible = true;
       kb.scale.setScalar(1.4);
-      const kbPath = new THREE.CatmullRomCurve3([V(30, 60, 160), V(20, 40, 40), V(0, 20, -90), V(0, 4, -200), V(0, 0, -275)]);
-      const m4 = new THREE.Matrix4();
-      const kbFly = D.tween(5.5, (k) => {
+      const kbPath = new THREE.CatmullRomCurve3([V(0, 0, -620), V(0, 0, -300), V(-10, 12, -175), V(-6, 20, -100), V(16, 24, -78), V(36, 22, -118), V(26, 12, -200), V(0, 2, -262)], false, 'centripetal');
+      const m4 = new THREE.Matrix4(), ta = V(), tb = V();
+      let kbBank = 0;
+      const KB_FLY = 6.5;
+      const kbFly = D.tween(KB_FLY, (k) => {
         const p = kbPath.getPointAt(k), p2 = kbPath.getPointAt(Math.min(1, k + 0.01));
         kb.position.copy(p);
         m4.lookAt(p, k < 0.99 ? p2 : p.clone().add(V(0, 0, -1)), Y);
         kb.quaternion.setFromRotationMatrix(m4);
-      }, easeOut);
-      A.whoosh(1.5, 0.5, false);
+        // 曲がる向きに傾ける
+        kbPath.getTangentAt(k, ta); kbPath.getTangentAt(Math.min(1, k + 0.03), tb);
+        kbBank = lerp(kbBank, clamp(ta.clone().cross(tb).y * 18, -1.1, 1.1), 0.15);
+        kb.rotateZ(kbBank * (k < 0.99 ? 1 : 1 - (k - 0.99) * 100));
+      }, (x) => 1 - (1 - x) * (1 - x));   // 勢いよく飛び出して、最後はゆっくり止まる
+      A.whoosh(1.6, 0.6, false);
+      D.wait(1.0).then(() => A.passBy(0.4));
+      await D.say('k_deliver', { gap: 0.2 });
+      await D.say('z_miko', { mode: 'subtitle', gap: 0.5 });   // 明るくなったところで、助けに来たのが誰か分かる
       await D.say('k_follow', { gap: 0.2 });
-      await D.say('z_go', { gap: 0 });
       await kbFly;
-      // 通路の入口へ（ここでは加速しきらず、入口でいったん止まる。全速力は第9章の頭から）
-      const pIn = W.interior.frameAt(0).p;
-      await D.tween(4.5, (k) => {
-        const p = V(0, lerp(8, pIn.y, k), lerp(-40, pIn.z, k));
+      await D.say('z_go', { gap: 0.1 });
+      // 通路の入口へ向かって加速しはじめる（第9章はこの速さのまま続けて加速する）
+      const pIn = W.interior.frameAt(0).p, start = ride.base.p.clone();
+      const T = 4.0, dist = start.distanceTo(pIn);
+      A.whoosh(1.4, 0.7, true);
+      A.ambient.engine(0.9, 1);
+      await D.tween(T, (k) => {
+        const e = k * k;   // 等加速
+        const p = start.clone().lerp(pIn, e);
         ride.setPose(p, V(0, pIn.y, p.z - 100));
-        kb.position.set(0, pIn.y - 2, lerp(-275, pIn.z - 70, k));
-      }, easeInOut);
+        ride.speed = 2 * dist * k / T;
+        kb.position.set(0, lerp(2, pIn.y - 2, e), lerp(-262, pIn.z - 70, e));
+      }, (x) => x);
+      ride.carryV = 2 * dist / T;
       booms.stop();
       upd.stop();
     },
@@ -1263,8 +1303,10 @@ export const CHAPTERS = [
       const kb = W.kobako;
       const m4 = new THREE.Matrix4();
       const u0 = W.fxPass.uniforms;
-      // 速さは台本が vT で決め、ここで加速しながら追う（入口で止まった状態から）
-      let s = 0, v = 0, vT = 95, acc = 1.4, roll = 0, done;
+      // 第8章の終わりの速さを引き継ぎ、最後まで加速し続ける（途中で速さの目標は変えない）
+      let s = 0, v = ride.carryV || 0, roll = 0, done;
+      const vT = 165, acc = 0.3;
+      ride.carryV = null;
       const end = new Promise((r) => { done = r; });
       const cornerAt = (u) => I.corners.find((c) => u > c.u0 - 40 / L && u < c.u1 + 20 / L);
       let lastCorner = null;
@@ -1275,7 +1317,8 @@ export const CHAPTERS = [
         const u = s / L;
         // 船の位置と姿勢（少し左右に揺れながら）
         const f = I.frameAt(u);
-        const wob = V(Math.sin(t * 0.9) * 3.0, Math.sin(t * 1.3) * 1.8, 0);
+        const wk = Math.min(1, s / 150);   // 入口では揺れなし（第8章の終わりとつなぐ）
+        const wob = V(Math.sin(t * 0.9) * 3.0 * wk, Math.sin(t * 1.3) * 1.8 * wk, 0);
         const p = f.p.clone().addScaledVector(f.R, wob.x).addScaledVector(f.U, wob.y);
         const f2 = I.frameAt(u + 40 / L);
         const turn = f2.T.clone().sub(f.T).dot(f.R);
@@ -1328,7 +1371,7 @@ export const CHAPTERS = [
         }
         if (s >= L) done();
       });
-      // 発進（入口で止まっていたところから一気に）
+      // 通路へ突入
       A.whoosh(1.4, 0.7, true);
       setCenter(D, null); speedLines(D, 0.5, 2.0); zoomBlur(D, 0.035, 2.0);
       // 大きな爆発で揺れる
@@ -1345,8 +1388,7 @@ export const CHAPTERS = [
       await D.wait(1.0);
       await D.say('k_warp', { gap: 0.3 });
       await D.say('k_dash', { gap: 0.1 });
-      // 全速力
-      vT = 165; acc = 0.9;
+      // 全速力（速さはずっと上がり続けている。ここでは音と画面で後押しするだけ）
       A.whoosh(1.6, 0.8, true); A.ambient.engine(1.0, 0.5);
       speedLines(D, 0.75, 1.5); zoomBlur(D, 0.06, 1.5); fov(D, baseFov() + 10, 2.0);
       await D.say('z_dash', { gap: 0.8 });
@@ -1601,8 +1643,9 @@ function resetForSkip(D) {
   if (u.aberration) u.aberration.value = 0.0015;
   W.shake.amp = 0; W.shake.base = 0;
   Object.assign(ride.offset, { roll: 0, pitch: 0, yaw: 0 }); ride.offset.pos.set(0, 0, 0);
+  if (D.audio.music) D.audio.music.gain.setTargetAtTime(0.42, D.audio.now, 0.1);   // 第7章で下げた音楽
   Object.assign(ride.free, { yawRate: 0, pitchRate: 0, roll: 0, rollNow: 0, accel: 1 });
-  ride.mode = 'none'; ride.bankNow = 0; ride.speed = 0; ride.free.speed = 0; ride.free.tSpeed = 0;
+  ride.mode = 'none'; ride.bankNow = 0; ride.speed = 0; ride.free.speed = 0; ride.free.tSpeed = 0; ride.carryV = null;
   W.cabin.flicker = 0; W.cabin.fxLight.intensity = 0;
   W.cabin.screenInfo.blips = []; W.cabin.screenInfo.shield = 100;
   W.camera.fov = baseFov(); W.camera.updateProjectionMatrix();

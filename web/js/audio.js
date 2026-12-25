@@ -37,6 +37,9 @@ export class Audio {
     dl.connect(dOut).connect(this.music);
 
     this.noiseBuf = this.makeNoise(2.0);
+    // 爆発音（数種類）。合成に少し時間がかかるので、1 つずつ間をあけて作る
+    this.booms = [];
+    for (let i = 0; i < 6; i++) setTimeout(() => this.booms.push(boomBuffer(ctx, 101 + i * 37)), 300 + i * 400);
     this.seq = new Sequencer(this);
     this.ambient = new Ambient(this);
   }
@@ -232,12 +235,26 @@ export class Audio {
     this.noise({ dest: p, dur: 0.6, gain: 0.35, type: 'bandpass', freq: 2500, freqEnd: 400, q: 3, attack: 0.25 });
   }
 
+  // 爆発: 起動時に合成した数種類の録音（boomBuffer）から、直前と違うものを選んで鳴らす。
+  // 大きいほど低く・長く・明るく。低音を持ち上げ、残響にも送る
   explosion(size = 1, when = 0, pan = 0) {
-    const p = this.ctx.createStereoPanner(); p.pan.value = pan; p.connect(this.sfx);
-    const g = Math.min(1, 0.35 + size * 0.35);
-    this.noise({ dest: p, dur: 1.2 + size, gain: g, type: 'lowpass', freq: 2800, freqEnd: 60, attack: 0.004, when });
-    this.tone({ dest: p, type: 'sine', freq: 110, freqEnd: 30, dur: 0.8 + size * 0.5, gain: g, when });
-    this.noise({ dest: p, dur: 0.3, gain: g * 0.5, type: 'highpass', freq: 1500, when });
+    const ctx = this.ctx, t = this.now + when;
+    if (!this.booms?.length) (this.booms ??= []).push(boomBuffer(ctx, 101));
+    let i = Math.floor(Math.random() * this.booms.length);
+    if (i === this.lastBoom) i = (i + 1) % this.booms.length;
+    this.lastBoom = i;
+    const src = ctx.createBufferSource(); src.buffer = this.booms[i];
+    src.playbackRate.value = (0.88 + Math.random() * 0.24) * (size >= 1.5 ? 0.82 : size < 0.7 ? 1.12 : 1);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(16000, 1800 + size * 4200); lp.Q.value = 0.5;
+    const sh = ctx.createBiquadFilter(); sh.type = 'lowshelf'; sh.frequency.value = 110; sh.gain.value = 4 + Math.min(4, size * 2);
+    const g = ctx.createGain(); g.gain.value = Math.min(1.15, 0.3 + size * 0.42);
+    const p = ctx.createStereoPanner(); p.pan.value = pan;
+    src.connect(lp).connect(sh).connect(g).connect(p).connect(this.sfx);
+    const send = ctx.createGain(); send.gain.value = 0.18 + Math.min(0.25, size * 0.1); p.connect(send).connect(this.reverb);
+    src.start(t);
+    if (size >= 1.5) {   // 大きな爆発は、体に来る低い一撃を足す
+      this.tone({ type: 'sine', freq: 62, freqEnd: 24, dur: 1.4 + size * 0.4, gain: Math.min(0.9, 0.35 * size), when, attack: 0.004 });
+    }
   }
 
   missile(pan = 0) {   // ミサイルの発射（シュッ）
@@ -301,10 +318,12 @@ export class Audio {
     this.noise({ dur, gain, type: 'bandpass', freq: 3000, q: 0.5, attack: 0.01 });
   }
 
-  heartbeat(count = 3, interval = 1.0) {
+  heartbeat(count = 3, interval = 1.0, gainK = 1) {
     for (let i = 0; i < count; i++) {
-      [0, 0.22].forEach((o, j) => this.tone({ type: 'sine', freq: 60, freqEnd: 38, dur: 0.25, gain: j ? 0.35 : 0.5,
-                                               when: i * interval + o }));
+      [0, 0.22].forEach((o, j) => {
+        this.tone({ type: 'sine', freq: 60, freqEnd: 38, dur: 0.28, gain: (j ? 0.35 : 0.5) * gainK, when: i * interval + o });
+        this.tone({ type: 'triangle', freq: 120, freqEnd: 70, dur: 0.12, gain: (j ? 0.06 : 0.09) * gainK, when: i * interval + o });   // 小さなスピーカー向けの輪郭
+      });
     }
   }
 
@@ -333,6 +352,59 @@ export class Audio {
     this.noise({ dur: 2.5, gain: 0.5, type: 'highpass', freq: 2000, freqEnd: 200, attack: 0.01 });
     for (let i = 0; i < 10; i++) this.explosion(0.8 + Math.random(), 0.3 + i * 0.35 + Math.random() * 0.2, Math.random() * 2 - 1);
   }
+}
+
+// 爆発の「録音」を合成する（seed ごとに違う質感）。
+// 立ち上がりの破裂音 + 下がっていく低音の芯 + こもっていく轟音 + 飛び散る破片のパチパチ、ときどき二段目の爆発。
+// 最後に軽く歪ませて、低音の倍音を足す（小さなスピーカーでも低音が感じられるように）
+function boomBuffer(ctx, seed) {
+  let st = seed >>> 0;
+  const r = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+  const sr = ctx.sampleRate, len = 3.4, n = Math.floor(sr * len);
+  const buf = ctx.createBuffer(2, n, sr);
+  const out = [buf.getChannelData(0), buf.getChannelData(1)];
+  const decay = 0.45 + r() * 0.7;              // 轟音の減衰（秒）
+  const bright = 0.05 + r() * 0.12;            // 明るさが落ちていく速さ
+  const f0 = 70 + r() * 40, f1 = 24 + r() * 10, subDecay = 0.35 + r() * 0.45;
+  const crackle = 25 + r() * 70;               // 破片の多さ（毎秒、出だし）
+  const second = r() < 0.55 ? 0.12 + r() * 0.45 : -1;   // 二段目の爆発
+  const rumbleRate = 6 + r() * 10;
+  const lpState = [[0, 0], [0, 0]], cr = [0, 0], crEnv = [0, 0];
+  let ph = 0, slow = 0, slowT = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const atk = 1 - Math.exp(-t / 0.004);
+    let env = atk * Math.exp(-t / decay);
+    if (second > 0 && t > second) env += 0.75 * (1 - Math.exp(-(t - second) / 0.006)) * Math.exp(-(t - second) / (decay * 0.8));
+    // ゆっくり揺れる轟音の濃淡
+    if (t >= slowT) { slowT = t + 1 / rumbleRate; slow = 0.55 + r() * 0.45; }
+    const fc = 120 + 4200 * Math.exp(-t / bright) + (second > 0 && t > second ? 1800 * Math.exp(-(t - second) / bright) : 0);
+    const a = 1 - Math.exp(-2 * Math.PI * fc / sr);
+    // 低音の芯（周波数が下がっていく）
+    const f = f1 + (f0 - f1) * Math.exp(-t / 0.22);
+    ph += 2 * Math.PI * f / sr;
+    const sub = Math.sin(ph) * (1 - Math.exp(-t / 0.002)) * Math.exp(-t / subDecay);
+    const common = r() * 2 - 1;
+    for (let c = 0; c < 2; c++) {
+      const w = 0.6 * common + 0.4 * (r() * 2 - 1);
+      const s2 = lpState[c];
+      s2[0] += a * (w - s2[0]); s2[1] += a * (s2[0] - s2[1]);   // 2 段のローパス
+      const body = s2[1] * 2.6 * env * slow;
+      const crack = (r() * 2 - 1) * Math.exp(-t / 0.012) * 0.9;   // 出だしの破裂
+      // 破片: まばらなパチッという音
+      if (r() < (crackle * Math.exp(-t / 0.7)) / sr) { crEnv[c] = 0.2 + r() * 0.5; }
+      crEnv[c] *= Math.exp(-1 / (sr * 0.004));
+      cr[c] = (r() * 2 - 1) * crEnv[c];
+      const x = body + 0.95 * sub + crack + cr[c] * 0.6;
+      out[c][i] = Math.tanh(1.5 * x);
+    }
+  }
+  // 頭をそろえて、最大値を揃える
+  let peak = 0;
+  for (const d of out) for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+  const k = 0.92 / (peak || 1);
+  for (const d of out) for (let i = 0; i < n; i++) d[i] *= k * (i > n - 2000 ? (n - i) / 2000 : 1);
+  return buf;
 }
 
 function softClip(k) {

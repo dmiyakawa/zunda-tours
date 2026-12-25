@@ -113,20 +113,20 @@ def build_voices(conf: dict, client: VoicevoxClient, force: bool) -> dict:
     return meta
 
 
-def darken(img: Image.Image) -> Image.Image:
+def darken(img: Image.Image, y0: float = 0.30, lo: float = 0.16) -> Image.Image:
     """闇落ち: 上から下へ抜ける影を顔にかけ、全体を少し紫寄りに沈める。"""
     w, h = img.size
     rgb = np.asarray(img.convert("RGBA")).astype(np.float32) / 255.0
     y = np.linspace(0, 1, h)[:, None] * np.ones((1, w))
     # 頭〜目の下あたりまで濃い影、口元で抜けて、首から下はやや暗い程度
-    shade = np.clip((y - 0.30) / 0.12, 0, 1)             # 0: 濃い影, 1: 影なし
-    k = 0.16 + 0.40 * shade                              # 明るさの係数
+    shade = np.clip((y - y0) / 0.12, 0, 1)             # 0: 濃い影, 1: 影なし
+    k = lo + 0.40 * shade                              # 明るさの係数
     tint = np.array([0.78, 0.60, 1.0])                   # 紫寄り
     out = rgb.copy()
     out[..., :3] = rgb[..., :3] * k[..., None] * tint
     # 目（青い虹彩）だけは影の中で赤く光らせる
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    eye = (b > r + 0.12) & (b > g + 0.04) & (y > 0.18) & (y < 0.36) & (rgb[..., 3] > 0.5)
+    eye = (b > r + 0.12) & (b > g + 0.04) & (y > y0 - 0.12) & (y < y0 + 0.06) & (rgb[..., 3] > 0.5)
     lum = (0.3 * r + 0.59 * g + 0.11 * b)[..., None]
     glow = np.clip(np.array([1.0, 0.16, 0.36]) * (0.55 + lum * 1.6), 0, 1)
     out[..., :3] = np.where(eye[..., None], glow, out[..., :3])
@@ -172,12 +172,17 @@ def build_tachie(conf: dict, force: bool) -> dict:
                 scale = TACHIE_HEIGHT / img.height
                 img = img.resize((round(img.width * scale), TACHIE_HEIGHT), Image.LANCZOS)
                 if sp.get("dark"):
-                    img = darken(img)
+                    if face == "normal" and name == "closed":
+                        # 影を落とす前の顔も残す（タブレットのニュース写真など）
+                        img.save(tdir / f"{who}_plain.webp", "WEBP", quality=88, method=6)
+                    img = darken(img, sp.get("dark_y", 0.30), sp.get("dark_lo", 0.16))
                 img.save(dst, "WEBP", quality=88, method=6)
                 size = img.size
                 print(f"tachie {fn}")
             faces[face] = files
         result[who] = dict(width=size[0], height=size[1], faces=faces)
+        if sp.get("dark"):
+            result[who]["plain"] = f"assets/gen/tachie/{who}_plain.webp"
     return result
 
 
@@ -234,6 +239,10 @@ def main() -> None:
         lines[ln["id"]] = dict(who=ln["who"], text=ln["text"], face=ln.get("face", "normal"),
                                audio=f"assets/gen/voice/{ln['id']}.mp3?v={ver}",
                                duration=v.get("duration", 2.0), mouth=v.get("mouth", []))
+        # 名札の上書き（名乗る前は「？？？」など）と、顔を影で隠す（silhouette）
+        for k in ("name", "title", "silhouette"):
+            if k in ln:
+                lines[ln["id"]][k] = ln[k]
     data = dict(speakers=speakers, lines=lines)
     (OUT / "data.js").write_text("window.ZT_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n",
                                  encoding="utf-8")

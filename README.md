@@ -25,12 +25,16 @@ for m in zundago battleship kobako ankofighter; do blender -b --factory-startup 
 acemusic service start --models ~/.local/share/acemusic/models
 zunda-tours/build/music.sh
 
-# 5) 静的ファイルとして配信して開く（file:// では音声の fetch ができない）
+# 5) 公開する前に、読み込むファイルの URL に中身のハッシュを付ける（ブラウザに古い JS が残らないように）
+python3 zunda-tours/build/stamp.py
+
+# 6) 静的ファイルとして配信して開く（file:// では音声の fetch ができない）
 cd zunda-tours/web && python3 -m http.server 8765
 # → http://127.0.0.1:8765/
 ```
 
-- 立ち絵 PSD は `.local/cache/tts/tachie/` に展開済みであること（`ttsx fetch-assets`。tts/README.md）
+- 立ち絵 PSD は `.local/cache/tts/tachie/` に展開済みであること（`ttsx fetch-assets`。tts/README.md）。
+  使うのはずんだもん・四国めたん・ブイブイ・コバコ・春日部つむぎ・あんこもん（`tts/profiles/` の zundamon / shikoku_metan / buibui_kobako / kasukabe_tsumugi / ankomon）
 - `build_assets.py` は台詞ごとにキャッシュする。`lines.yaml` を直したら再実行すれば変わった行だけ作り直す（`--force` で全部）
 - 読み間違いは `lines.yaml` の `say`（読み上げ用の文字列）で直す。`build_assets.py --kana [ID ...]` で VOICEVOX がどう読むかをカナで確かめられる
   （例: 「環」をタマキ、「母星」をハハボシと読んでいたので、`say` では「わ」「ぼせい」と書いている）
@@ -47,12 +51,13 @@ cd zunda-tours/web && python3 -m http.server 8765
 | `build/build_assets.py` | VOICEVOX で音声（mp3）と口パク用のタイミング、PSD から表情ごとの立ち絵（webp）を作り、`web/assets/gen/data.js` に一覧を書く |
 | `build/fetch_vendor.sh` | three.js を npm レジストリから取ってくる（GLTFLoader を含む） |
 | `build/blender/` | Blender（bpy）で機体のモデルを作り glb に書き出すスクリプト。`common.py` に形状づくりの部品。マテリアル名と Empty（エンジン・砲塔・点滅灯などの位置）を JS 側が使う。戦艦の艦首の格納口は扉（`bay_door_U` / `bay_door_D`）を JS 側で動かして開け閉めする |
+| `build/stamp.py` | `web/index.html` の import map と script / link の URL に、各ファイルの中身のハッシュ（`?v=`）を付ける。JS を直したら公開前に実行する |
 | `build/music.sh` | ACE Music で BGM（出港・遊覧・襲撃・あんこもん登場・めたん・脱出）を作り、音量をそろえて mp3 にする |
 | `web/js/story.js` | シナリオ。章ごとに setup（その章から始めるための状態づくり）と run（本編） |
 | `web/js/main.js` | 描画ループ、ポストエフェクト（ブルーム・色収差・ビネット・放射状ブラー・集中線・反転の衝撃コマ）、見回し操作、進行役（時間は AudioContext の時計に従うので一時停止で全部止まる） |
 | `web/js/audio.js` | 台詞の再生（通信は無線っぽく加工、台詞の間は BGM を下げる）、効果音の合成、BGM（生成した曲の再生と、合成曲のステップシーケンサ） |
 | `web/js/ui.js` | 通信ウィンドウ（顔の切り出し・口パク・まばたき）、字幕、フェード |
-| `web/js/world/` | 船室、宇宙（星雲・星・恒星・惑星2つ）、発着所、戦艦、コバコ号、戦艦内部と脱出通路、爆発・ミサイル・ビームなどの効果。`models.js` が glb を読み、マテリアルの差し替えとパネル模様（三方向投影）を担う |
+| `web/js/world/` | 船室、宇宙（星雲・星・恒星・惑星2つ）、発着所と宇宙ステーションの外観（`station.js`）、戦艦、コバコ号、戦艦内部と脱出通路、爆発・ミサイル・ビームなどの効果。`models.js` が glb を読み、マテリアルの差し替えとパネル模様（三方向投影）を担う |
 
 ## 確認用の URL パラメータ
 

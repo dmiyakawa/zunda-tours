@@ -376,6 +376,7 @@ function frame() {
   spaceport.userData.field.material.uniforms.time.value = now;
   spaceport.userData.station.userData.ring.rotation.z = now * 0.01;
   if (home.visible) {
+    spaceport.userData.station.userData.update(now);
     spaceport.userData.life.update(now, dt);
     // 格納庫の中は屋内なので恒星の光を当てない（船体に強い照り返しが出る）。ゲートを出るにつれて明るく
     const zl = spaceport.worldToLocal(cabin.group.getWorldPosition(ndc)).z, Z1 = spaceport.userData.Z1;

@@ -9,6 +9,8 @@
 #   style   ... VOICEVOX のスタイル名（speakers[who].styles のキー）。省略時は speakers[who].style
 #   speed / pitch / intonation / volume ... 話者の既定値の上書き
 #   post    ... 末尾の無音（秒）
+#   name / title ... 名札の上書き（名乗る前は name: ？？？。name だけ書くと title は出さない）
+#   silhouette   ... true なら通信ウィンドウの顔を影にする（正体を伏せる）
 
 speakers:
   zundamon:
@@ -23,18 +25,19 @@ speakers:
     gaze: camera
     faces: [normal, happy, question, surprised, troubled, convinced]
   tsumugi:
+    profile: kasukabe_tsumugi
     name: 春日部つむぎ
     title: 運航管理（船内通信）
-    badge: INTERCOM            # 立ち絵のない話者の通信ウィンドウに出す文字
     color: "#f0a020"
     styles: {normal: 8}
     style: normal
     speed: 1.12
     intonation: 1.15
+    gaze: camera
+    faces: [normal, happy, troubled]
   metan:
     profile: shikoku_metan
     name: 漆黒のめたん
-    title: 正体不明の戦艦
     color: "#b0306a"
     styles: {normal: 2, sexy: 4, sasayaki: 36}
     style: sexy
@@ -44,16 +47,19 @@ speakers:
     gaze: camera
     dark: true                 # 顔に影を落とした「闇落ち」版の立ち絵にする
     faces: [normal, serious]
-  ankomon:                     # 立ち絵なし（通信は SOUND ONLY）。規約: https://zunko.jp/con_ongen_kiyaku.html（クレジット「VOICEVOX:あんこもん」）
+  ankomon:                     # 規約: https://zunko.jp/con_ongen_kiyaku.html（クレジット「VOICEVOX:あんこもん」）
+    profile: ankomon
     name: あんこもん
-    title: 所属不明の戦闘機
-    badge: UNKNOWN FIGHTER
     color: "#c0503c"
     styles: {normal: 113, tsuyotsuyo: 114, yowayowa: 115}
     style: tsuyotsuyo
     speed: 1.08
     intonation: 1.2
     dark: true
+    dark_y: 0.36               # 顔が立ち絵の少し下にあるので、影の境目も下げる
+    dark_lo: 0.40              # 影は薄めに（顔が見えるように）
+    gaze: camera
+    faces: [normal, angry, smug, flee]
   kobako:
     profile: buibui_kobako
     name: ブイブイ・コバコ
@@ -126,6 +132,7 @@ lines:
     text: え、なんなのだ……？
   - id: t_report
     who: tsumugi
+    face: troubled
     text: 出港してからずっと、ずんだ号から、知らない周波数の信号が出てるんだよね。なんか、どこかに向けて送ってるみたいな……。まあ、たぶん計器の故障だと思うけどー。
     say: 出港してから、ずっと、ずんだ号から、知らない周波数の信号が出てるんだよね。なんか、どこかに向けて、送ってるみたいな……。まあ、たぶん、計器の故障だと思うけどー。
   - id: z_ok
@@ -181,6 +188,7 @@ lines:
     text: げ、現在、未確認の大型艦が接近しております。回避行動をとりますので、しっかりおつかまりください！
   - id: m_hello
     who: metan
+    name: ？？？               # 名乗る前
     text: ……ごきげんよう、ずんだツアーズの皆さん。
   - id: m_name
     who: metan
@@ -241,6 +249,8 @@ lines:
   # ---- 第5章 挟撃（あんこもんが来る）
   - id: a_appear
     who: ankomon
+    name: ？？？
+    face: angry
     text: ずんだごときが、調子にのるなもん！
   - id: z_anko
     who: zundamon
@@ -248,10 +258,12 @@ lines:
     text: あ、あんこもん！？ なんでこんなところにいるのだ！？
   - id: a_metan
     who: ankomon
+    face: smug
     text: めたん様の邪魔はさせないもん。ここで落としてやるもん！
     say: めたんさまの邪魔は、させないもん。ここで、落としてやるもん！
   - id: a_missile
     who: ankomon
+    face: angry
     text: あんこミサイル、発射だもん！
   - id: z_dodge
     who: zundamon
@@ -263,6 +275,7 @@ lines:
     text: いいわ、あんこもん。そのまま挟み撃ちにしなさい。
   - id: a_allout
     who: ankomon
+    face: angry
     text: わかったもん！ あんこミサイル、全弾発射だもん！
     say: わかったもん！ あんこミサイル、ぜんだん発射だもん！
   - id: z_dodge2
@@ -295,7 +308,28 @@ lines:
     who: metan
     text: ふふふ……ここが、あなたたちの旅の終着駅よ。
 
-  # ---- 第7章 絶体絶命
+  # ---- 第7章 絶体絶命（急に止められたあと、半分パニックで小声のまま四苦八苦する）
+  - id: z_stuck1
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: と、止まっちゃったのだ……。エンジン再始動……かからないのだ！
+    speed: 1.2
+    volume: 0.7
+  - id: z_stuck2
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: えっと、非常用のレバーは……これ？ これなのだ？ うう、反応しないのだー……
+    speed: 1.25
+    volume: 0.7
+  - id: z_stuck3
+    who: zundamon
+    face: surprised
+    style: namidame
+    text: ……な、なんか、前のほうが光ってるのだ……
+    speed: 1.1
+    volume: 0.7
   - id: z_scream
     who: zundamon
     face: surprised
@@ -303,11 +337,14 @@ lines:
     text: うわーーーーーーっ！！
     say: うわああああああああっ！
     speed: 0.9
-    volume: 1.2
+    volume: 0.95
 
   # ---- 第8章 救出
   - id: k_trust
     who: kobako
+    name: ？？？
+    title: ""
+    silhouette: true           # 顔は影で隠す（誰かが助けに来た）
     text: 決して諦めるな。自分の感覚を信じろ。
     say: けっして、あきらめるな。自分の感覚を、信じろ。
     speed: 0.92
@@ -330,14 +367,13 @@ lines:
   - id: z_go
     who: zundamon
     face: convinced
-    text: わ、分かったのだ！ ずんだ号、全速前進！
-    say: わ、分かったのだ！ ずんだ号、全速前進！
-  # 第9章 脱出: 戦艦の中は空間が歪めて広げてある（外から見たより長く、直角に曲がる）
+    text: わ、分かったのだ！ しっかりついていくのだ！
+  # 第9章 脱出: 戦艦の中は空間が歪めて広げてある（外から見たより長く、道が入り組んでいる）
   - id: k_warp
     who: kobako
     face: explain
-    text: 気をつけてください！ この戦艦、中の空間をねじ曲げて広げてあるみたいです。道がいきなり直角に曲がりますです！
-    say: 気をつけてください！ この戦艦、中の空間を、ねじ曲げて広げてあるみたいです。道がいきなり、直角に曲がりますです！
+    text: 気をつけてください！ この戦艦、中の空間をねじ曲げて広げてあるみたいです。道がぐちゃぐちゃです！
+    say: 気をつけてください！ この戦艦、中の空間を、ねじ曲げて広げてあるみたいです。道が、ぐちゃぐちゃです！
   - id: k_dash
     who: kobako
     face: excited
@@ -358,6 +394,7 @@ lines:
     text: 出口が見えたのだ！
   - id: a_flee
     who: ankomon
+    face: flee
     style: yowayowa
     text: め、めたん様ー！ 撤退するもーん！
     say: め、めたんさまー！ 撤退するもーん！

@@ -131,6 +131,22 @@ export class BattleshipInterior {
       const U = new THREE.Vector3().crossVectors(R, T).normalize();
       frames.push({ u, p, T, R, U });
     }
+    // 見せかけの分岐（通らない横道）: 角から離れた直線部の左右に、横へ伸びる通路の口を開ける
+    const r0 = rng(919);
+    const branches = this.branches = [];
+    const nearC = (d, m) => this.corners.some((c) => d > c.u0 * length - m && d < c.u1 * length + m);
+    for (let d = 170; d < length - 200; d += 40) {
+      if (nearC(d, 85) || (branches.length && d - branches[branches.length - 1].d < 230)) continue;
+      branches.push({ d, side: r0() < 0.5 ? -1 : 1, len: 140 + r0() * 80 });
+    }
+    // 角では、曲がる外側にも道が続いている（近づくとき正面寄りに見えるので、分かれ道だと分かりやすい）
+    this.corners.forEach((c, i) => {
+      if (i % 2) return;
+      branches.push({ d: (c.u0 + c.u1) / 2 * length, side: c.turn === 'R' ? -1 : 1, len: 180 + r0() * 60, fork: true });
+    });
+    branches.sort((a, b) => a.d - b.d);
+    const BW = 14;   // 開口の半分の幅（進行方向）
+    const cutAt = (sA, sB, k) => branches.some((b) => sA > b.d - BW && sB < b.d + BW && (b.side > 0 ? k >= 2 && k <= 4 : k >= 6 || k === 0));
     // 壁: 断面を曲線に沿って掃引
     const np = PROFILE.length;
     const pos = [], uv = [], idx = [];
@@ -148,7 +164,9 @@ export class BattleshipInterior {
       }
     });
     for (let i = 0; i < frames.length - 1; i++) {
+      const sA = frames[i].u * length, sB = frames[i + 1].u * length;
       for (let k = 0; k < np; k++) {
+        if (cutAt(sA, sB, k)) continue;   // 横道の口
         const a = i * (np + 1) + k, b = a + 1, c = a + np + 1, d = c + 1;
         idx.push(a, c, b, b, c, d);
       }
@@ -196,7 +214,9 @@ export class BattleshipInterior {
     const lampGeo = new THREE.BoxGeometry(6, 0.8, 1.2);
     const lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: hdr('#ffaa50', 3) }), nRib * 2);
     const m4 = new THREE.Matrix4(), basis = new THREE.Matrix4();
+    const nearBranch = (d, m) => branches.some((b) => Math.abs(d - b.d) < m);
     for (let i = 0; i < nRib; i++) {
+      if (nearBranch((i + 0.5) / nRib * length, BW + 4)) { m4.makeScale(0, 0, 0); ribs.setMatrixAt(i, m4); lamps.setMatrixAt(i * 2, m4); lamps.setMatrixAt(i * 2 + 1, m4); continue; }
       const f = this.frameAt((i + 0.5) / nRib);
       basis.makeBasis(f.R, f.U, f.T.clone().negate());
       m4.copy(basis).setPosition(f.p);
@@ -217,6 +237,7 @@ export class BattleshipInterior {
     const nearCorner = (u) => this.corners.some((c) => u > c.u0 - 60 / length && u < c.u1 + 60 / length);
     for (let d = 140; d < length - 120; d += 70 + r() * 60) {
       if (nearCorner(d / length)) continue;   // 角の中では、船が大きく傾くので置かない
+      if (nearBranch(d, 40)) continue;
       const f = this.frameAt(d / length);
       basis.makeBasis(f.R, f.U, f.T.clone().negate());
       const kind = r();
@@ -237,31 +258,8 @@ export class BattleshipInterior {
       this.group.add(m);
     }
 
-    // 角の外側の壁に、曲がる向きを示す矢印（シェブロン）を並べる
-    const chevTex = canvasTexture(256, 192, (ctx, w, h) => {
-      ctx.fillStyle = '#100800'; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#ff9a20';
-      for (const x0 of [30, 120]) {
-        ctx.beginPath(); ctx.moveTo(x0, 20); ctx.lineTo(x0 + 50, 20); ctx.lineTo(x0 + 110, h / 2); ctx.lineTo(x0 + 50, h - 20); ctx.lineTo(x0, h - 20); ctx.lineTo(x0 + 60, h / 2); ctx.closePath(); ctx.fill();
-      }
-      ctx.strokeStyle = '#ff9a20'; ctx.lineWidth = 6; ctx.strokeRect(5, 5, w - 10, h - 10);
-    });
-    const chevMat = new THREE.MeshBasicMaterial({ map: chevTex, color: hdr('#ffffff', 2.2), side: THREE.DoubleSide, toneMapped: true });
-    const chevGeo = new THREE.PlaneGeometry(11, 8);
-    const cp = this.cornerPts, upv = new THREE.Vector3(0, 1, 0);
-    this.corners.forEach((c) => {
-      for (const k of [0.15, 0.38, 0.62, 0.85]) {
-        const i = Math.round(c.i0 + (c.i1 - c.i0) * k);
-        const p = cp[i], T = cp[Math.min(cp.length - 1, i + 1)].clone().sub(cp[Math.max(0, i - 1)]).normalize();
-        const right = new THREE.Vector3().crossVectors(T, upv).normalize();
-        const outer = c.turn === 'R' ? right.clone().negate() : right;
-        const m = new THREE.Mesh(chevGeo, chevMat);
-        m.position.copy(p).addScaledVector(outer, 16.3).addScaledVector(upv, 1);
-        m.lookAt(p.clone().addScaledVector(upv, 1));
-        if (c.turn === 'L') m.scale.x = -1;
-        this.group.add(m);
-      }
-    });
+    // 横道: 口の枠と、横へ伸びて暗がりに消える通路（中には入らない）
+    this.buildBranches(branches, BW);
 
     // 出口の光
     const endF = this.frameAt(1);
@@ -279,6 +277,81 @@ export class BattleshipInterior {
     this.group.add(this.shipLight);
     this.fireLight = new THREE.PointLight(0xff6020, 0, 200, 2);
     this.group.add(this.fireLight);
+  }
+
+  buildBranches(branches, BW) {
+    const length = this.length;
+    // 横道の断面（進行方向 t × 高さ y）
+    const BP = [[-11, -7], [-8, -10], [8, -10], [11, -7], [11, 7], [8, 10], [-8, 10], [-11, 7]];
+    const np = BP.length;
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x4a3c28, roughness: 0.5, metalness: 0.75, side: THREE.DoubleSide });
+    const stripeTex = canvasTexture(256, 32, (ctx, w, h) => {
+      for (let i = -2; i < 20; i++) { ctx.fillStyle = i % 2 ? '#141008' : '#c88a20'; ctx.beginPath(); ctx.moveTo(i * 16, 0); ctx.lineTo(i * 16 + 16, 0); ctx.lineTo(i * 16, h); ctx.lineTo(i * 16 - 16, h); ctx.fill(); }
+    }, { repeat: [3, 1] });
+    const stripeMat = new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.6, metalness: 0.3 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: hdr('#ffaa50', 2.2) });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: hdr('#ff7a30', 2.6) });
+    const lampGeo = new THREE.BoxGeometry(5, 0.6, 1.0);
+    const basis = new THREE.Matrix4();
+    for (const b of branches) {
+      const f = this.frameAt(b.d / length);
+      const out = f.R.clone().multiplyScalar(b.side);
+      const x0 = 12;
+      // 通路の壁（横へまっすぐ。少し下り坂にして、奥が見通せないように）
+      const pos = [], uv = [], idx = [];
+      const nSeg = Math.ceil(b.len / 6);
+      for (let j = 0; j <= nSeg; j++) {
+        const x = x0 + (b.len * j) / nSeg;
+        const c = f.p.clone().addScaledVector(out, x).addScaledVector(f.U, -Math.max(0, x - 40) * 0.12);
+        for (let k = 0; k <= np; k++) {
+          const [pt, py] = BP[k % np];
+          const v = c.clone().addScaledVector(f.T, pt).addScaledVector(f.U, py);
+          pos.push(v.x, v.y, v.z); uv.push(x / 24, k / np * 3);
+        }
+      }
+      for (let j = 0; j < nSeg; j++) for (let k = 0; k < np; k++) {
+        const a = j * (np + 1) + k, bb = a + 1, c = a + np + 1, d = c + 1;
+        idx.push(a, c, bb, bb, c, d);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      this.group.add(new THREE.Mesh(geo, this.wallMat));
+      // 奥は闇
+      const endC = f.p.clone().addScaledVector(out, x0 + b.len).addScaledVector(f.U, -(b.len - 40 + x0) * 0.12);
+      const cap = new THREE.Mesh(new THREE.PlaneGeometry(26, 24), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
+      cap.position.copy(endC); cap.lookAt(f.p); this.group.add(cap);
+      // 天井の灯り（奥へ行くほど暗く、ところどころ消えている）
+      for (let x = x0 + 10; x < x0 + b.len - 10; x += 18) {
+        if (this.r() < 0.25) continue;
+        const lp = f.p.clone().addScaledVector(out, x).addScaledVector(f.U, 9.2 - Math.max(0, x - 40) * 0.12);
+        const m = new THREE.Mesh(lampGeo, lampMat.clone());
+        m.material.color.copy(hdr('#ffaa50', 3.0 * Math.max(0.1, 1 - x / (b.len + 20))));
+        basis.makeBasis(out, f.U, f.T);
+        m.quaternion.setFromRotationMatrix(basis);
+        m.position.copy(lp); this.group.add(m);
+      }
+      // 口の枠（本通路の壁と横道のすき間をふさぐ板。横道の形に穴をあける）
+      const sh = new THREE.Shape([[-BW - 3, -13], [BW + 3, -13], [BW + 3, 13], [-BW - 3, 13]].map(([x, y]) => new THREE.Vector2(x, y)));
+      sh.holes.push(new THREE.Path(BP.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
+      const plate = new THREE.Mesh(new THREE.ShapeGeometry(sh), frameMat);
+      basis.makeBasis(f.T, f.U, out.clone().negate());
+      plate.quaternion.setFromRotationMatrix(basis);
+      plate.position.copy(f.p).addScaledVector(out, x0);
+      this.group.add(plate);
+      // 枠の縁の警告帯と、口の両脇の灯り（遠くからでも横道の口だと分かるように）
+      for (const sy of [-1, 1]) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(22, 1.2, 0.6), stripeMat);
+        st.quaternion.setFromRotationMatrix(basis);
+        st.position.copy(f.p).addScaledVector(out, x0 - 0.3).addScaledVector(f.U, sy * 11);
+        this.group.add(st);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 15, 0.6), edgeMat);
+        bar.quaternion.setFromRotationMatrix(basis);
+        bar.position.copy(f.p).addScaledVector(out, x0 - 0.3).addScaledVector(f.T, sy * 12.5);
+        this.group.add(bar);
+      }
+    }
   }
 
   frameAt(u) {
