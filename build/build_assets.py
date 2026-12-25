@@ -2,12 +2,12 @@
 
 tts/ の ttsx（VOICEVOX クライアントと PSD 合成）を流用する。tts の venv で実行する:
 
-    tts/.venv/bin/python zunda-tour/build/build_assets.py
+    tts/.venv/bin/python zunda-tours/build/build_assets.py
 
 前提: VOICEVOX ENGINE が http://127.0.0.1:50021 で動いていること（tts/systemd/README.md）、
       立ち絵 PSD が .local/cache/tts/tachie/ に展開されていること（ttsx fetch-assets）。
 
-出力: zunda-tour/web/assets/gen/
+出力: zunda-tours/web/assets/gen/
     voice/<id>.mp3   台詞の音声
     tachie/<who>_<face>_<mouth>.webp   立ち絵（mouth = closed/half/open/blink）
     data.js          台詞・立ち絵の一覧（window.ZT_DATA。file:// でも読めるよう JS にしている）

@@ -3,8 +3,8 @@
 # 開始（lobby）と終わり（triumph など）は web/js/audio.js でその場で合成する曲のまま。
 #
 #   acemusic service start --models ~/.local/share/acemusic/models   # 先にサービスを起動しておく
-#   zunda-tour/build/music.sh            # 採用した seed で作り直す
-#   zunda-tour/build/music.sh --seeds    # 候補を seed 違いで作る（.local/out/... に）
+#   zunda-tours/build/music.sh            # 採用した seed で作り直す
+#   zunda-tours/build/music.sh --seeds    # 候補を seed 違いで作る（.local/out/... に）
 #
 # 20261224_001 では seed 12241 / 12242 の 2 案ずつ作り、下の SEED の案を採用した。
 set -euo pipefail

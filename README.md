@@ -11,22 +11,22 @@
 
 ```sh
 # 1) three.js を取得（web/vendor/three/ に展開。git 管理外）
-zunda-tour/build/fetch_vendor.sh
+zunda-tours/build/fetch_vendor.sh
 
 # 2) 音声・立ち絵を作る（web/assets/gen/ に出力。git 管理外）
 systemctl --user start voicevox-engine          # tts/systemd/README.md
-tts/.venv/bin/python zunda-tour/build/build_assets.py
+tts/.venv/bin/python zunda-tours/build/build_assets.py
 systemctl --user stop voicevox-engine
 
 # 3) 3D モデルを作る（web/assets/gen/models/*.glb。git 管理外。Blender 5.x）
-for m in zundago battleship kobako ankofighter; do blender -b --factory-startup -P zunda-tour/build/blender/$m.py; done
+for m in zundago battleship kobako ankofighter; do blender -b --factory-startup -P zunda-tours/build/blender/$m.py; done
 
 # 4) 中盤の BGM を作る（web/assets/gen/music/*.mp3。git 管理外。ACE Music のサービスと ffmpeg が要る）
 acemusic service start --models ~/.local/share/acemusic/models
-zunda-tour/build/music.sh
+zunda-tours/build/music.sh
 
 # 5) 静的ファイルとして配信して開く（file:// では音声の fetch ができない）
-cd zunda-tour/web && python3 -m http.server 8765
+cd zunda-tours/web && python3 -m http.server 8765
 # → http://127.0.0.1:8765/
 ```
 
