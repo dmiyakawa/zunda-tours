@@ -228,8 +228,11 @@ def main() -> None:
     lines = {}
     for ln in conf["lines"]:
         v = voices.get(ln["id"], {})
+        # 音声を作り直したら URL も変わるように、中身のハッシュを付ける（ブラウザに古い音声が残らないように）
+        mp3 = OUT / "voice" / f"{ln['id']}.mp3"
+        ver = hashlib.md5(mp3.read_bytes()).hexdigest()[:8] if mp3.exists() else "0"
         lines[ln["id"]] = dict(who=ln["who"], text=ln["text"], face=ln.get("face", "normal"),
-                               audio=f"assets/gen/voice/{ln['id']}.mp3",
+                               audio=f"assets/gen/voice/{ln['id']}.mp3?v={ver}",
                                duration=v.get("duration", 2.0), mouth=v.get("mouth", []))
     data = dict(speakers=speakers, lines=lines)
     (OUT / "data.js").write_text("window.ZT_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n",

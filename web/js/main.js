@@ -367,6 +367,7 @@ function frame() {
     const mouth = D.guideSpeaking ? D.ui.face.mouth(now) : idleFace.mouth(now);
     cabin.setGuideImage(portraits.get('zundamon', D.guideFace, mouth));
   }
+  cabin.bodyYaw = view.yaw;
   cabin.update(now, dt, camera);
   scene.updateMatrixWorld();
   sky.update(camera, now, renderer.getPixelRatio());

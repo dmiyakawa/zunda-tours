@@ -1,7 +1,7 @@
 // 遊覧船ずんだ号の船室。全周ガラス張りのドームの中に、乗客（カメラ）の座席がひとつある。前方が -Z。
 import * as THREE from 'three';
 import { Tablet } from './tablet.js';
-import { panelTexture, hdr, rng, glowSprite } from './common.js';
+import { panelTexture, hdr, rng, glowSprite, smooth } from './common.js';
 import { adoptModel, triplanar } from './models.js';
 
 // ドーム（楕円体の上半分）の中心と半径
@@ -196,8 +196,12 @@ export class Cabin {
     this.guideTex = new Map();
     // 出発前に手元に持っているタブレット（乗客の方へ向けて見せている）
     this.tablet = new Tablet();
-    this.tablet.mat.clippingPlanes = [this.guideClip];
     this.tabletOn = true;
+    {   // 端末のふち（黒い樹脂の枠と、背面）
+      const bez = new THREE.Mesh(new THREE.BoxGeometry(0.475, 0.34, 0.014), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.6, metalness: 0.2 }));
+      bez.position.z = -0.0075;
+      this.tablet.mesh.add(bez);
+    }
     this.interior.add(this.tablet.mesh);
     this.guideShake = 0;
 
@@ -282,7 +286,19 @@ export class Cabin {
   setMode(mode) { this.mode = mode; this.screenMode = mode === 'alert' ? 'alert' : mode === 'dark' ? 'damage' : mode === 'off' ? 'off' : 'normal'; }
 
   update(t, dt, camera) {
-    this.tablet.mesh.visible = this.guide.visible && this.tabletOn;
+    // タブレット: 乗客の手元（視界の真下）。体の向き（bodyYaw: 誘導で回る座席の向き。見回しでは動かない）の正面に持つ。
+    // 添乗員が操縦席へ下りはじめると、下へ引っ込めて仕舞う
+    {
+      const tb = this.tablet.mesh, k = smooth(Math.min(1, this.guideDrop / 0.5));
+      tb.visible = this.guide.visible && this.tabletOn && k < 0.999;
+      if (tb.visible) {
+        const by = this.bodyYaw ?? 0, sp = this.seat.position;
+        const d = 0.45 + 0.06 * k, h = 0.3 + 0.45 * k;
+        tb.scale.setScalar(0.66);
+        tb.position.set(sp.x - Math.sin(by) * d, sp.y - h + Math.sin(t * 1.1) * 0.004, sp.z - Math.cos(by) * d);
+        tb.rotation.set(-0.8 - 0.5 * k + Math.sin(t * 0.8) * 0.015, by, Math.sin(t * 0.6) * 0.015);
+      }
+    }
     this.tablet.update(t);
     // 台の昇降（上面が床と同じ高さまで下がる）
     this.pod.position.y = 0.43 - 0.855 * this.podDrop;
@@ -299,16 +315,10 @@ export class Cabin {
       this.guideShake *= Math.exp(-dt * 3);
       this.guide.position.x += Math.sin(t * 37) * 0.02 * this.guideShake;
       this.guide.position.y += Math.abs(Math.sin(t * 23)) * 0.03 * this.guideShake;
-      this.guide.rotation.y = Math.atan2(cp.x - gb.x, cp.z - gb.z);
+      // 立ち絵は少し右（船の前方）を向いた絵なので、板を気持ち逆へ回して、こちらを向いて見えるように
+      this.guide.rotation.y = Math.atan2(cp.x - gb.x, cp.z - gb.z) - 0.35;
       this.guide.rotation.z = Math.sin(t * 29) * 0.05 * this.guideShake;
-      // タブレット: 顔の下、手元にナビゲーション端末のように持つ（小さめ。上面を少し奥へ倒し、こちらにも画面が見える角度）
-      const ry = this.guide.rotation.y, tb = this.tablet.mesh;
-      const fx = Math.sin(ry), fz = Math.cos(ry), rx = Math.cos(ry), rz = -Math.sin(ry);
-      const lift = this.guide.position.y - (gb.y + this.guide.scale.y / 2 - this.guideDrop * 1.55);   // 揺れの分
-      tb.scale.setScalar(0.6);
-      tb.position.set(gb.x + fx * 0.2 + rx * 0.03, 1.0 - this.guideDrop * 1.55 + Math.sin(t * 1.3) * 0.005 + lift,
-        gb.z + fz * 0.2 + rz * 0.03);
-      tb.rotation.set(-0.8 + Math.sin(t * 0.7) * 0.03, ry, Math.sin(t * 0.9) * 0.025);
+
     }
     // 照明
     const m = this.mode;
