@@ -301,12 +301,14 @@ export class Cabin {
       this.guide.position.y += Math.abs(Math.sin(t * 23)) * 0.03 * this.guideShake;
       this.guide.rotation.y = Math.atan2(cp.x - gb.x, cp.z - gb.z);
       this.guide.rotation.z = Math.sin(t * 29) * 0.05 * this.guideShake;
-      // タブレット: 立ち絵の手前、胸の下あたりに、少し上へ傾けて持つ
+      // タブレット: 顔の下、手元にナビゲーション端末のように持つ（小さめ。上面を少し奥へ倒し、こちらにも画面が見える角度）
       const ry = this.guide.rotation.y, tb = this.tablet.mesh;
       const fx = Math.sin(ry), fz = Math.cos(ry), rx = Math.cos(ry), rz = -Math.sin(ry);
-      tb.position.set(gb.x + fx * 0.14 + rx * 0.05, 1.07 - this.guideDrop * 1.55 + Math.sin(t * 1.3) * 0.006 + (this.guide.position.y - (gb.y + this.guide.scale.y / 2 - this.guideDrop * 1.55)),
-        gb.z + fz * 0.14 + rz * 0.05);
-      tb.rotation.set(-0.32, ry, Math.sin(t * 0.9) * 0.02);
+      const lift = this.guide.position.y - (gb.y + this.guide.scale.y / 2 - this.guideDrop * 1.55);   // 揺れの分
+      tb.scale.setScalar(0.6);
+      tb.position.set(gb.x + fx * 0.2 + rx * 0.03, 1.0 - this.guideDrop * 1.55 + Math.sin(t * 1.3) * 0.005 + lift,
+        gb.z + fz * 0.2 + rz * 0.03);
+      tb.rotation.set(-0.8 + Math.sin(t * 0.7) * 0.03, ry, Math.sin(t * 0.9) * 0.025);
     }
     // 照明
     const m = this.mode;
