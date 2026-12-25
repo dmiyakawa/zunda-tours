@@ -198,8 +198,9 @@ function updateView(dt, rdt) {
     if (Math.abs(look.yaw) + Math.abs(look.pitch) < 0.002) look.recenter = false;
   }
   look.pitch = clamp(look.pitch, -1.0, 1.0);
-  // 後ろまで振り向けるが、真後ろで折り返す
-  look.yaw = clamp(look.yaw, -Math.PI * 0.98 - view.yaw, Math.PI * 0.98 - view.yaw);
+  // 左右はどこまでも回れる（一周しても止まらない）。値は -π..π に畳んでおき、
+  // C キーの正面に戻すときは近い向きから戻る
+  look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw));
   const k = 1 - Math.exp(-dt * view.speed * 2);
   view.yaw += (view.tYaw - view.yaw) * k;
   view.pitch += (view.tPitch - view.pitch) * k;

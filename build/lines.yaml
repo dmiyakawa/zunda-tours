@@ -240,6 +240,22 @@ lines:
     who: ankomon
     text: めたん様の邪魔はさせないもん。ここで落としてやるもん！
     say: めたんさまの邪魔は、させないもん。ここで、落としてやるもん！
+  - id: a_missile
+    who: ankomon
+    text: あんこミサイル、全弾発射だもん！ 逃げ場なんてないもん！
+    say: あんこミサイル、ぜんだん発射だもん！ 逃げ場なんて、ないもん！
+  - id: z_dodge
+    who: zundamon
+    face: surprised
+    text: わわっ、上も下もミサイルだらけなのだ！ ……でも、まだまだなのだ！
+  - id: m_pincer
+    who: metan
+    face: serious
+    text: いいわ、あんこもん。そのまま挟み撃ちにしなさい。
+  - id: z_dodge2
+    who: zundamon
+    face: troubled
+    text: 右へ、左へ……よけるのだ、よけるのだー！
   - id: z_two
     who: zundamon
     face: troubled

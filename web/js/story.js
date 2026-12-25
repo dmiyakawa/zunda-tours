@@ -309,6 +309,34 @@ function ankoCtl(D) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
   const loop = new THREE.CatmullRomCurve3([V(12, 24, 150), V(140, 70, 800), V(60, 110, 1400), V(-80, 60, 900), V(-35, 18, 300)], false, 'centripetal');
   ak.set = (mode) => { ak.mode = mode; ak.t0 = D.t; an.visible = mode !== 'off'; ak.prev = null; };
+  // ホーミングミサイルの一斉発射。翼端から四方へばら撒き、いったん船を遠巻きに取り囲んでから（wrap 秒）、
+  // 船のまわりへ一斉に殺到する（どこを見てもミサイルの白煙がある状態にする）
+  ak.salvo = (n, { wrap = 1.5, spread = 560, near = [90, 200], over = 0.7, onBoom = null } = {}) => {
+    const ride = D.ride, guns = an.userData.guns, ts = D.t;
+    let i = 0;
+    const launch = () => {
+      const from = guns[i % guns.length].getWorldPosition(V());
+      // 取り囲む向き: 船のまわりの球面にまんべんなく（少し前寄り）。i ごとに散らす（黄金角）
+      const y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), th = i * 2.39996 + R() * 0.4;
+      const dir = V(Math.cos(th) * r, y * 0.8, Math.sin(th) * r - 0.3).normalize();
+      const far = dir.clone().multiplyScalar(spread * (0.75 + R() * 0.5)); far.z -= 200 + R() * 250;
+      const nr = dir.clone().multiplyScalar(near[0] + R() * (near[1] - near[0])); nr.z -= 40 + R() * 80;
+      const t1 = D.t, tw = wrap * (0.8 + R() * 0.5), tc = 1.0 + R() * 0.6;   // tw 秒は遠巻きに、そのあと tc 秒で輪を縮める
+      const vel = dir.clone().applyQuaternion(ride.ship.quaternion).multiplyScalar(650 + R() * 300)
+        .addScaledVector(ride.forward(), (ride.speed || 0) * 0.9);
+      const tp = V();
+      W.effects.missile(from, vel, (out) => {
+        tp.copy(far).lerp(nr, smooth(clamp((D.t - t1 - tw) / tc, 0, 1)));
+        return out.copy(ride.local(tp.x, tp.y, tp.z));
+      }, {
+        speed: 1350 + R() * 300, turn: 2.6 + R() * 1.2, arm: tw + tc * 0.85, fuse: tw + tc + 1.5, spiral: 4 + R() * 8, size: 19 + R() * 6, trail: 0.6, blast: 9 + R() * 3,
+        onExplode: (p) => onBoom?.(p),
+      });
+      if (i % 3 === 0) A.missile((R() - 0.5) * 1.2);
+      i++;
+    };
+    const u = D.every((t) => { while (i < n && t >= ts + over * i / n) launch(); if (i >= n) u.stop(); });
+  };
   D.every((t, dt) => {
     if (ak.mode === 'off' || ak.mode === 'manual' || dt <= 0) return;
     const ride = D.ride, k = t - ak.t0;
@@ -810,20 +838,86 @@ export const CHAPTERS = [
       await D.say('z_anko', { gap: 0.2 });
       W.guideView(Math.PI * 0.9, 0.06, 0.8);   // 振り返ると、後ろにつかれている
       await D.say('a_metan', { gap: 0 });
+      // ---- 挟み撃ち: 後ろからあんこもんの機関砲とホーミングミサイル、後ろの戦艦からも砲撃。ずんだ号は右へ左へかわし続ける
       ak.firing = true;
-      ride.free.tSpeed = 460;
       weave.stop();
-      ride.free.yawRate = -0.25; ride.free.roll = -0.6;
-      await D.wait(1.6);
-      await kit.hit(0.8);
-      ride.free.yawRate = 0.25; ride.free.roll = 0.6;
+      ride.free.tSpeed = 480; ride.free.accel = 1.5;
+      const volley = kit.volley(2.5, 70, 90);
+      const boom = (p) => {
+        kit.boom(p, 0.55);
+        const d = p.distanceTo(ride.ship.position);
+        if (d < 220) { jolt(D, 0.1 + 0.25 * (1 - d / 220)); W.cabin.fxLight.color.set(0xffaa55); W.cabin.fxLight.intensity = Math.max(W.cabin.fxLight.intensity, 40 * (1 - d / 220)); }
+      };
+      // 操縦（自由飛行の向きの変わり方を dur 秒かけて変える）
+      const steer = (yaw, pitch, roll, dur = 0.5) => {
+        const f = ride.free, y0 = f.yawRate, p0 = f.pitchRate, r0 = f.roll;
+        return D.tween(dur, (k) => { f.yawRate = lerp(y0, yaw, k); f.pitchRate = lerp(p0, pitch, k); f.roll = lerp(r0, roll, k); }, easeInOut);
+      };
+      const barrel = (dir = 1, dur = 1.3) => {
+        A.whoosh(1.0, 0.5, dir > 0);
+        return D.tween(dur, (k) => { ride.offset.roll = dir * Math.PI * 2 * k; }, easeInOut).then(() => { ride.offset.roll = 0; });
+      };
+      const sayM = D.say('a_missile', { gap: 0 });
       await D.wait(1.2);
-      // 前からは戦艦の主砲
+      ak.salvo(20, { onBoom: boom });
+      // 白煙が後ろから追い越して、まわりを取り囲む。座席を前へ戻していく
+      await D.wait(0.7);
+      W.guideView(-0.5, 0.25, 0.7);
+      steer(-0.3, 0.05, -0.8, 0.6);
+      await D.wait(1.7);
+      // 殺到してくる直前に切り返して、ローリングしながら上へ
+      speedLines(D, 0.45, 0.4); zoomBlur(D, 0.03, 0.4);
+      steer(0.35, 0.22, 0.9, 0.5);
+      barrel(1);
+      A.ambient.engine(1.2, 0.3);
+      ride.free.tSpeed = 560;
+      D.wait(1.0).then(() => { speedLines(D, 0.2, 1.0); zoomBlur(D, 0.01, 1.0); });
+      await sayM;
+      W.guideView(0.4, 0.15, 0.8);
+      const sayD = D.say('z_dodge', { gap: 0 });
+      await D.wait(0.6);
+      steer(-0.25, -0.1, -0.7, 0.7);
+      await D.wait(1.2);
+      steer(0.1, 0.05, 0.2, 0.8);
+      await sayD;
+      // めたんの号令で、戦艦の砲撃も激しく。二度目の一斉発射はもっと多く
+      W.guideView(Math.PI * 0.85, 0.1, 0.9);   // 振り返ると、後ろで戦闘機がまたミサイルを放つ
+      volley.rate = 3.5;
+      const sayP = D.say('m_pincer', { gap: 0 });
+      await D.wait(1.4);
+      ak.salvo(24, { wrap: 1.7, spread: 640, over: 0.9, onBoom: boom });
+      // 輪が縮み始めたら、右へ、左へ、急降下（台詞とは別に、ミサイルに合わせて）
+      const dodge2 = (async () => {
+        await D.wait(2.2);
+        W.guideView(0, 0.1, 1.1);
+        speedLines(D, 0.5, 0.4);
+        steer(0.45, 0, 1.0, 0.4);
+        await D.wait(0.9);
+        steer(-0.45, 0, -1.0, 0.5);
+        barrel(-1, 1.2);
+        D.wait(0.8).then(() => speedLines(D, 0.2, 1.0));
+        await D.wait(1.0);
+        A.whoosh(1.1, 0.5, true);
+        steer(0, -0.4, 0, 0.5);
+        W.guideView(0, -0.3, 1.0);
+        await D.wait(1.2);
+      })();
+      await sayP;
+      await D.say('z_dodge2', { gap: 0 });
+      await dodge2;
+      // 当たり始める
+      await kit.hit(0.8);
+      steer(0.25, 0.1, 0.6, 0.5);
+      W.guideView(0, 0, 1.0);
+      await D.wait(0.8);
+      // 主砲のビームが横をかすめ、また被弾
       kit.beamGraze([-70, 25, -40]);
       await D.wait(0.9);
       await kit.hit(0.9);
-      W.guideView(0, 0, 1.0);
-      ride.free.yawRate = -0.15; ride.free.roll = -0.4;
+      volley.rate = 3;
+      ride.free.tSpeed = 460; ride.free.accel = 1;
+      steer(-0.15, 0, -0.4, 0.5);
+      speedLines(D, 0.15, 1.0); zoomBlur(D, 0, 1.0);
       await D.say('z_two', { gap: 0 });
       // 直撃: 操縦不能
       await kit.hit(1.7);
@@ -831,6 +925,7 @@ export const CHAPTERS = [
       D.ui.flash(0.6, 2.5, '#ffd0a0');
       cabinSparks(D, 4);
       ak.firing = false;
+      volley.stop();
       ak.set('escort');
       W.cabin.setMode('dark');
       W.cabin.flicker = 2.5;

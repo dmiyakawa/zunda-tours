@@ -85,7 +85,7 @@ export class Effects {
   constructor(scene) {
     this.scene = scene;
     this.fire = new ParticlePool(6000, { additive: true });
-    this.smoke = new ParticlePool(9000, { additive: false });
+    this.smoke = new ParticlePool(32000, { additive: false });   // ミサイルの一斉発射でも航跡が途切れないだけの数
     this.smoke.points.renderOrder = 1; this.fire.points.renderOrder = 2;
     scene.add(this.smoke.points, this.fire.points);
     this.r = rng(99);
@@ -172,8 +172,9 @@ export class Effects {
   }
 
   // ミサイル（白い煙を渦巻き状に引いて飛ぶ）。target は位置を返す関数
-  missile(from, vel, target, { speed = 900, turn = 2.2, fuse = 4, spiral = 6, size = 12, onExplode = null } = {}) {
-    this.missiles.push({ p: from.clone(), v: vel.clone(), shown: from.clone(), target, speed, turn, fuse, spiral, size, onExplode,
+  // trail: 航跡の煙の間隔（大きいほど煙が少ない）, arm: この秒数までは目標に着いても爆発しない, blast: 爆発の大きさ（省略時は size）
+  missile(from, vel, target, { speed = 900, turn = 2.2, fuse = 4, spiral = 6, size = 12, trail = 1, arm = 0, blast = size, onExplode = null } = {}) {
+    this.missiles.push({ p: from.clone(), v: vel.clone(), shown: from.clone(), target, speed, turn, fuse, spiral, size, trail, arm, blast, onExplode,
       age: 0, phase: this.r() * 6.28, freq: 7 + this.r() * 5 });
   }
 
@@ -251,9 +252,9 @@ export class Effects {
       M.age += dt;
       M.target(tgt);
       const dist = tgt.distanceTo(M.p);
-      if (M.age > M.fuse || dist < M.speed * 0.06) {
-        this.explode(M.shown, M.size, { debris: 4, color: 0xffb060 });
-        this.shockwave(M.shown, { radius: M.size * 9, duration: 0.6, normal: this.randDir(new THREE.Vector3()) });
+      if (M.age > M.fuse || (M.age > M.arm && dist < M.speed * 0.06)) {
+        this.explode(M.shown, M.blast, { debris: 4, color: 0xffb060 });
+        this.shockwave(M.shown, { radius: M.blast * 9, duration: 0.6, normal: this.randDir(new THREE.Vector3()) });
         M.onExplode?.(M.shown);
         return false;
       }
@@ -270,7 +271,7 @@ export class Effects {
       const prev = M.shown.clone();
       M.shown.copy(M.p).addScaledVector(side, Math.cos(a) * sp).addScaledVector(up, Math.sin(a) * sp);
       // 航跡: 前の位置から今の位置まで、すき間なく煙を置く
-      const n = Math.min(24, Math.ceil(prev.distanceTo(M.shown) / (M.size * 0.3)));
+      const n = Math.min(Math.ceil(24 * Math.max(1, dt * 60)), 96, Math.ceil(prev.distanceTo(M.shown) / (M.size * 0.3 * M.trail)));   // コマ落ちしても航跡が点線にならないように
       for (let i = 1; i <= n; i++) {
         this.p.copy(prev).lerp(M.shown, i / n);
         this.smoke.emit(this.p, this.randDir(new THREE.Vector3()).multiplyScalar(3), 1.6 + this.r() * 1.2, M.size * 0.3, 2.6, 4, 0.5);
