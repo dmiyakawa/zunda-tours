@@ -395,7 +395,7 @@ export const CHAPTERS = [
       D.ride.update(0, 0);
       W.cabin.setMode('normal');
       W.cabin.guide.visible = true;
-      W.cabin.guideDrop = 0;
+      W.cabin.guideDrop = 0; W.cabin.podDrop = 0;
       W.cabin.screenInfo.status = 'ご搭乗ありがとうございます';
       W.cabin.screenInfo.dest = '出発: ずんだポート 第三埠頭';
       W.guideView(0, -0.05);
@@ -422,7 +422,12 @@ export const CHAPTERS = [
       A.lift(2.4);
       await D.tween(2.4, (k) => { W.cabin.guideDrop = k; }, easeInOut);
       W.cabin.guide.visible = false;
-      await D.wait(1.2);
+      // 続けて台も床下へ収まる
+      await D.wait(0.3);
+      A.lift(1.8);
+      await D.tween(1.8, (k) => { W.cabin.podDrop = k; }, easeInOut);
+      A.clunk(0.4);
+      await D.wait(0.6);
       A.chime();
       await D.wait(1.4);
       await D.say('z_depart', { gap: 0.4 });
@@ -438,7 +443,7 @@ export const CHAPTERS = [
       D.ride ??= new Ride(D);
       D.ride.setPose(V(0, 0, 0), V(0, 0, -10));
       W.cabin.setMode('normal');
-      W.cabin.guide.visible = false;
+      W.cabin.guide.visible = false; W.cabin.podDrop = 1;
       W.cabin.screenInfo.status = '出港準備中';
       W.cabin.screenInfo.dest = '行き先: ガス惑星モチヅキ';
       W.guideView(0, 0);
@@ -490,7 +495,6 @@ export const CHAPTERS = [
       // 道筋の終わりからは、そのまま巡航を続ける
       flight.then(() => { ride.startFree(ride.speed || 200); ride.free.tSpeed = 200; ride.free.yawRate = -0.02; });   // 惑星から離れるよう、ゆっくり右へ
       await D.wait(13);
-      W.guideView(0.75, 0.05, 0.8);   // 左に惑星
       await D.say('z_planet', { gap: 1.0 });
       // 名物の紹介の途中で、つむぎから船内通信が割り込む
       const p = D.say('z_meibutsu', { gap: 0 });
@@ -498,7 +502,6 @@ export const CHAPTERS = [
       A.beep(88, 0, 0.08, 0.08); A.beep(88, 0.12, 0.08, 0.08);
       await p;
       A.seq.stop(1.2);   // 音楽が引いて、少し不穏に
-      W.guideView(0, 0, 0.8);
       await D.say('t_call', { gap: 0.15 });
       await D.say('z_what', { gap: 0.2 });
       W.cabin.screenInfo.blips = [{ x: 0, y: 0, size: 14, color: '#ffb030' }];   // 自船から出ている謎の信号
@@ -547,7 +550,7 @@ export const CHAPTERS = [
       W.setLocation('mochizuki');
       D.ride ??= new Ride(D);
       W.cabin.setMode('cruise');
-      W.cabin.guide.visible = false;
+      W.cabin.guide.visible = false; W.cabin.podDrop = 1;
       W.anko.visible = false;
       W.cabin.screenInfo.status = '遊覧飛行中';
       W.cabin.screenInfo.dest = 'ガス惑星モチヅキ';
@@ -591,15 +594,13 @@ export const CHAPTERS = [
       await D.wait(2.5);
       await D.say('z_arrive', { gap: 1.0 });
       await D.say('z_ring', { gap: 2.5 });
-      W.guideView(Math.PI, 0.05, 0.5);   // 振り返る（座席が回る）
+      W.guideView(Math.PI, 0.05, 0.5, { minor: true });   // 振り返る（座席が回る。自分で見回しているときは回さない）
       await D.wait(2.4);
       await D.say('z_nebula', { gap: 2.0 });
-      W.guideView(0, 0, 0.6);
+      W.guideView(0, 0, 0.6, { minor: true });
       await D.wait(4.5);
-      W.guideView(-0.75, -0.12, 0.6);   // 右手の窓
       await D.say('z_close', { gap: 1 });
       await D.wait(13);                  // 岩の間を抜ける
-      W.guideView(0, 0, 0.7);
       await flight;
     },
   },
@@ -620,7 +621,7 @@ export const CHAPTERS = [
       const W = D.W, A = D.audio, ride = D.ride, bs = W.battleship;
       ride.startFree(ride.speed || 250);
       ride.free.tSpeed = 200;
-      W.recenter();
+      W.guideView(0, 0, 1);
       // 警報
       A.seq.stop(0.3);
       A.beep(96, 0, 0.06); A.beep(96, 0.1, 0.06); A.beep(96, 0.2, 0.06);
@@ -643,7 +644,6 @@ export const CHAPTERS = [
       D.tween(0.8, (k) => { bs.scale.set(1, 1, 0.01 + k * 0.99); bs.position.copy(bsPos).addScaledVector(fwd, 600 * (1 - k)); }, easeOut);
       A.seq.play('danger', 1.0);
       jolt(D, 0.4);
-      W.guideView(0.2, 0.02, 0.8);
       // とっさに右へ逃げる
       ride.free.yawRate = -0.3; ride.free.roll = -0.6; ride.free.pitchRate = 0.05; ride.free.tSpeed = 330;
       A.ambient.engine(1.0, 1);
@@ -651,8 +651,7 @@ export const CHAPTERS = [
       await D.say('z_evade', { gap: 0.2 });
       // めたんからの通信（戦艦が左前に見えるよう向き直る）
       ride.free.roll = 0; ride.free.tSpeed = 260;
-      faceToward(D, ride, () => bs.position, 4, -0.55);
-      W.guideView(0.25, 0.05, 0.6);
+      faceToward(D, ride, () => bs.position, 4, -0.3);
       W.shake.base = 0.12;
       D.ui.alert(false);
       A.static(0.6, 0.3);
@@ -665,7 +664,7 @@ export const CHAPTERS = [
       // 総攻撃
       D.ui.alert(true);
       A.alarm(3);
-      W.guideView(0, 0, 0.8);
+      W.guideView(0, 0, 0.8, { minor: true });
       const volley = kit.volley(5);
       ride.free.yawRate = -0.35; ride.free.roll = -0.7; ride.free.pitchRate = 0.06; ride.free.tSpeed = 380;
       W.shake.base = 0.35;
@@ -724,7 +723,7 @@ export const CHAPTERS = [
       if (!A.seq.song) A.seq.play('danger', 1);
       W.cabin.setMode('alert');
       D.ui.alert(false);
-      W.recenter(); W.guideView(0, 0, 1);
+      W.guideView(0, 0, 1, { minor: true });
       A.ambient.engine(1.0, 0.5);
       W.shake.base = 0.3;
       setCenter(D, null); speedLines(D, 0.4, 1.0); zoomBlur(D, 0.03, 1.0);
@@ -765,13 +764,13 @@ export const CHAPTERS = [
       at(uAt[11], () => { speedLines(D, 0.4, 1.0); kit.swarm(8); });
       at(uAt[13], () => { A.whoosh(1.0, 0.4, false); jolt(D, 0.2); });
       at(uAt[14], () => { volley.rate = 2; });
-      at(uAt[15], () => { lookBs.stop(); W.guideView(0, 0, 0.8); });
+      at(uAt[15], () => { lookBs.stop(); W.guideView(0, 0, 0.8, { minor: true }); });
       // 座席を戦艦の方へ向ける（すぐ横を通り過ぎる船体が見えるように。進む先も少し見える程度に）
       const lookBs = D.every(() => {
         const sp = ride.ship.position, l = bs.worldToLocal(sp.clone());
         const d = bs.localToWorld(V(0, clamp(l.y, -80, 300), clamp(l.z, -900, 1100))).sub(sp).applyQuaternion(ride.ship.quaternion.clone().invert());
         const yaw = Math.atan2(-d.x, -d.z), pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
-        W.guideView(clamp(yaw * 0.7, -1.2, 1.2), clamp(pitch * 0.7, -0.5, 0.8), 0.9);
+        W.guideView(clamp(yaw * 0.7, -1.2, 1.2), clamp(pitch * 0.7, -0.5, 0.8), 0.9, { track: true });   // 自分で見回しているあいだは追わない
       });
       const flight = ride.follow(curve, dur, {
         ease: (k) => k, bank: 1.6, maxBank: 1.1,
@@ -858,11 +857,10 @@ export const CHAPTERS = [
         return D.tween(dur, (k) => { ride.offset.roll = dir * Math.PI * 2 * k; }, easeInOut).then(() => { ride.offset.roll = 0; });
       };
       const sayM = D.say('a_missile', { gap: 0 });
-      await D.wait(1.2);
+      await D.wait(1.5);
       ak.salvo(20, { onBoom: boom });
-      // 白煙が後ろから追い越して、まわりを取り囲む。座席を前へ戻していく
+      // 白煙が後ろから追い越して、まわりを取り囲む
       await D.wait(0.7);
-      W.guideView(-0.5, 0.25, 0.7);
       steer(-0.3, 0.05, -0.8, 0.6);
       await D.wait(1.7);
       // 殺到してくる直前に切り返して、ローリングしながら上へ
@@ -873,23 +871,23 @@ export const CHAPTERS = [
       ride.free.tSpeed = 560;
       D.wait(1.0).then(() => { speedLines(D, 0.2, 1.0); zoomBlur(D, 0.01, 1.0); });
       await sayM;
-      W.guideView(0.4, 0.15, 0.8);
       const sayD = D.say('z_dodge', { gap: 0 });
       await D.wait(0.6);
       steer(-0.25, -0.1, -0.7, 0.7);
       await D.wait(1.2);
       steer(0.1, 0.05, 0.2, 0.8);
       await sayD;
-      // めたんの号令で、戦艦の砲撃も激しく。二度目の一斉発射はもっと多く
-      W.guideView(Math.PI * 0.85, 0.1, 0.9);   // 振り返ると、後ろで戦闘機がまたミサイルを放つ
+      // めたんの号令で、戦艦の砲撃も激しく。あんこもんは残りのミサイルを全部撃つ
+      W.guideView(Math.PI * 0.85, 0.1, 0.9);   // 振り返ると、後ろに戦闘機
       volley.rate = 3.5;
-      const sayP = D.say('m_pincer', { gap: 0 });
-      await D.wait(1.4);
+      await D.say('m_pincer', { gap: 0 });
+      const sayAll = D.say('a_allout', { gap: 0 });
+      await D.wait(2.4);                          // 「全弾発射だもん」に合わせて
       ak.salvo(24, { wrap: 1.7, spread: 640, over: 0.9, onBoom: boom });
       // 輪が縮み始めたら、右へ、左へ、急降下（台詞とは別に、ミサイルに合わせて）
       const dodge2 = (async () => {
         await D.wait(2.2);
-        W.guideView(0, 0.1, 1.1);
+        W.guideView(0, 0.05, 1.1, { minor: true });   // 前へ戻す（自分で見回しているときはそのまま）
         speedLines(D, 0.5, 0.4);
         steer(0.45, 0, 1.0, 0.4);
         await D.wait(0.9);
@@ -899,16 +897,15 @@ export const CHAPTERS = [
         await D.wait(1.0);
         A.whoosh(1.1, 0.5, true);
         steer(0, -0.4, 0, 0.5);
-        W.guideView(0, -0.3, 1.0);
         await D.wait(1.2);
       })();
-      await sayP;
+      await sayAll;
       await D.say('z_dodge2', { gap: 0 });
       await dodge2;
       // 当たり始める
       await kit.hit(0.8);
       steer(0.25, 0.1, 0.6, 0.5);
-      W.guideView(0, 0, 1.0);
+      W.guideView(0, 0, 1.0, { minor: true });
       await D.wait(0.8);
       // 主砲のビームが横をかすめ、また被弾
       kit.beamGraze([-70, 25, -40]);
@@ -966,7 +963,7 @@ export const CHAPTERS = [
         bs.quaternion.copy(qb0).slerp(q, k);
       }, easeInOut);
       faceToward(D, ride, () => bs.localToWorld(bs.userData.mouthPos.clone()), 5);
-      W.recenter();
+      W.guideView(0, 0, 0.8);   // 正面の戦艦へ（どこを向いていても）
       await D.wait(3.0);
       A.static(0.6, 0.3);
       await D.wait(0.6);
@@ -1083,7 +1080,7 @@ export const CHAPTERS = [
       W.setLocation('interior');
       W.interior.setState('captured');
       W.cabin.setMode('alert');
-      W.cabin.guide.visible = false;
+      W.cabin.guide.visible = false; W.cabin.podDrop = 1;
       W.anko.visible = false; D.ak?.set('off');
       W.cabin.screenInfo.shield = 0;
       D.ride.mode = 'none';
@@ -1139,7 +1136,7 @@ export const CHAPTERS = [
       W.setLocation('interior');
       W.interior.setState('captured');
       W.cabin.setMode('off');
-      W.cabin.guide.visible = false;
+      W.cabin.guide.visible = false; W.cabin.podDrop = 1;
       D.ride.mode = 'none';
       D.ride.setPose(V(0, 8, -40), V(0, 18, -190));
       D.ride.update(0, 0);
@@ -1222,7 +1219,7 @@ export const CHAPTERS = [
       W.setLocation('interior');
       W.interior.setState('burning');
       W.cabin.setMode('dark');
-      W.cabin.guide.visible = false;
+      W.cabin.guide.visible = false; W.cabin.podDrop = 1;
       W.anko.visible = false; D.ak?.set('off');
       W.kobako.visible = true;
       W.kobako.scale.setScalar(1.4);
@@ -1295,7 +1292,7 @@ export const CHAPTERS = [
       const run = D.tween(28, (k) => { u = k; }, (k) => (k < 0.15 ? k * k / 0.3 : k - 0.075) / 0.925);
       await D.wait(2.0);
       await D.say('m_noo', { gap: 3 });
-      await D.say('k_ahead', { gap: 0 });
+      await D.wait(2.5);
       // 大きな爆発で揺れる
       const bigBoom = async () => {
         const fe = I.frameAt(u + 60 / L);
@@ -1331,7 +1328,7 @@ export const CHAPTERS = [
       D.ride ??= new Ride(D);
       W.setLocation('mochizuki');
       W.cabin.setMode('cruise');
-      W.cabin.guide.visible = false;
+      W.cabin.guide.visible = false; W.cabin.podDrop = 1;
       W.anko.visible = false; D.ak?.set('off');
       W.kobako.visible = true;
       W.kobako.scale.setScalar(1.4);
@@ -1382,7 +1379,7 @@ export const CHAPTERS = [
       const p1 = p0.clone().addScaledVector(away, 1000);
       await D.tween(3.2, (k) => { ride.base.p.copy(p0).lerp(p1, k); ride.speed = 470; }, easeOut);
       // 船を振り向かせて戦艦の最期を見せる（離れながら）
-      W.recenter();
+      W.guideView(0, 0, 0.8);
       const qBack = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p1, center, Y));
       const p2 = p1.clone().addScaledVector(away, 500);
       A.ambient.engine(0.5, 2);
@@ -1466,12 +1463,9 @@ export const CHAPTERS = [
         kbFollow(ride, kb, 26 + Math.sin(t * 0.7) * 1.5, 0.5 + Math.sin(t * 1.1) * 1.0, -12, 1.8, dt);
         kb.quaternion.slerp(ride.ship.quaternion, 1 - Math.exp(-dt * 3.0));
       });
-      await D.wait(2.5);
-      W.guideView(-0.85, -0.02, 0.6);
-      await D.wait(1.5);
+      await D.wait(4.0);
       await D.say('k_safe', { gap: 0.4 });
       await D.say('z_thanks', { gap: 0.8 });
-      W.guideView(0, 0, 0.6);
       side.stop();
       // コバコ号が前に出て、一緒にワープ
       const lead = D.every((t, dt) => {
@@ -1513,12 +1507,14 @@ export const CHAPTERS = [
 
 function DATA(D, id) { return D.data.lines[id]; }
 
-export async function runStory(D, from = 0) {
-  D.ride ??= new Ride(D);
+export async function runStory(D0, from = 0) {
+  D0.ride ??= new Ride(D0);
+  let fresh = from > 0;
   for (let i = from; i < CHAPTERS.length; i++) {
     const ch = CHAPTERS[i];
-    if (i === from && i > 0) {
-      // 途中から: その章の準備をしてから始める
+    const { D, skipped } = D0.scope();   // この章の演出の場（「次の場面へ」で閉じる）
+    if (fresh) {
+      // 途中から（または飛ばしてきた）: その章の準備をしてから始める
       ch.setup?.(D);
       D.audio.ambient.engine(0.4, 0.5);
     } else if (i === 0) {
@@ -1526,8 +1522,36 @@ export async function runStory(D, from = 0) {
     } else if (ch.setupOnEnter) {
       ch.setup?.(D);
     }
-    D.chapter = i;
-    console.log('chapter', i, ch.title, D.t.toFixed(1));
-    await ch.run(D);
+    D0.chapter = i;
+    console.log('chapter', i, ch.title, D0.t.toFixed(1));
+    const r = await Promise.race([ch.run(D).then(() => 'done'), skipped]);
+    fresh = r === 'skip';
+    if (fresh) resetForSkip(D0);
   }
+}
+
+// 飛ばした章の途中の状態を片づける（次の章を、その章から始めたときと同じ状態で始められるように）
+function resetForSkip(D) {
+  const W = D.W, A = D.audio, ride = D.ride;
+  D.ak?.set('off'); D.ak = null; W.anko.visible = false;
+  D.kbUpd?.stop(); D.kbUpd = null;
+  W.kobako.visible = false;
+  W.tractor.visible = false;
+  W.battleship.visible = false;
+  W.effects.clear();
+  W.warp.set(0, 0, 0); W.warp.group.visible = false;
+  resetFx(D);
+  const u = W.fxPass.uniforms;
+  if (u.glitch) u.glitch.value = 0;
+  if (u.tintAmount) u.tintAmount.value = 0;
+  W.shake.amp = 0; W.shake.base = 0;
+  Object.assign(ride.offset, { roll: 0, pitch: 0, yaw: 0 }); ride.offset.pos.set(0, 0, 0);
+  Object.assign(ride.free, { yawRate: 0, pitchRate: 0, roll: 0, rollNow: 0, accel: 1 });
+  ride.mode = 'none';
+  W.cabin.flicker = 0; W.cabin.fxLight.intensity = 0;
+  W.cabin.screenInfo.blips = []; W.cabin.screenInfo.shield = 100;
+  W.camera.fov = baseFov(); W.camera.updateProjectionMatrix();
+  D.ui.endLine(); D.ui.hideDialog(); D.ui.alert(false); D.ui.fade(0, 0.4);
+  A.seq.stop(0.6);
+  A.ambient.engine(0.4, 0.5);
 }

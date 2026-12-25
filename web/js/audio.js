@@ -43,6 +43,21 @@ export class Audio {
 
   resume() { return this.ctx.resume(); }
 
+  // 場面を飛ばしたとき: 鳴っている台詞と効果音（警報など先まで予約されたものも）を止める。環境音は新しい出口へつなぎ直す
+  cut(fade = 0.08) {
+    const t = this.now;
+    this.liveVoices?.forEach((s) => { try { s.stop(); } catch (e) { /* */ } });
+    for (const [k, v] of [['sfx', 0.8], ['voice', 1.15]]) {
+      const old = this[k];
+      old.gain.setTargetAtTime(0, t, fade / 3);
+      setTimeout(() => old.disconnect(), 500);
+      const g = this.ctx.createGain(); g.gain.value = v; g.connect(this.master); this[k] = g;
+    }
+    this.ambient.reconnect(this.sfx);
+    this.ambient.rumble(0, 0.3);
+    this.voicesActive = 0; this.musicDuck.gain.setTargetAtTime(1, t, 0.2);
+  }
+
   // 生成した曲の <audio> 要素を作り、ユーザー操作の中で一度だけ消音で再生しておく（iOS などの自動再生の制限への対策）。
   // 「乗船する」のクリックの中で、await より前に呼ぶ
   prepareTracks() {
@@ -155,6 +170,8 @@ export class Audio {
       this.noise({ dest: this.voice, dur: 0.16, gain: 0.12, type: 'bandpass', freq: 2500, q: 0.7, when: 0 });
       this.noise({ dest: this.voice, dur: 0.2, gain: 0.1, type: 'bandpass', freq: 2200, q: 0.7, when: buf.duration + 0.03 });
     }
+    this.liveVoices ??= new Set(); this.liveVoices.add(src);
+    src.addEventListener('ended', () => this.liveVoices.delete(src));
     return { start, duration: buf.duration, src, analyser, stop: () => { try { src.stop(); } catch (e) { /* */ } } };
   }
 
@@ -362,6 +379,8 @@ class Ambient {
   }
 
   rumble(level, time = 1) { this.rumbleGain.gain.setTargetAtTime(level * 0.9, this.a.now, time / 3); }
+
+  reconnect(dest) { for (const g of [this.noiseGain, this.oscGain, this.rumbleGain]) { g.disconnect(); g.connect(dest); } }
 }
 
 // ---------------------------------------------------------------- BGM

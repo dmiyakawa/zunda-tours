@@ -242,8 +242,7 @@ lines:
     say: めたんさまの邪魔は、させないもん。ここで、落としてやるもん！
   - id: a_missile
     who: ankomon
-    text: あんこミサイル、全弾発射だもん！ 逃げ場なんてないもん！
-    say: あんこミサイル、ぜんだん発射だもん！ 逃げ場なんて、ないもん！
+    text: あんこミサイル、発射だもん！
   - id: z_dodge
     who: zundamon
     face: surprised
@@ -252,6 +251,10 @@ lines:
     who: metan
     face: serious
     text: いいわ、あんこもん。そのまま挟み撃ちにしなさい。
+  - id: a_allout
+    who: ankomon
+    text: わかったもん！ あんこミサイル、全弾発射だもん！
+    say: わかったもん！ あんこミサイル、ぜんだん発射だもん！
   - id: z_dodge2
     who: zundamon
     face: troubled
@@ -323,10 +326,6 @@ lines:
     who: metan
     face: serious
     text: そんな……私の戦艦が……！
-  - id: k_ahead
-    who: kobako
-    face: explain
-    text: 後ろは見なくていいです！ 前だけ見て、まっすぐ！
   - id: z_exit
     who: zundamon
     face: happy

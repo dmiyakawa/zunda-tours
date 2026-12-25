@@ -149,6 +149,7 @@ export class Cabin {
     const GZ = -1.2;
     const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.86, 24), wallMat);
     pod.position.set(-1.2, 0.43, GZ + 0.12); this.interior.add(pod);
+    this.pod = pod;
     this.podTopMat = new THREE.MeshBasicMaterial({ color: hdr('#7cff6a', 1.1) });
     const podTop = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 24), this.podTopMat);
     podTop.position.set(-1.2, 0.87, GZ + 0.12); this.interior.add(podTop);
@@ -186,6 +187,7 @@ export class Cabin {
     this.guideClip = new THREE.Plane();
     this.guideMat.clippingPlanes = [this.guideClip];
     this.guideDrop = 0;   // 0: 台の上に立っている, 1: 台の中に下りきった
+    this.podDrop = 0;     // 0: 台が立っている, 1: 台が床下に収まった（上面だけが床に光の輪として残る）
     this.guide = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.guideMat);
     this.guide.visible = false;
     this.guideBase = new THREE.Vector3(-1.2, 0.36, -1.2);
@@ -274,6 +276,10 @@ export class Cabin {
   setMode(mode) { this.mode = mode; this.screenMode = mode === 'alert' ? 'alert' : mode === 'dark' ? 'damage' : mode === 'off' ? 'off' : 'normal'; }
 
   update(t, dt, camera) {
+    // 台の昇降（上面が床と同じ高さまで下がる）
+    this.pod.position.y = 0.43 - 0.855 * this.podDrop;
+    this.podTop.position.y = 0.87 - 0.855 * this.podDrop;
+    this.pod.visible = this.podDrop < 0.999;
     // 添乗員は常に乗客の方を向く
     if (this.guide.visible) {
       const cp = new THREE.Vector3(); camera.getWorldPosition(cp);
@@ -302,7 +308,7 @@ export class Cabin {
     }
     this.lamps.forEach((l) => { l.intensity = lamp; });
     // 台の上面: 添乗員が下りていくあいだは明るく光る
-    this.podTopMat.color.copy(hdr(red ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : 1.1 + 1.4 * Math.sin(Math.PI * Math.min(1, this.guideDrop))));
+    this.podTopMat.color.copy(hdr(red ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : (1.1 + 1.4 * Math.sin(Math.PI * Math.min(1, this.guideDrop)) + 1.4 * Math.sin(Math.PI * this.podDrop)) * (1 - 0.45 * this.podDrop)));
     this.lightStripMat.color.copy(hdr('#eaf6ff', strip));
     this.aisleMat.color.copy(hdr(m === 'alert' || m === 'dark' ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : 1.2));
     this.trimMat.color.copy(hdr(m === 'alert' || m === 'dark' ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : 0.5));

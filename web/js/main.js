@@ -162,16 +162,33 @@ const view = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, speed: 1.5 };
 const look = { yaw: 0, pitch: 0, vy: 0, vp: 0 };
 const shake = { amp: 0, base: 0, freq: 18 };
 W.view = view; W.look = look; W.shake = shake;
-W.guideView = (yaw, pitch = 0, speed = 1.2) => { view.tYaw = yaw; view.tPitch = pitch; view.speed = speed; };
-W.recenter = () => { look.recenter = true; };
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// 乗客が自分で見回しているか（ドラッグ中・直前に操作した・正面からずらしたまま）
+let dragging = false, lastX = 0, lastY = 0, lastUserLook = -1e9;
+const userLooking = () => dragging || performance.now() - lastUserLook < 6000 || Math.abs(look.yaw) > 0.25 || Math.abs(look.pitch) > 0.25;
+// 演出側が座席を向ける。向きは船に対する絶対の向き（乗客がどこを見ていても、その方向で止まる）
+//   既定: 必ず向ける（見せたいものがあるとき。今見ている向きから、近い回り方で回る）
+//   minor: 乗客が自分で見回しているときは何もしない（小さな誘導・正面へ戻すとき）
+//   track: 毎フレーム呼んで追い続ける用。乗客が見回しているあいだは止まり、ずれはそのまま上乗せ
+W.guideView = (yaw, pitch = 0, speed = 1.2, { minor = false, track = false } = {}) => {
+  if ((minor || track) && userLooking()) return;
+  if (!track) {
+    // 乗客のずれを座席の向きに繰り入れてから（画面は動かない）、目標の向きへ
+    view.yaw = wrapAngle(view.yaw + look.yaw); view.pitch += look.pitch;
+    look.yaw = 0; look.pitch = 0; look.recenter = false;
+  }
+  view.tYaw = view.yaw + wrapAngle(yaw - view.yaw); view.tPitch = pitch; view.speed = speed;
+};
+// 「正面に戻す」（C キー・ボタン）: 船の正面へ
+W.recenter = () => { look.recenter = true; view.tYaw = view.yaw + wrapAngle(-view.yaw); view.tPitch = 0; view.speed = 1.5; };
 
-let dragging = false, lastX = 0, lastY = 0;
 canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.classList.add('dragging'); canvas.setPointerCapture(e.pointerId); look.recenter = false; });
 canvas.addEventListener('pointermove', (e) => {
   if (!dragging) return;
   const k = 2.6 / Math.max(innerWidth, innerHeight) * (camera.fov / 72);
   look.yaw += (e.clientX - lastX) * k * 1.4;
   look.pitch += (e.clientY - lastY) * k * 1.2;
+  if (e.clientX !== lastX || e.clientY !== lastY) lastUserLook = performance.now();
   lastX = e.clientX; lastY = e.clientY;
 });
 const endDrag = () => { dragging = false; canvas.classList.remove('dragging'); };
@@ -183,6 +200,7 @@ addEventListener('keydown', (e) => {
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
   if (e.key === 'm' || e.key === 'M') toggleMute();
   if (e.key === 'c' || e.key === 'C') W.recenter();
+  if (e.key === 'n' || e.key === 'N') skipScene();
 });
 addEventListener('keyup', (e) => keys.delete(e.key));
 
@@ -192,6 +210,7 @@ function updateView(dt, rdt) {
   if (keys.has('ArrowRight')) look.yaw -= rdt * 1.4;
   if (keys.has('ArrowUp')) look.pitch += rdt * 1.0;
   if (keys.has('ArrowDown')) look.pitch -= rdt * 1.0;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k))) lastUserLook = performance.now();
   if (look.recenter) {
     const k = 1 - Math.exp(-rdt * 3);
     look.yaw -= look.yaw * k; look.pitch -= look.pitch * k;
@@ -239,14 +258,16 @@ const D = {
   // 毎フレーム実行。fn が false を返すか、返り値の stop() で止まる
   every(fn) { const f = (t, dt) => fn(t, dt); updaters.add(f); return { stop: () => updaters.delete(f) }; },
   // 台詞。mode は話者から自動で決める（ずんだもんは船室に立っているあいだは字幕、操縦席に移ってからは他と同じく通信）
-  async say(id, { mode = null, gap = 0.25, face = null } = {}) {
+  async say(id, { mode = null, gap = 0.25, face = null, alive = () => true } = {}) {
     const ln = DATA.lines[id];
     if (!ln) { console.warn('no line', id); return; }
+    if (!alive()) return new Promise(() => {});
     const who = ln.who;
     const m = mode || (who === 'zundamon' && cabin.guide.visible ? 'subtitle' : 'comm');
     const radio = who === 'zundamon' ? (m === 'comm' ? 'intercom' : null) : who === 'tsumugi' ? 'intercom' : 'comm';
     const needLevel = !DATA.speakers[who].tachie;
     const v = await audio.playVoice(ln.audio, { radio, onLevel: needLevel });
+    if (!alive()) { v.stop(); return new Promise(() => {}); }   // 読み込み中に場面が飛ばされた
     D.ui.showLine(id, { mode: m, start: v.start, analyser: v.analyser, face });
     if (who === 'zundamon') { D.guideFace = face || ln.face; D.guideSpeaking = true; }
     await D.wait(v.start + v.duration - audioNow());
@@ -288,6 +309,36 @@ function toggleMute() {
 document.getElementById('btn-pause').onclick = togglePause;
 document.getElementById('btn-mute').onclick = toggleMute;
 document.getElementById('btn-center').onclick = () => W.recenter();
+document.getElementById('btn-next').onclick = () => skipScene();
+
+// ---------------------------------------------------------------- 次の場面へ
+// 章ごとに「場」を作り、章の演出はその場を通して待ち・補間・毎フレーム処理を使う。
+// 飛ばすときは場を閉じる: 閉じた場の待ちは二度と終わらず、補間や毎フレーム処理も止まる（残りの演出は走らない）
+D.gen = 0;
+let skipRes = null;
+D.scope = () => {
+  let dead = false;
+  const never = () => new Promise(() => {});
+  const guard = (p) => p.then((v) => (dead ? never() : v));
+  const over = {
+    wait: (s) => (dead ? never() : guard(D.wait(s))),
+    tween: (dur, fn, ease) => (dead ? never() : guard(D.tween(dur, (k) => { if (!dead) fn(k); }, ease))),
+    every: (fn) => (dead ? { stop() {} } : D.every((t, dt) => (dead ? false : fn(t, dt)))),
+    say: (id, o = {}) => (dead ? never() : guard(D.say(id, { ...o, alive: () => !dead }))),
+  };
+  const proxy = new Proxy(D, { get: (t, k) => (k in over ? over[k] : t[k]), set: (t, k, v) => { t[k] = v; return true; } });
+  const skipped = new Promise((r) => { skipRes = () => { dead = true; r('skip'); }; });
+  return { D: proxy, skipped };
+};
+function skipScene() {
+  if (!started || !skipRes || !D.ui) return;
+  if (paused) togglePause();
+  const r = skipRes; skipRes = null;
+  D.gen++;
+  audio.cut();
+  D.ui.endLine(); D.ui.hideDialog();
+  r();
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden && started && !paused) togglePause(); });
 
 // ---------------------------------------------------------------- ループ
@@ -351,12 +402,22 @@ resize();
 // ---------------------------------------------------------------- 起動
 const portraits = new Portraits(DATA);
 const startBtn = document.getElementById('btn-start');
-const startCh = parseInt(params.get('ch') || '0', 10) || 0;
+let startCh = parseInt(params.get('ch') || '0', 10) || 0;
 
 (async () => {
   // 章の直リンク（確認用）
   const chEl = document.getElementById('chapters');
-  chEl.innerHTML = '章から: ' + CHAPTERS.map((c, i) => `<a href="?ch=${i}">${i}. ${c.title}</a>`).join('');
+  chEl.innerHTML = '章から: ' + CHAPTERS.map((c, i) => `<a href="?ch=${i}" data-ch="${i}">${i}. ${c.title}</a>`).join('');
+  chEl.classList.add('loading');
+  // 押したら、乗船ボタンを押さなくてもその章から始まる（クリックの中で始めるので音も出せる）
+  chEl.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-ch]'); if (!a) return;
+    e.preventDefault();
+    if (startBtn.disabled) return;
+    startCh = Number(a.dataset.ch);
+    history.replaceState(null, '', `?ch=${startCh}`);
+    start();
+  });
   let n = 0;
   await portraits.preload(() => { n++; startBtn.textContent = `読み込み中… ${n}`; });
   D.ui = new UI(DATA, portraits);
@@ -369,6 +430,7 @@ const startCh = parseInt(params.get('ch') || '0', 10) || 0;
   renderer.compile(scene, camera);
   startBtn.disabled = false;
   startBtn.textContent = '乗船する';
+  chEl.classList.remove('loading');
   if (params.has('autostart')) start();
 })();
 

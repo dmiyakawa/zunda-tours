@@ -100,5 +100,6 @@ html, body {
 .notes { list-style: none; padding: 0; margin-top: 1.8em; color: #9bb; font-size: 14px; line-height: 1.9; }
 #chapters { margin-top: 1em; font-size: 12px; color: #678; }
 #chapters a { color: #7ab; margin: 0 .4em; }
+#chapters.loading a { pointer-events: none; opacity: .5; }
 .thanks { font-size: clamp(20px, 3vw, 32px); margin: .8em 0 1.2em; }
 .credits { margin-top: 2em; font-size: 12px; line-height: 2; color: #9ab; }
