@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const NAMES = ['battleship', 'kobako', 'zundago'];
+const NAMES = ['battleship', 'kobako', 'zundago', 'ankofighter'];
 
 export async function loadModels(onProgress) {
   const loader = new GLTFLoader();

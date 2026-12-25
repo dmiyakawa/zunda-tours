@@ -22,7 +22,7 @@ class Ride {
   }
 
   // 曲線上の位置 u (0..1) に船を置く
-  placeOnCurve(curve, u, { bank = 1.0, up = Y, look = 0.004 } = {}) {
+  placeOnCurve(curve, u, { bank = 1.0, up = Y, look = 0.004, maxBank = 0.7 } = {}) {
     const p = curve.getPointAt(clamp(u, 0, 1));
     const ua = clamp(u + look, 0, 1), ub = clamp(u + look * 2, 0, 1);
     const pa = curve.getPointAt(ua === u ? clamp(u - look, 0, 1) : ua);
@@ -35,7 +35,7 @@ class Ride {
     // 曲がる方向に傾ける
     const right = new THREE.Vector3().crossVectors(fwd, up).normalize();
     const turn = fwd2.clone().sub(fwd).dot(right);
-    this.bankNow = lerp(this.bankNow || 0, clamp(-turn * 40 * bank, -0.7, 0.7), 0.08);
+    this.bankNow = lerp(this.bankNow || 0, clamp(-turn * 40 * bank, -maxBank, maxBank), 0.08);
     this.base.q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), this.bankNow));
   }
 
@@ -46,14 +46,14 @@ class Ride {
   }
 
   // 曲線に沿って dur 秒で u0 -> u1 へ
-  follow(curve, dur, { u0 = 0, u1 = 1, ease = easeInOut, bank = 1, onU = null } = {}) {
+  follow(curve, dur, { u0 = 0, u1 = 1, ease = easeInOut, bank = 1, maxBank = 0.7, onU = null } = {}) {
     this.mode = 'curve';
     this.curve = curve;
     let lastP = null;
     return this.D.tween(dur, (k) => {
       const u = lerp(u0, u1, k);
-      this.placeOnCurve(curve, u, { bank });
-      if (lastP) this.speed = lastP.distanceTo(this.base.p) / Math.max(1e-3, this.lastDt || 0.016);
+      this.placeOnCurve(curve, u, { bank, maxBank });
+      if (lastP) this.speed = lerp(this.speed || 0, lastP.distanceTo(this.base.p) / Math.max(1e-3, this.lastDt || 0.016), 0.1);
       lastP = this.base.p.clone();
       onU?.(u);
     }, ease);
@@ -155,9 +155,207 @@ function resetFx(D) {
   u.zoom.value = 0; u.speedLines.value = 0; u.invert.value = 0; u.center.value.set(0.5, 0.5);
 }
 
+// ---------------------------------------------------------------- 戦闘まわり
+// 戦艦のまわりを飛び回る道筋。Blender の座標（x 右, y 艦首方向, z 上）で書き、戦艦のローカル座標（艦首 -Z, ×1.4）に直す。
+// 艦首の右上から入り、右舷の張り出しすれすれ → 艦尾を回って → 艦橋の脇を抜け → 艦首の先で潜って → 艦底をくぐり、右へ抜ける
+const ORBIT = [
+  [700, 1500, 150], [150, 900, 60], [330, 350, 20], [330, -150, 40], [470, -560, 10], [330, -1000, 60], [0, -1150, 250],
+  [-120, -820, 380], [-150, -440, 330], [-120, -100, 230], [-90, 250, 130], [-270, 750, -40], [-420, 300, -220],
+  [-60, -250, -230], [250, -500, -300], [700, -350, -150], [1500, 300, 0],
+].map(([x, y, z]) => V(x, z, -y).multiplyScalar(1.4));
+
+// 曲線上で点 p にいちばん近い位置 u
+function uOf(curve, p, n = 800) {
+  let best = 0, bd = Infinity; const v = V();
+  for (let i = 0; i <= n; i++) { curve.getPointAt(i / n, v); const d = v.distanceToSquared(p); if (d < bd) { bd = d; best = i / n; } }
+  return best;
+}
+
+// 船首を target() の方へ dur 秒で向ける（自由飛行中でも使える）。yawOff だけ左右にずらす（負で目標が左に見える）
+function faceToward(D, ride, target, dur, yawOff = 0) {
+  const q0 = ride.base.q.clone();
+  ride.free.yawRate = 0; ride.free.pitchRate = 0;
+  return D.tween(dur, (k) => {
+    const q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ride.base.p, target(), Y));
+    if (yawOff) q1.multiply(new THREE.Quaternion().setFromAxisAngle(Y, yawOff));
+    ride.base.q.copy(q0).slerp(q1, k);
+  }, easeInOut);
+}
+
+// 戦艦を船の左前方に出す（艦首はこちらの右前方を向き、斜めから全長が見える）
+function placeBattleship(D, p, fwd, right, up) {
+  const bs = D.W.battleship;
+  const bsPos = p.clone().addScaledVector(fwd, 2100).addScaledVector(right, -700).addScaledVector(up, 300);
+  bs.position.copy(bsPos);
+  bs.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(bsPos, p.clone().addScaledVector(right, 2600).addScaledVector(fwd, 600), up));
+  bs.scale.setScalar(1);
+  bs.visible = true;
+  bs.userData.turrets.forEach((t) => { t.visible = true; });
+  bs.userData.setBay(0);
+  bs.updateMatrixWorld(true);
+  return bsPos;
+}
+
+// 戦艦の砲撃・ミサイル・主砲、被弾
+function battleKit(D) {
+  const W = D.W, A = D.audio, ride = D.ride, bs = W.battleship;
+  const live = () => bs.userData.turrets.filter((t) => t.visible);
+  const kit = {};
+  // 砲台からレーザー。miss だけ外して、船の進む先を狙う
+  kit.fire = (miss, tr = null) => {
+    const ts = live(); if (!ts.length) return 0;
+    tr ??= ts[Math.floor(R() * ts.length)];
+    const from = tr.getWorldPosition(V());
+    const target = ride.local((R() - 0.5) * 2 * miss, (R() - 0.3) * miss, -60 - R() * 140);
+    target.addScaledVector(ride.forward(), (ride.speed || 0) * from.distanceTo(target) / 2600);
+    W.effects.laser(from, target.clone().sub(from).normalize(), { speed: 2600, length: 140, radius: 3.5 });
+    return from.distanceTo(target) / 2600;
+  };
+  // 砲撃を続ける（rate: 毎秒の発数）。返り値の rate を書き換えると頻度が変わる
+  kit.volley = (rate, missMin = 45, missRange = 80) => {
+    const v = { rate };
+    const u = D.every((t, dt) => {
+      if (R() < dt * v.rate) {
+        const tt = kit.fire(missMin + R() * missRange);
+        setTimeout(() => A.passBy(R() < 0.5 ? -0.8 : 0.8), Math.max(0, tt - 0.25) * 1000);
+        A.laser((R() - 0.5) * 1.5, 0.08);
+      }
+    });
+    v.stop = u.stop;
+    return v;
+  };
+  // ミサイルの群れ（渦巻く白煙を引いて、船のまわりに殺到する）
+  let boomSnd = 0;
+  kit.boom = (p, size = 0.7) => {
+    if (D.t - boomSnd > 0.12) { boomSnd = D.t; A.explosion(size, 0, clamp(ride.right().dot(p.clone().sub(ride.ship.position).normalize()), -1, 1)); }
+  };
+  kit.swarm = (n) => {
+    const up = V(0, 1, 0).applyQuaternion(bs.quaternion);
+    const ts = live();
+    for (let i = 0; i < n; i++) {
+      const from = ts[Math.floor(R() * ts.length)].getWorldPosition(V());
+      const toShip = ride.ship.position.clone().sub(from).normalize();
+      const vel = up.clone().multiplyScalar(250 + R() * 300).add(W.effects.randDir(V()).multiplyScalar(320)).addScaledVector(toShip, 150);
+      const off = V((R() < 0.5 ? -1 : 1) * (35 + R() * 110), (R() - 0.4) * 90, -(60 + R() * 260));
+      W.effects.missile(from, vel, (out) => out.copy(ride.local(off.x, off.y, off.z)), {
+        speed: 1000 + R() * 300, turn: 2.4 + R(), fuse: 3.2 + R() * 2.2, spiral: 4 + R() * 8, size: 10 + R() * 5,
+        onExplode: (p) => { kit.boom(p); if (p.distanceTo(ride.ship.position) < 120) jolt(D, 0.25); },
+      });
+      setTimeout(() => A.missile((R() - 0.5) * 1.2), i * 40);
+    }
+  };
+  // 砲台を吹き飛ばす
+  let killed; kit.firstKill = new Promise((r) => { killed = r; });
+  kit.destroy = (tr, k = 1) => {
+    if (!tr.visible) return;
+    const p = tr.getWorldPosition(V());
+    tr.visible = false;
+    killed();
+    W.effects.explode(p, 45 * k, { debris: 16, color: 0xff8040 });
+    W.effects.shockwave(p, { radius: 260 * k, duration: 1.0, normal: V(0, 1, 0).applyQuaternion(bs.quaternion) });
+    A.explosion(1.6 * k, 0, clamp(ride.right().dot(p.clone().sub(ride.ship.position).normalize()), -1, 1));
+    if (p.distanceTo(ride.ship.position) < 700) { jolt(D, 0.35); impact(D, 0.5, p); }
+  };
+  // 追ってきたミサイルが、船がかすめた砲台に当たる（until までは船を追い、そのあと砲台へ）
+  kit.decoy = (tr, n, until) => {
+    const ts = live().filter((t) => t !== tr);
+    const end = tr.getWorldPosition(V());
+    for (let i = 0; i < n; i++) {
+      const from = ts[Math.floor(R() * ts.length)].getWorldPosition(V());
+      const off = V((R() - 0.5) * 120, (R() - 0.3) * 60, 260 + R() * 200);
+      const vel = W.effects.randDir(V()).multiplyScalar(400).add(V(0, 300, 0).applyQuaternion(bs.quaternion));
+      W.effects.missile(from, vel, (out) => (D.t < until ? out.copy(ride.local(off.x, off.y, off.z)) : out.copy(end)), {
+        speed: 1150 + R() * 200, turn: 3.0, fuse: 9, spiral: 6 + R() * 6, size: 11,
+        onExplode: (p) => { kit.boom(p); if (p.distanceTo(end) < 80) kit.destroy(tr); },
+      });
+      setTimeout(() => A.missile((R() - 0.5) * 1.2), i * 60);
+    }
+  };
+  // 主砲のビームが船の横（ローカル座標 near）をかすめる
+  kit.beamGraze = (near = [75, 30, -60]) => {
+    const from = bs.localToWorld(bs.userData.mouthPos.clone());
+    const np = ride.local(...near);
+    W.effects.beam(from, from.clone().add(np.clone().sub(from).normalize().multiplyScalar(14000)), { radius: 34, duration: 2.4 });
+    A.beam(2.4);
+    jolt(D, 0.8);
+    impact(D, 0.7, np);
+    D.ui.flash(0.25, 3, '#ffb0d8');
+    W.cabin.fxLight.color.set(0xff60b0); W.cabin.fxLight.intensity = 80;
+    D.tween(0.4, () => {}).then(() => W.cabin.fxLight.color.set(0xffaa55));
+  };
+  // 被弾
+  kit.hit = async (k = 1) => {
+    A.hit();
+    jolt(D, k);
+    D.ui.flash(0.35 * k, 4, '#ffd0a0');
+    impact(D, k);
+    W.cabin.fxLight.intensity = 60;
+    W.fxPass.uniforms.glitch.value = 0.6 * k;
+    D.tween(0.6, (x) => { W.fxPass.uniforms.glitch.value = 0.6 * k * (1 - x); });
+    W.effects.explode(ride.local((R() - 0.5) * 16, 7, -28), 3.5, { debris: 8, inherit: ride.forward().multiplyScalar((ride.speed || 0) * 0.9) });
+    cabinSparks(D, 2);
+    W.cabin.screenInfo.shield = Math.max(0, (W.cabin.screenInfo.shield ?? 100) - 38 * k);
+    ride.offset.roll = (R() - 0.5) * 0.4;
+    D.tween(1.2, () => { ride.offset.roll *= 0.9; }, (x) => x);
+  };
+  return kit;
+}
+
+// あんこもんの戦闘機。位置は船から見た座標（local）で動かし、向きは実際の移動方向に合わせる
+function ankoCtl(D) {
+  if (D.ak) return D.ak;
+  const W = D.W, A = D.audio, an = W.anko;
+  const ak = D.ak = { mode: 'off', t0: 0, local: V(), firing: false, nextShot: 0, prev: null };
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+  const loop = new THREE.CatmullRomCurve3([V(12, 24, 150), V(140, 70, 800), V(60, 110, 1400), V(-80, 60, 900), V(-35, 18, 300)], false, 'centripetal');
+  ak.set = (mode) => { ak.mode = mode; ak.t0 = D.t; an.visible = mode !== 'off'; ak.prev = null; };
+  D.every((t, dt) => {
+    if (ak.mode === 'off' || ak.mode === 'manual' || dt <= 0) return;
+    const ride = D.ride, k = t - ak.t0;
+    if (ak.mode === 'approach') {         // 前方の遠くから、ドームのすぐ上をかすめて後ろへ
+      const u = clamp(k / 4.2, 0, 1);
+      ak.local.set(lerp(260, 12, u), lerp(90, 24, u), lerp(-9000, 150, u));
+      if (u >= 1) ak.set('loop');
+    } else if (ak.mode === 'loop') {      // 後ろで宙返りして、追う位置につく
+      const u = clamp(k / 3.6, 0, 1);
+      loop.getPointAt(easeInOut(u), ak.local);
+      if (u >= 1) ak.set('chase');
+    } else if (ak.mode === 'chase') {     // 後ろについて撃ってくる
+      ak.local.lerp(V(-72 + Math.sin(t * 0.8) * 14, 28 + Math.sin(t * 1.3) * 7, 88 + Math.sin(t * 0.5) * 14), 1 - Math.exp(-dt * 2));   // 後ろの戦艦と重ならないよう、左に寄せる
+    } else if (ak.mode === 'escort') {    // 左前に並ぶ
+      ak.local.lerp(V(-90, 25, -70), 1 - Math.exp(-dt * 0.8));
+    } else if (ak.mode === 'leave') {     // 上へ抜けて去る
+      ak.local.add(V(-150, 260, -700).multiplyScalar(dt * Math.min(3, 0.4 + k)));
+      if (k > 4) { ak.set('off'); return; }
+    }
+    an.position.copy(ride.local(ak.local.x, ak.local.y, ak.local.z));
+    if (ak.prev) {
+      const v = an.position.clone().sub(ak.prev);
+      if (v.lengthSq() > 1e-4) {
+        m4.lookAt(an.position, an.position.clone().add(v), ride.upv());
+        q.setFromRotationMatrix(m4).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.sin(t * 1.7) * 0.35));
+        an.quaternion.slerp(q, 1 - Math.exp(-dt * 6));
+      }
+    } else an.quaternion.copy(ride.ship.quaternion);
+    ak.prev = an.position.clone();
+    // 機関砲（オレンジの光弾を 2 連で）
+    if (ak.firing && t > ak.nextShot) {
+      ak.nextShot = t + 0.22 + R() * 0.2;
+      for (const g of an.userData.guns) {
+        const from = g.getWorldPosition(V());
+        const target = ride.local((R() - 0.5) * 60, (R() - 0.3) * 30, -30 - R() * 120);
+        W.effects.laser(from, target.sub(from).normalize(), { speed: 3800, length: 40, radius: 1.1, color: '#ffa040', life: 1.0 });
+      }
+      A.laser(-0.3, 0.1);
+      if (R() < 0.4) setTimeout(() => A.passBy(R() < 0.5 ? -0.6 : 0.6), 150);
+    }
+  });
+  return ak;
+}
+
 // ---------------------------------------------------------------- 章
 export const CHAPTERS = [
-  // ---- 0: 搭乗
+  // ---- 0: 搭乗（ずんだもんが船室の前で案内し、最後に操縦席へ下りる）
   {
     title: '搭乗',
     setup(D) {
@@ -169,6 +367,7 @@ export const CHAPTERS = [
       D.ride.update(0, 0);
       W.cabin.setMode('normal');
       W.cabin.guide.visible = true;
+      W.cabin.guideDrop = 0;
       W.cabin.screenInfo.status = 'ご搭乗ありがとうございます';
       W.cabin.screenInfo.dest = '出発: ずんだポート 第三埠頭';
       W.guideView(0, -0.05);
@@ -186,9 +385,18 @@ export const CHAPTERS = [
       await D.say('z_welcome');
       await D.say('z_intro');
       await D.say('z_dome');
+      await D.say('z_look', { gap: 0.4 });
       await D.say('z_belt');
-      await D.say('z_look');
-      await D.say('z_food');
+      await D.say('z_stand');
+      await D.say('z_food', { gap: 0.4 });
+      await D.say('z_cockpit', { gap: 0.6 });
+      // 台ごと床下の操縦席へ下りていく
+      A.lift(2.4);
+      await D.tween(2.4, (k) => { W.cabin.guideDrop = k; }, easeInOut);
+      W.cabin.guide.visible = false;
+      await D.wait(1.2);
+      A.chime();
+      await D.wait(1.4);
       await D.say('z_depart', { gap: 0.4 });
     },
   },
@@ -202,7 +410,7 @@ export const CHAPTERS = [
       D.ride ??= new Ride(D);
       D.ride.setPose(V(0, 0, 0), V(0, 0, -10));
       W.cabin.setMode('normal');
-      W.cabin.guide.visible = true;
+      W.cabin.guide.visible = false;
       W.cabin.screenInfo.status = '出港準備中';
       W.cabin.screenInfo.dest = '行き先: ガス惑星モチヅキ';
       W.guideView(0, 0);
@@ -311,7 +519,8 @@ export const CHAPTERS = [
       W.setLocation('mochizuki');
       D.ride ??= new Ride(D);
       W.cabin.setMode('cruise');
-      W.cabin.guide.visible = true;
+      W.cabin.guide.visible = false;
+      W.anko.visible = false;
       W.cabin.screenInfo.status = '遊覧飛行中';
       W.cabin.screenInfo.dest = 'ガス惑星モチヅキ';
       W.battleship.visible = false;
@@ -367,7 +576,7 @@ export const CHAPTERS = [
     },
   },
 
-  // ---- 3: 襲撃
+  // ---- 3: 襲撃（戦艦が現れ、めたんが名乗る。一瞬弱気になるが、立ち向かう）
   {
     title: '襲撃',
     setup(D) {
@@ -380,7 +589,7 @@ export const CHAPTERS = [
       D.ui.fade(0, 0.5);
     },
     async run(D) {
-      const W = D.W, A = D.audio, ride = D.ride;
+      const W = D.W, A = D.audio, ride = D.ride, bs = W.battleship;
       ride.startFree(ride.speed || 250);
       ride.free.tSpeed = 200;
       W.recenter();
@@ -395,14 +604,9 @@ export const CHAPTERS = [
       A.alarm(5);
       W.cabin.screenInfo.status = '警告';
       // 戦艦がワープアウト
-      const fwd = ride.forward(), right = ride.right(), up = ride.upv();
-      const bsPos = ride.base.p.clone().addScaledVector(fwd, 2100).addScaledVector(right, -700).addScaledVector(up, 300);
-      const bs = W.battleship;
-      bs.position.copy(bsPos);
-      // 艦首をこちらの右前方に向け、斜めから全長が見えるようにする
-      const m4 = new THREE.Matrix4().lookAt(bsPos, ride.base.p.clone().addScaledVector(right, 2600).addScaledVector(fwd, 600), up);
-      bs.quaternion.setFromRotationMatrix(m4);
-      bs.visible = true;
+      const fwd = ride.forward();
+      const bsPos = placeBattleship(D, ride.base.p.clone(), fwd, ride.right(), ride.upv());
+      const kit = battleKit(D);
       bs.scale.setScalar(0.01);
       A.warpExit();
       A.explosion(2.5);
@@ -412,135 +616,283 @@ export const CHAPTERS = [
       A.seq.play('danger', 1.0);
       jolt(D, 0.4);
       W.guideView(0.2, 0.02, 0.8);
-      await D.say('z_evade', { gap: 0 });
-      // 回避（右へ急旋回して上昇）
-      ride.free.yawRate = -0.35; ride.free.roll = -0.7; ride.free.pitchRate = 0.06; ride.free.tSpeed = 380;
+      // とっさに右へ逃げる
+      ride.free.yawRate = -0.3; ride.free.roll = -0.6; ride.free.pitchRate = 0.05; ride.free.tSpeed = 330;
       A.ambient.engine(1.0, 1);
+      W.shake.base = 0.3;
+      await D.say('z_evade', { gap: 0.2 });
+      // めたんからの通信（戦艦が左前に見えるよう向き直る）
+      ride.free.roll = 0; ride.free.tSpeed = 260;
+      faceToward(D, ride, () => bs.position, 4, -0.55);
+      W.guideView(0.25, 0.05, 0.6);
+      W.shake.base = 0.12;
+      D.ui.alert(false);
+      A.static(0.6, 0.3);
+      await D.wait(0.7);
+      await D.say('m_hello', { gap: 0.5 });
+      await D.say('m_name', { gap: 0.5 });
+      await D.say('z_metan', { gap: 0.3 });
+      await D.say('m_tracker', { gap: 0.4 });
+      await D.say('m_attack', { gap: 0 });
+      // 総攻撃
+      D.ui.alert(true);
+      A.alarm(3);
+      W.guideView(0, 0, 0.8);
+      const volley = kit.volley(5);
+      ride.free.yawRate = -0.35; ride.free.roll = -0.7; ride.free.pitchRate = 0.06; ride.free.tSpeed = 380;
       W.shake.base = 0.35;
-      // 砲撃
-      const turrets = bs.userData.turrets;
-      const fire = (miss) => {
-        const tr = turrets[Math.floor(R() * turrets.length)];
-        const from = tr.getWorldPosition(V());
-        const target = ride.local((R() - 0.5) * 2 * miss, (R() - 0.3) * miss, -60 - R() * 140);
-        // 船の進む先を狙う
-        target.addScaledVector(ride.forward(), ride.free.speed * from.distanceTo(target) / 2600);
-        const dir = target.clone().sub(from).normalize();
-        W.effects.laser(from, dir, { speed: 2600, length: 140, radius: 3.5 });
-        return from.distanceTo(target) / 2600;
-      };
-      const volley = D.every((t, dt) => {
-        if (R() < dt * 5) {
-          const tt = fire(45 + R() * 80);
-          setTimeout(() => A.passBy(R() < 0.5 ? -0.8 : 0.8), Math.max(0, tt - 0.25) * 1000);
-          A.laser((R() - 0.5) * 1.5, 0.08);
-        }
-      });
-      // ミサイルの群れ（渦巻く白煙を引いて、船のまわりに殺到する）
-      let boomSnd = 0;
-      const swarm = (n) => {
-        const up = V(0, 1, 0).applyQuaternion(bs.quaternion);
-        for (let i = 0; i < n; i++) {
-          const tr = turrets[Math.floor(R() * turrets.length)];
-          const from = tr.getWorldPosition(V());
-          const toShip = ride.ship.position.clone().sub(from).normalize();
-          const vel = up.clone().multiplyScalar(250 + R() * 300).add(W.effects.randDir(V()).multiplyScalar(320)).addScaledVector(toShip, 150);
-          const off = V((R() < 0.5 ? -1 : 1) * (35 + R() * 110), (R() - 0.4) * 90, -(60 + R() * 260));
-          W.effects.missile(from, vel, (out) => out.copy(ride.local(off.x, off.y, off.z)), {
-            speed: 1000 + R() * 300, turn: 2.4 + R(), fuse: 3.2 + R() * 2.2, spiral: 4 + R() * 8, size: 10 + R() * 5,
-            onExplode: (p) => {
-              const t = D.t;
-              if (t - boomSnd > 0.12) { boomSnd = t; A.explosion(0.7, 0, clamp(ride.right().dot(p.clone().sub(ride.ship.position).normalize()), -1, 1)); }
-              if (p.distanceTo(ride.ship.position) < 120) jolt(D, 0.25);
-            },
-          });
-          setTimeout(() => A.missile((R() - 0.5) * 1.2), i * 40);
-        }
-      };
-      swarm(12);
+      kit.swarm(12);
       speedLines(D, 0.3, 0.6);
-      await D.wait(1.5);
-      swarm(10);
+      await D.wait(1.3);
+      kit.swarm(10);
       await D.say('z_fire', { gap: 0.2 });
       ride.free.yawRate = 0.3; ride.free.roll = 0.75; ride.free.pitchRate = -0.08;
-      swarm(14);
-      // 主砲のビームがすぐ横をかすめる
+      kit.swarm(14);
       await D.wait(0.6);
-      {
-        const from = bs.localToWorld(bs.userData.mouthPos.clone());
-        const near = ride.local(75, 30, -60);
-        const to = from.clone().add(near.clone().sub(from).normalize().multiplyScalar(14000));
-        W.effects.beam(from, to, { radius: 34, duration: 2.4 });
-        A.beam(2.4);
-        jolt(D, 0.8);
-        impact(D, 0.7, near);
-        D.ui.flash(0.25, 3, '#ffb0d8');
-        W.cabin.fxLight.color.set(0xff60b0); W.cabin.fxLight.intensity = 80;
-        D.tween(0.4, () => {}).then(() => W.cabin.fxLight.color.set(0xffaa55));
-      }
+      kit.beamGraze();
       await D.wait(1.0);
-      // 被弾
-      const hit = async (k = 1) => {
-        A.hit();
-        jolt(D, k);
-        D.ui.flash(0.35 * k, 4, '#ffd0a0');
-        impact(D, k);
-        W.cabin.fxLight.intensity = 60;
-        W.fxPass.uniforms.glitch.value = 0.6 * k;
-        D.tween(0.6, (x) => { W.fxPass.uniforms.glitch.value = 0.6 * k * (1 - x); });
-        W.effects.explode(ride.local((R() - 0.5) * 16, 7, -28), 3.5, { debris: 8, inherit: ride.forward().multiplyScalar(ride.free.speed * 0.9) });
-        cabinSparks(D, 2);
-        W.cabin.screenInfo.shield = Math.max(0, (W.cabin.screenInfo.shield ?? 100) - 38);
-        ride.offset.roll = (R() - 0.5) * 0.4;
-        D.tween(1.2, (x) => { ride.offset.roll *= 0.9; }, (x) => x);
-      };
-      await hit(1);
+      await kit.hit(1);
       ride.free.yawRate = -0.25; ride.free.roll = -0.6;
-      await D.wait(0.6);
+      await D.wait(0.5);
       await D.say('z_shield', { gap: 0.3 });
-      await D.wait(0.8);
-      await hit(1.3);
-      // 機関停止・めたんからの通信
-      volley.stop();
+      await kit.hit(1.1);
+      // 一瞬、弱気に（ふらふらと逃げる）
+      volley.rate = 2;
+      ride.free.yawRate = 0.08; ride.free.roll = 0.15; ride.free.pitchRate = 0; ride.free.tSpeed = 280;
       speedLines(D, 0, 1.0);
-      ride.free.yawRate = 0; ride.free.roll = 0; ride.free.pitchRate = 0; ride.free.tSpeed = 60; ride.free.accel = 0.6;
-      W.shake.base = 0.12;
-      A.ambient.engine(0.25, 2);
+      W.shake.base = 0.15;
+      A.ambient.engine(0.6, 1.5);
+      await D.say('z_weak', { gap: 0.5 });
+      // ……でも、立ち向かう。戦艦の艦首へ向かって加速
+      const entry = () => bs.localToWorld(ORBIT[0].clone());
+      const turn = faceToward(D, ride, entry, 3.2);
+      ride.free.tSpeed = 470; ride.free.accel = 0.8;
+      A.ambient.engine(1.0, 1.5);
+      await D.say('z_brave', { gap: 0 });
+      A.ignition();
+      speedLines(D, 0.45, 1.0); zoomBlur(D, 0.03, 1.0);
+      W.shake.base = 0.3;
+      await turn;
+      volley.stop();
+    },
+  },
+
+  // ---- 4: 反撃（戦艦のまわりを、すれすれに飛び回る）
+  {
+    title: '反撃',
+    setup(D) {
+      const W = D.W;
+      CHAPTERS[3].setup(D);
+      const ride = D.ride, p = ride.base.p.clone();
+      placeBattleship(D, p, ride.forward(), ride.right(), ride.upv());
+      ride.setPose(p, W.battleship.localToWorld(ORBIT[0].clone()));
+      ride.update(0, 0);
+      W.cabin.setMode('alert');
+      W.cabin.screenInfo.status = '警告';
+      W.cabin.screenInfo.shield = 24;
+    },
+    async run(D) {
+      const W = D.W, A = D.audio, ride = D.ride, bs = W.battleship, kit = battleKit(D);
+      if (!A.seq.song) A.seq.play('danger', 1);
+      W.cabin.setMode('alert');
+      D.ui.alert(false);
+      W.recenter(); W.guideView(0, 0, 1);
+      A.ambient.engine(1.0, 0.5);
+      W.shake.base = 0.3;
+      setCenter(D, null); speedLines(D, 0.4, 1.0); zoomBlur(D, 0.03, 1.0);
+      bs.updateMatrixWorld(true);
+      const pts = ORBIT.map((p) => bs.localToWorld(p.clone()));
+      const p0 = ride.ship.position.clone();
+      const curve = new THREE.CatmullRomCurve3([p0, p0.clone().addScaledVector(ride.forward(), 300), ...pts], false, 'centripetal');
+      const dur = curve.getLength() / 480;
+      const uAt = pts.map((p) => uOf(curve, p));
+      const t0 = D.t;
+      const waitU = (u) => D.wait(Math.max(0, t0 + u * dur - D.t));
+      // 位置 u を過ぎたら fn（演出の予約）
+      const events = [];
+      const at = (u, fn) => events.push({ u, fn });
+      const near = (p, n) => bs.userData.turrets.filter((t) => t.visible).map((t) => [t, t.getWorldPosition(V()).distanceTo(p)])
+        .sort((a, b) => a[1] - b[1]).slice(0, n).map((a) => a[0]);
+      const volley = kit.volley(5, 25, 70);
+      // 艦首の先端をかすめる
+      at(uAt[1] - 0.01, () => { A.whoosh(0.9, 0.5, true); A.passBy(0.7); jolt(D, 0.25); });
+      // 追ってきたミサイルを、右舷の砲台にぶつける
+      at(uAt[2] - 0.02, () => {
+        const ts = near(pts[3].clone().lerp(pts[4], 0.4), 2);
+        const tPass = t0 + (uAt[3] - 0.03) * dur;
+        ts.forEach((tr, i) => kit.decoy(tr, 5, tPass + i * 0.7));
+      });
+      at(uAt[4], () => kit.swarm(6));
+      // 艦尾を回る（エンジンの炎の前を横切る）
+      at(uAt[5], () => { A.whoosh(1.2, 0.45, false); W.cabin.fxLight.color.set(0xff60b0); W.cabin.fxLight.intensity = 30; });
+      // 艦橋の脇: ローリングで光弾をかわし、砲台どうしの撃ち合いで砲台が吹き飛ぶ
+      at(uAt[8] - 0.03, () => {
+        D.tween(1.4, (k) => { ride.offset.roll = -Math.PI * 2 * k; }, easeInOut).then(() => { ride.offset.roll = 0; });
+        for (let i = 0; i < 10; i++) setTimeout(() => { kit.fire(8 + R() * 25); A.laser((R() - 0.5) * 1.5, 0.1); }, i * 90);
+        const ts = near(pts[8].clone().lerp(pts[9], 0.5), 3);
+        ts.forEach((tr, i) => setTimeout(() => kit.destroy(tr, 0.8), 500 + i * 450));
+      });
+      // 艦首を越えて急降下
+      at(uAt[10], () => { A.whoosh(1.0, 0.5, true); speedLines(D, 0.6, 0.5); });
+      at(uAt[11], () => { speedLines(D, 0.4, 1.0); kit.swarm(8); });
+      at(uAt[13], () => { A.whoosh(1.0, 0.4, false); jolt(D, 0.2); });
+      at(uAt[14], () => { volley.rate = 2; });
+      at(uAt[15], () => { lookBs.stop(); W.guideView(0, 0, 0.8); });
+      // 座席を戦艦の方へ向ける（すぐ横を通り過ぎる船体が見えるように。進む先も少し見える程度に）
+      const lookBs = D.every(() => {
+        const sp = ride.ship.position, l = bs.worldToLocal(sp.clone());
+        const d = bs.localToWorld(V(0, clamp(l.y, -80, 300), clamp(l.z, -900, 1100))).sub(sp).applyQuaternion(ride.ship.quaternion.clone().invert());
+        const yaw = Math.atan2(-d.x, -d.z), pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+        W.guideView(clamp(yaw * 0.7, -1.2, 1.2), clamp(pitch * 0.7, -0.5, 0.8), 0.9);
+      });
+      const flight = ride.follow(curve, dur, {
+        ease: (k) => k, bank: 1.6, maxBank: 1.1,
+        onU: (u) => { for (const e of events) if (!e.done && u >= e.u) { e.done = true; e.fn(); } },
+      });
+      // 台詞（前の台詞が長引いたら、次は後ろへずれる）
+      await waitU(0.03);
+      await D.say('z_cocky', { gap: 0 });
+      await Promise.race([kit.firstKill, waitU(uAt[4])]);
+      await D.say('z_hitbs', { gap: 0 });
+      await waitU(uAt[8] - 0.045);
+      await D.say('z_roll', { gap: 0.6 });
+      await D.say('m_annoyed', { gap: 0 });
+      await flight;
+      volley.stop();
+    },
+  },
+
+  // ---- 5: 挟撃（あんこもんの戦闘機が加わり、操縦不能に）
+  {
+    title: '挟撃',
+    setup(D) {
+      const W = D.W;
+      CHAPTERS[4].setup(D);
+      const bs = W.battleship, ride = D.ride;
+      const a = bs.localToWorld(ORBIT[15].clone()), b = bs.localToWorld(ORBIT[16].clone());
+      ride.setPose(b, b.clone().add(b.clone().sub(a)));
+      ride.speed = 450;
+      ride.update(0, 0);
+      W.cabin.screenInfo.shield = 24;
+    },
+    async run(D) {
+      const W = D.W, A = D.audio, ride = D.ride, bs = W.battleship, kit = battleKit(D), ak = ankoCtl(D);
+      if (!A.seq.song) A.seq.play('danger', 1);
+      W.cabin.setMode('alert');
+      A.ambient.engine(0.9, 1);
+      ride.startFree(ride.speed || 450);
+      ride.free.tSpeed = 420; ride.free.accel = 1; ride.free.roll = 0; ride.free.pitchRate = 0;
+      speedLines(D, 0.15, 2); zoomBlur(D, 0, 2);
+      W.shake.base = 0.15;
+      // 戦艦は 2〜2.8 km の間合いで追ってきて、ゆっくり艦首をこちらへ向ける
+      const chaseBs = D.every((t, dt) => {
+        const d = bs.position.clone().sub(ride.ship.position), L = d.length();
+        const want = clamp(L, 2000, 2800);
+        bs.position.copy(ride.ship.position).addScaledVector(d.normalize(), lerp(L, want, 1 - Math.exp(-dt * 0.8)));
+        const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(bs.position, ride.ship.position, Y));
+        bs.quaternion.slerp(q, 1 - Math.exp(-dt * 0.12));
+      });
+      const weave = D.every((t) => { ride.free.yawRate = Math.sin(t * 0.6) * 0.1; ride.free.roll = Math.sin(t * 0.6) * 0.3; });
+      await D.wait(1.2);
+      // 前方から何か来る
+      W.cabin.screenInfo.blips = [{ x: 0.08, y: -0.9, size: 8, color: '#ff8040' }];
+      A.beep(90, 0, 0.06); A.beep(90, 0.12, 0.06);
+      ak.set('approach');
+      await D.wait(2.0);
+      const sayA = D.say('a_appear', { gap: 0 });
+      await D.wait(2.1);
+      // ドームのすぐ上をかすめる
+      A.passBy(0.8); A.whoosh(0.8, 0.7, false); A.ambient.rumble(0.4, 0.2);
+      jolt(D, 0.6); impact(D, 0.5); D.ui.flash(0.15, 4, '#ffb070');
+      D.tween(1.5, () => {}).then(() => A.ambient.rumble(0, 1));
+      W.cabin.screenInfo.blips = [{ x: -0.1, y: 0.7, size: 8, color: '#ff8040' }];
+      await sayA;
+      await D.say('z_anko', { gap: 0.2 });
+      W.guideView(Math.PI * 0.9, 0.06, 0.8);   // 振り返ると、後ろにつかれている
+      await D.say('a_metan', { gap: 0 });
+      ak.firing = true;
+      ride.free.tSpeed = 460;
+      weave.stop();
+      ride.free.yawRate = -0.25; ride.free.roll = -0.6;
+      await D.wait(1.6);
+      await kit.hit(0.8);
+      ride.free.yawRate = 0.25; ride.free.roll = 0.6;
+      await D.wait(1.2);
+      // 前からは戦艦の主砲
+      kit.beamGraze([-70, 25, -40]);
+      await D.wait(0.9);
+      await kit.hit(0.9);
+      W.guideView(0, 0, 1.0);
+      ride.free.yawRate = -0.15; ride.free.roll = -0.4;
+      await D.say('z_two', { gap: 0 });
+      // 直撃: 操縦不能
+      await kit.hit(1.7);
+      impact(D, 1.6);
+      D.ui.flash(0.6, 2.5, '#ffd0a0');
+      cabinSparks(D, 4);
+      ak.firing = false;
+      ak.set('escort');
+      W.cabin.setMode('dark');
+      W.cabin.flicker = 2.5;
       W.cabin.screenInfo.shield = 0;
-      // 船を戦艦の方へ向ける
-      const q0 = ride.base.q.clone();
-      const q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ride.base.p, bs.position, ride.upv()));
-      D.tween(5, (k) => { ride.base.q.copy(q0).slerp(q1, k); }, easeInOut);
+      W.cabin.screenInfo.status = '操縦不能';
+      A.powerDown(3);
+      A.ambient.engine(0.15, 1.5);
+      A.alarm(6);
+      D.ui.alert(true);
+      W.shake.base = 0.6;
+      speedLines(D, 0, 1.5);
+      W.fxPass.uniforms.glitch.value = 0.9;
+      ride.free.tSpeed = 120; ride.free.accel = 0.8;
+      const spin = D.tween(7, (k) => {
+        const f = 1 - k;
+        ride.free.yawRate = 1.7 * f; ride.free.pitchRate = 0.45 * f;
+        ride.free.roll = Math.sin(D.t * 2.3) * 1.1 * f;
+        W.fxPass.uniforms.glitch.value = 0.9 * f * f;
+        W.shake.base = 0.15 + 0.45 * f;
+      }, (x) => x);
+      await D.wait(0.6);
+      await D.say('z_nocontrol', { gap: 0.3 });
+      await spin;
+      W.fxPass.uniforms.glitch.value = 0;
+      // 漂う船の正面に、戦艦が艦首を向けて回り込む
+      chaseBs.stop();
+      W.cabin.setMode('alert');
+      D.ui.alert(false);
       A.seq.play('dark', 2.5);
-      W.recenter(); W.guideView(0, 0.05, 0.8);
-      await D.wait(1.0);
+      ride.free.tSpeed = 40;
+      ride.free.roll = 0;
+      const qb0 = bs.quaternion.clone(), pb0 = bs.position.clone();
+      const dir = bs.position.clone().sub(ride.ship.position).normalize();
+      const pb1 = ride.ship.position.clone().addScaledVector(dir, 2600);
+      D.tween(5, (k) => {
+        bs.position.copy(pb0).lerp(pb1, k);
+        const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(bs.position, ride.ship.position, Y));
+        bs.quaternion.copy(qb0).slerp(q, k);
+      }, easeInOut);
+      faceToward(D, ride, () => bs.localToWorld(bs.userData.mouthPos.clone()), 5);
+      W.recenter();
+      await D.wait(3.0);
       A.static(0.6, 0.3);
       await D.wait(0.6);
-      D.ui.alert(false);
-      await D.say('m_hello', { gap: 0.6 });
-      await D.say('m_name', { gap: 0.6 });
-      await D.say('z_metan', { gap: 0.3 });
-      await D.say('m_tracker', { gap: 0.5 });
       await D.say('m_beam', { gap: 0 });
     },
   },
 
-  // ---- 4: 捕獲
+  // ---- 6: 捕獲（艦首の扉が開き、暗い格納口の奥へ引き込まれる）
   {
     title: '捕獲',
     setup(D) {
       const W = D.W;
       CHAPTERS[3].setup(D);
-      // 戦艦を前方に置く
       const ride = D.ride;
       const p = ride.base.p.clone();
       const bs = W.battleship;
-      const fwd = ride.forward();
-      bs.position.copy(p).addScaledVector(fwd, 2600).add(V(0, 200, 0));
+      placeBattleship(D, p, ride.forward(), ride.right(), ride.upv());
+      bs.position.copy(p).addScaledVector(ride.forward(), 2600).add(V(0, 200, 0));
       bs.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(bs.position, p, Y));
-      bs.scale.setScalar(1);
-      bs.visible = true;
-      ride.setPose(p, bs.position);
+      bs.updateMatrixWorld(true);
+      ride.setPose(p, bs.localToWorld(bs.userData.mouthPos.clone()));
       ride.update(0, 0);
       W.cabin.setMode('alert');
       W.cabin.screenInfo.shield = 0;
@@ -549,50 +901,84 @@ export const CHAPTERS = [
       const W = D.W, A = D.audio, ride = D.ride;
       const bs = W.battleship, beam = W.tractor;
       ride.mode = 'none';
+      if (D.ak?.mode !== 'off') D.ak?.set('leave');
       if (!A.seq.song) A.seq.play('dark', 1);
       bs.updateMatrixWorld(true);
       const mouth = bs.localToWorld(bs.userData.mouthPos.clone());
+      const inner = bs.localToWorld(bs.userData.bayIn.clone());
+      const axis = mouth.clone().sub(inner).normalize();   // 格納口から外向き
+      const p0 = ride.base.p.clone(), q0 = ride.base.q.clone();
+      const front = mouth.clone().addScaledVector(axis, 260);   // 入口の手前でいったん速度が落ち、扉が開くのを見せる
+      const path = new THREE.CatmullRomCurve3([p0, p0.clone().lerp(front, 0.5), front, mouth, inner], false, 'centripetal');
+      const uMouth = uOf(path, mouth), uFront = uOf(path, front);
       // ビーム照射
       beam.visible = true;
-      A.tractor(14);
+      A.tractor(18);
+      let ramp = 0;
       const beamUpd = D.every(() => {
-        const sp = ride.ship.position;
-        const d = sp.clone().sub(mouth);
+        const d = ride.ship.position.clone().sub(mouth);
         beam.position.copy(mouth);
         beam.quaternion.setFromUnitVectors(Y, d.clone().normalize());
-        beam.scale.set(60, d.length() + 30, 60);
+        beam.scale.set(50, d.length() + 30, 50);
+        // 近づくほど薄く（開いていく扉が見えるように）
+        beam.userData.uniforms.strength.value = ramp * clamp(d.length() / 2000, 0.12, 0.6);
       });
-      D.tween(1.5, (k) => { beam.userData.uniforms.strength.value = k; });
+      D.tween(1.5, (k) => { ramp = k; });
       setCenter(D, null); speedLines(D, 0.35, 6);
       jolt(D, 0.6);
       W.shake.base = 0.4;
       W.cabin.setMode('alert');
-      const p0 = ride.base.p.clone(), q0 = ride.base.q.clone();
-      const qFace = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p0, mouth, Y));
-      const pull = D.tween(15, (k) => {
-        const kk = easeIn(k);
-        ride.base.p.copy(p0).lerp(mouth, kk * 0.97);
-        ride.base.q.copy(q0).slerp(qFace, Math.min(1, k * 2.5));
-        ride.offset.roll = Math.sin(D.t * 1.7) * 0.12 * (1 - k * 0.5);
-        ride.offset.yaw = Math.sin(D.t * 1.1) * 0.04;
+      // 9 秒で入口の手前まで → 扉が開くのを見ながら 4 秒で入口へ → 4 秒で奥へ
+      const NEAR = 9, PULL = 13, IN = 4;
+      let inside = false;
+      const pull = D.tween(PULL + IN, (k) => {
+        const t = k * (PULL + IN);
+        const u = t < NEAR ? uFront * smooth(t / NEAR) : t < PULL ? lerp(uFront, uMouth, easeIn((t - NEAR) / (PULL - NEAR))) : lerp(uMouth, 1, easeOut((t - PULL) / IN));
+        ride.placeOnCurve(path, u, { bank: 0 });
+        const qPath = ride.base.q.clone();
+        ride.base.q.copy(q0).slerp(qPath, Math.min(1, t / 3));
+        const wob = 1 - Math.min(1, t / PULL);
+        ride.offset.roll = Math.sin(D.t * 1.7) * 0.12 * wob;
+        ride.offset.yaw = Math.sin(D.t * 1.1) * 0.04 * wob;
+        if (!inside && u >= uMouth) {
+          inside = true;
+          beamUpd.stop(); beam.visible = false;
+          A.whoosh(1.2, 0.4, false);
+          speedLines(D, 0, 1.5);
+          W.shake.base = 0.15;
+          // 中は暗い（外の光が届かない）
+          const sun = W.sky.light, s0 = sun.intensity;
+          D.tween(1.5, (x) => { sun.intensity = s0 * (1 - x); });
+        }
+      }, (x) => x);
+      // 艦首の扉が上下に開いて、暗い奥が見えてくる
+      D.wait(6.0).then(() => {
+        A.bayDoor(3.4);
+        jolt(D, 0.3);
+        D.tween(3.4, (k) => bs.userData.setBay(k), easeInOut);
       });
       await D.wait(1.0);
       A.ambient.engine(1.0, 0.5);   // 必死に逃げようとする
-      await D.say('z_pulled', { gap: 0.6 });
-      W.cabin.guideShake = 1.5;
-      await D.wait(3.5);
+      await D.say('z_pulled', { gap: 0.8 });
       await D.say('m_end', { gap: 0.3 });
+      // 奥まで引き込まれたら、後ろで扉が閉まる
       await pull;
-      beamUpd.stop();
-      D.ui.fade(1, 0.6);
       A.ambient.engine(0.2, 0.5);
+      A.bayDoor(2.4);
+      await D.tween(2.4, (k) => bs.userData.setBay(1 - k), easeInOut);
+      A.clunk(0.9);
+      jolt(D, 0.5);
+      W.shake.base = 0.05;
       await D.wait(0.8);
-      beam.visible = false;
+      D.ui.fade(1, 0.8);
+      await D.wait(1.0);
       ride.offset.roll = 0; ride.offset.yaw = 0;
+      speedLines(D, 0, 0.1);
     },
   },
 
-  // ---- 5: 絶体絶命
+
+  // ---- 7: 絶体絶命
   {
     title: '絶体絶命',
     setupOnEnter: true,
@@ -602,7 +988,8 @@ export const CHAPTERS = [
       W.setLocation('interior');
       W.interior.setState('captured');
       W.cabin.setMode('alert');
-      W.cabin.guide.visible = true;
+      W.cabin.guide.visible = false;
+      W.anko.visible = false; D.ak?.set('off');
       W.cabin.screenInfo.shield = 0;
       D.ride.mode = 'none';
       D.ride.setPose(V(0, 5, 110), V(0, 5, 0));
@@ -643,12 +1030,11 @@ export const CHAPTERS = [
       W.shake.base = 0;
       W.fxPass.uniforms.tintAmount.value = 0;
       W.cabin.setMode('off');
-      W.cabin.guide.visible = false;
       D.ui.hideDialog();
     },
   },
 
-  // ---- 6: 救出
+  // ---- 8: 救出
   {
     title: '救出',
     setupOnEnter: true,
@@ -680,7 +1066,6 @@ export const CHAPTERS = [
       A.explosion(2, 0.4, -0.5);
       W.interior.setState('burning');
       W.cabin.setMode('dark');
-      W.cabin.guide.visible = true;
       D.ui.flash(0.6, 1.5, '#ffb070');
       D.ui.fade(0, 1.5);
       jolt(D, 1.2);
@@ -733,7 +1118,7 @@ export const CHAPTERS = [
     },
   },
 
-  // ---- 7: 脱出
+  // ---- 9: 脱出
   {
     title: '脱出',
     setup(D) {
@@ -742,7 +1127,8 @@ export const CHAPTERS = [
       W.setLocation('interior');
       W.interior.setState('burning');
       W.cabin.setMode('dark');
-      W.cabin.guide.visible = true;
+      W.cabin.guide.visible = false;
+      W.anko.visible = false; D.ak?.set('off');
       W.kobako.visible = true;
       W.kobako.scale.setScalar(1.4);
       D.ui.fade(0, 0.5);
@@ -841,7 +1227,7 @@ export const CHAPTERS = [
     },
   },
 
-  // ---- 8: 崩壊
+  // ---- 10: 崩壊
   {
     title: '崩壊',
     setupOnEnter: true,
@@ -850,7 +1236,8 @@ export const CHAPTERS = [
       D.ride ??= new Ride(D);
       W.setLocation('mochizuki');
       W.cabin.setMode('cruise');
-      W.cabin.guide.visible = true;
+      W.cabin.guide.visible = false;
+      W.anko.visible = false; D.ak?.set('off');
       W.kobako.visible = true;
       W.kobako.scale.setScalar(1.4);
       W.tractor.visible = false;
@@ -907,6 +1294,17 @@ export const CHAPTERS = [
       await D.tween(4, (k) => { ride.base.q.copy(q0).slerp(qBack, easeInOut(k)); ride.base.p.copy(p1).lerp(p2, k); ride.speed = 220; });
       const p3 = p2.clone().addScaledVector(away, 1800);
       const drift = D.tween(11, (k) => { ride.base.p.copy(p2).lerp(p3, k); ride.base.q.copy(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ride.base.p, center, Y))); ride.speed = 150; });
+      // あんこもんの戦闘機が、崩れる戦艦から逃げていく
+      {
+        const an = W.anko, ak = ankoCtl(D);
+        ak.set('manual');
+        an.visible = true;
+        const a0 = bs.localToWorld(V(260, 260, -300)), side = V(1, 0, 0).applyQuaternion(bs.quaternion);
+        const a1 = a0.clone().addScaledVector(side, 2600).add(V(0, 900, 0)).addScaledVector(away, 1200);
+        an.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(a0, a1, Y));
+        D.tween(6, (k) => { an.position.copy(a0).lerp(a1, easeIn(k)); }).then(() => { an.visible = false; ak.set('off'); });
+      }
+      await D.say('a_flee', { gap: 0.3 });
       await D.say('m_remember', { gap: 0.6 });
       chain.stop();
       // 大爆発
@@ -945,12 +1343,12 @@ export const CHAPTERS = [
     },
   },
 
-  // ---- 9: 帰路
+  // ---- 11: 帰路
   {
     title: '帰路',
     setup(D) {
       const W = D.W;
-      CHAPTERS[8].setup(D);
+      CHAPTERS[10].setup(D);
       W.battleship.visible = false;
       D.ride.startFree(150);
       const kb = W.kobako;

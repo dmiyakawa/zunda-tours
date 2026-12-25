@@ -224,7 +224,7 @@ def main() -> None:
     speakers = {}
     for who, sp in conf["speakers"].items():
         speakers[who] = dict(name=sp["name"], title=sp.get("title", ""), color=sp["color"],
-                             dark=bool(sp.get("dark")), tachie=tachie.get(who))
+                             dark=bool(sp.get("dark")), badge=sp.get("badge", ""), tachie=tachie.get(who))
     lines = {}
     for ln in conf["lines"]:
         v = voices.get(ln["id"], {})

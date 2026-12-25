@@ -325,11 +325,11 @@ export function makeBattleship(model = null) {
     l.position.set((r() - 0.5) * 300, (r() - 0.3) * 200, -600 + r() * 1300);
     g.add(l); blinkers.push(l);
   }
-  g.userData = { engines, turrets, blinkers, mouthPos: new THREE.Vector3(0, -60, -262), hullMat };
+  g.userData = { engines, turrets, blinkers, mouthPos: new THREE.Vector3(0, -60, -262), bayIn: new THREE.Vector3(0, -60, -250), hullMat, setBay: () => {} };
   const outer = new THREE.Group();   // 全体を少し大きく
   g.scale.setScalar(1.4);
   outer.add(g);
-  outer.userData = { ...g.userData, mouthPos: g.userData.mouthPos.clone().multiplyScalar(1.4), inner: g };
+  outer.userData = { ...g.userData, mouthPos: g.userData.mouthPos.clone().multiplyScalar(1.4), bayIn: g.userData.bayIn.clone().multiplyScalar(1.4), inner: g };
   return outer;
 }
 
@@ -341,6 +341,8 @@ function battleshipFromModel(model, hullT, darkMat, glowMat) {
   const marks = adoptModel(model, {
     hull: hullMat, hull_dark: darkMat, glow: glowMat,
     engine_core: new THREE.MeshBasicMaterial({ color: hdr('#ff60b0', 4) }),
+    bay_inner: new THREE.MeshStandardMaterial({ color: 0x0b090d, roughness: 0.9, metalness: 0.2 }),
+    bay_light: new THREE.MeshBasicMaterial({ color: hdr('#ff3050', 1.6) }),
   });
   g.add(model);
   model.updateMatrixWorld(true);
@@ -352,11 +354,16 @@ function battleshipFromModel(model, hullT, darkMat, glowMat) {
     if (name.startsWith('blink_')) { const l = glowSprite(0xff2050, 24); l.position.copy(p); g.add(l); blinkers.push(l); }
   }
   const mouthPos = marks.mouth ? marks.mouth.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, -15, -320);
-  g.userData = { engines, turrets, blinkers, mouthPos, hullMat };
+  const bayIn = marks.bay_in ? marks.bay_in.getWorldPosition(new THREE.Vector3()) : mouthPos.clone();
+  // 格納口の扉: setBay(k) で開ける（0: 閉, 1: 開）
+  const doorU = model.getObjectByName('bay_door_U'), doorD = model.getObjectByName('bay_door_D');
+  const u0 = doorU?.position.y, d0 = doorD?.position.y;
+  const setBay = (k) => { if (doorU) { doorU.position.y = u0 + 20 * k; doorD.position.y = d0 - 20 * k; } };
+  g.userData = { engines, turrets, blinkers, mouthPos, bayIn, hullMat, setBay };
   const outer = new THREE.Group();
   g.scale.setScalar(1.4);
   outer.add(g);
-  outer.userData = { ...g.userData, mouthPos: mouthPos.clone().multiplyScalar(1.4), inner: g };
+  outer.userData = { ...g.userData, mouthPos: mouthPos.clone().multiplyScalar(1.4), bayIn: bayIn.clone().multiplyScalar(1.4), inner: g };
   return outer;
 }
 
@@ -439,4 +446,49 @@ export function animateKobako(ship, t) {
   u.thrusters.forEach((s, i) => { const k = 8 + Math.sin(t * 40 + i) * 1.2; s.scale.set(k, k, 1); });
   u.blink.forEach((s, i) => { s.material.opacity = Math.sin(t * 5 + i * Math.PI) > 0.3 ? 1 : 0.15; });
   u.pom.material.opacity = 0.7 + 0.3 * Math.sin(t * 3);
+}
+
+// ---------------------------------------------------------------- あんこもんの戦闘機（あずき色の前進翼機）。機首が -Z
+export function makeAnkoFighter(model = null) {
+  const g = new THREE.Group();
+  // 後ろについて正面（日の当たらない側）を見せることが多いので、少しだけ自発光させて闇に沈まないようにする
+  const anko = new THREE.MeshStandardMaterial({ color: 0x5c1a22, roughness: 0.4, metalness: 0.45, emissive: 0x3a0c12 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1c0c10, roughness: 0.45, metalness: 0.6, emissive: 0x0c0406 });
+  const cream = new THREE.MeshStandardMaterial({ color: 0xf0e4cc, roughness: 0.5, metalness: 0.1, emissive: 0x4a4032 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd8a040, roughness: 0.3, metalness: 0.9, emissive: 0x4a3008 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0xff8060, roughness: 0.05, metalness: 0.9, emissive: hdr('#c03020', 0.5) });
+  const core = new THREE.MeshBasicMaterial({ color: hdr('#ff8040', 4) });
+  let guns, engineAt, blinkAt;
+  if (model) {
+    const marks = adoptModel(model, { anko, anko_dark: dark, cream, gold, glass, engine_core: core });
+    g.add(model);
+    model.updateMatrixWorld(true);
+    guns = [marks.gun_L, marks.gun_R];
+    engineAt = marks.engine.getWorldPosition(new THREE.Vector3());
+    blinkAt = [marks.blink_L, marks.blink_R].map((m) => m.getWorldPosition(new THREE.Vector3()));
+  } else {
+    const body = new THREE.Mesh(new THREE.ConeGeometry(2, 20, 12), anko);
+    body.rotation.x = -Math.PI / 2; g.add(body);
+    for (const s of [-1, 1]) {
+      const w = box(7, 0.35, 4, anko, s * 4.5, -0.2, 1); w.rotation.y = s * 0.4; g.add(w);
+      g.add(box(0.6, 0.9, 4.4, gold, s * 8.3, -0.5, -0.2));
+    }
+    guns = [-1, 1].map((s) => { const o = new THREE.Object3D(); o.position.set(s * 8.3, -0.5, -5.4); g.add(o); return o; });
+    engineAt = new THREE.Vector3(0, 0.2, 10.6);
+    blinkAt = [new THREE.Vector3(-8.7, -0.5, 1.8), new THREE.Vector3(8.7, -0.5, 1.8)];
+  }
+  const engine = glowSprite(0xff7a30, 9, 0.95); engine.position.copy(engineAt); g.add(engine);
+  // 機首の灯り（前から見ても位置が分かるように）
+  const nose = glowSprite(0xffd0a0, 5, 0.9); nose.position.set(0, 0.6, -6); g.add(nose);
+  const blink = [glowSprite(0xff3030, 3), glowSprite(0x30ff60, 3)];
+  blink.forEach((b, i) => { b.position.copy(blinkAt[i]); g.add(b); });
+  g.scale.setScalar(1.3);
+  g.userData = { guns, engine, blink };
+  return g;
+}
+
+export function animateAnko(ship, t) {
+  const u = ship.userData;
+  const k = 8 + Math.sin(t * 47) * 1.5; u.engine.scale.set(k, k, 1);
+  u.blink.forEach((s, i) => { s.material.opacity = Math.sin(t * 6 + i * Math.PI) > 0.3 ? 1 : 0.15; });
 }

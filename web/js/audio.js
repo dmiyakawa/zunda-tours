@@ -291,6 +291,25 @@ export class Audio {
     }
   }
 
+  lift(dur = 2.2) {   // 添乗員の台が下りる（モーターのうなりと、下りきったときのゴトン）
+    this.tone({ type: 'triangle', freq: 170, freqEnd: 95, dur, gain: 0.07, attack: 0.3 });
+    this.noise({ dur, gain: 0.1, type: 'bandpass', freq: 600, freqEnd: 250, q: 2, attack: 0.4 });
+    this.tone({ type: 'sine', freq: 95, freqEnd: 40, dur: 0.35, gain: 0.3, when: dur - 0.1 });
+    this.noise({ dur: 0.25, gain: 0.15, type: 'lowpass', freq: 500, when: dur - 0.1 });
+  }
+
+  powerDown(dur = 2.5) {   // 機関停止（音程が落ちていく）
+    this.tone({ type: 'sawtooth', freq: 160, freqEnd: 25, dur, gain: 0.12, attack: 0.02 });
+    this.tone({ type: 'square', freq: 520, freqEnd: 60, dur: dur * 0.7, gain: 0.04, attack: 0.02 });
+  }
+
+  bayDoor(dur = 3) {   // 巨大な扉が開く・閉じる（低い地鳴りと、空気の抜ける音）
+    this.noise({ dur, gain: 0.55, type: 'lowpass', freq: 160, freqEnd: 90, attack: 0.3 });
+    this.tone({ type: 'sawtooth', freq: 46, freqEnd: 38, dur, gain: 0.12, attack: 0.3 });
+    this.noise({ dur: dur * 0.8, gain: 0.18, type: 'highpass', freq: 2500, attack: 0.2 });
+    this.tone({ type: 'sine', freq: 70, freqEnd: 30, dur: 0.8, gain: 0.5, when: dur - 0.2 });
+  }
+
   bigExplosion() {
     this.tone({ type: 'sine', freq: 70, freqEnd: 20, dur: 5, gain: 1, attack: 0.01 });
     this.noise({ dur: 6, gain: 0.9, type: 'lowpass', freq: 4000, freqEnd: 40, attack: 0.01 });

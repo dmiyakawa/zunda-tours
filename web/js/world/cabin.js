@@ -149,8 +149,10 @@ export class Cabin {
     const GZ = -1.2;
     const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.86, 24), wallMat);
     pod.position.set(-1.2, 0.43, GZ + 0.12); this.interior.add(pod);
-    const podTop = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 24), new THREE.MeshBasicMaterial({ color: hdr('#7cff6a', 1.1) }));
+    this.podTopMat = new THREE.MeshBasicMaterial({ color: hdr('#7cff6a', 1.1) });
+    const podTop = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 24), this.podTopMat);
     podTop.position.set(-1.2, 0.87, GZ + 0.12); this.interior.add(podTop);
+    this.podTop = podTop;
 
     // 船体（ドームの下）。床より低く収めて、どの方向を見ても景色をさえぎらない
     if (model) this.hullFromModel(model, greenMat);
@@ -180,6 +182,10 @@ export class Cabin {
     // 添乗員ずんだもん（立ち絵の板）
     this.guideMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, depthWrite: true, side: THREE.DoubleSide });
     this.guideMat.color.setScalar(0.92);
+    // 台の中へ下りていく（操縦席へ移る）ときに、台の上面より下を切り落とす。renderer.localClippingEnabled が要る
+    this.guideClip = new THREE.Plane();
+    this.guideMat.clippingPlanes = [this.guideClip];
+    this.guideDrop = 0;   // 0: 台の上に立っている, 1: 台の中に下りきった
     this.guide = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.guideMat);
     this.guide.visible = false;
     this.guideBase = new THREE.Vector3(-1.2, 0.36, -1.2);
@@ -273,7 +279,9 @@ export class Cabin {
       const cp = new THREE.Vector3(); camera.getWorldPosition(cp);
       this.interior.worldToLocal(cp);
       const gb = this.guideBase;
-      this.guide.position.set(gb.x, gb.y + this.guide.scale.y / 2, gb.z);
+      this.guide.position.set(gb.x, gb.y + this.guide.scale.y / 2 - this.guideDrop * 1.55, gb.z);
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(this.interior.matrixWorld);
+      this.guideClip.setFromNormalAndCoplanarPoint(up, this.podTop.localToWorld(new THREE.Vector3(0, 0.025, 0)));
       this.guideShake *= Math.exp(-dt * 3);
       this.guide.position.x += Math.sin(t * 37) * 0.02 * this.guideShake;
       this.guide.position.y += Math.abs(Math.sin(t * 23)) * 0.03 * this.guideShake;
@@ -287,15 +295,17 @@ export class Cabin {
     else if (m === 'alert') { lamp = 0.5; strip = 0.35; alert = 6 * (0.5 + 0.5 * Math.sin(t * 6.5)); amb = 0.12; }
     else if (m === 'dark') { lamp = 0.0; strip = 0.05; alert = 2 + 1.5 * Math.sin(t * 2.5); amb = 0.06; }
     else if (m === 'off') { lamp = 0; strip = 0; alert = 0; amb = 0.04; }
+    const red = m === 'alert' || m === 'dark';
     if (this.flicker > 0) {
       this.flicker -= dt;
       if (this.r() < 0.5) { lamp *= 0.1; strip *= 0.1; }
     }
     this.lamps.forEach((l) => { l.intensity = lamp; });
+    // 台の上面: 添乗員が下りていくあいだは明るく光る
+    this.podTopMat.color.copy(hdr(red ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : 1.1 + 1.4 * Math.sin(Math.PI * Math.min(1, this.guideDrop))));
     this.lightStripMat.color.copy(hdr('#eaf6ff', strip));
     this.aisleMat.color.copy(hdr(m === 'alert' || m === 'dark' ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : 1.2));
     this.trimMat.color.copy(hdr(m === 'alert' || m === 'dark' ? '#ff3030' : '#7cff6a', m === 'off' ? 0 : 0.5));
-    const red = m === 'alert' || m === 'dark';
     this.frameMat.color.copy(hdr(red ? '#ff4040' : '#9ef08a', m === 'off' ? 0 : m === 'dark' ? 0.3 : m === 'cruise' ? 0.5 : 0.8));
     this.glassMat.uniforms.tint.value.set(red ? '#ff8090' : '#9fd8ff');
     this.glassMat.uniforms.amt.value = m === 'off' ? 0 : m === 'dark' ? 0.5 : m === 'cruise' ? 0.8 : 1;

@@ -161,8 +161,8 @@ export class UI {
       if (c.analyser && !c.ended) {
         c.analyser.getByteFrequencyData(this.levelBuf);
       } else this.levelBuf.fill(0);
-      ctx.fillStyle = '#1a1006'; ctx.fillRect(0, 0, W, W);
-      ctx.strokeStyle = 'rgba(240,160,32,.25)'; ctx.lineWidth = 2; ctx.strokeRect(10, 10, W - 20, W - 20);
+      ctx.fillStyle = c.sp.dark ? '#1a0508' : '#1a1006'; ctx.fillRect(0, 0, W, W);
+      ctx.strokeStyle = c.sp.dark ? 'rgba(255,60,60,.3)' : 'rgba(240,160,32,.25)'; ctx.lineWidth = 2; ctx.strokeRect(10, 10, W - 20, W - 20);
       ctx.fillStyle = c.sp.color;
       for (let i = 0; i < bars; i++) {
         const v = this.levelBuf[2 + i * 3] / 255;
@@ -175,7 +175,11 @@ export class UI {
       ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('SOUND ONLY', W / 2, 200);
       ctx.font = '16px sans-serif';
-      ctx.fillText('INTERCOM', W / 2, 228);
+      ctx.fillText(c.sp.badge || 'INTERCOM', W / 2, 228);
+      if (c.sp.dark && Math.random() < 0.08) {   // たまに走るノイズ
+        const y = Math.random() * W, h = 4 + Math.random() * 18;
+        ctx.drawImage(this.commCanvas, 0, y, W, h, (Math.random() - 0.5) * 24, y, W, h);
+      }
       return;
     }
     const img = this.portraits.get(c.who, c.face, this.face.mouth(now));

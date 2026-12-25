@@ -1,11 +1,11 @@
 # ずんだツアーズ（宇宙遊覧ライド風デモ）
 
 近未来の宇宙船で遊覧するライド・アトラクション風の Web アプリ。three.js でその場で描画する。
-主な機体（ずんだ号・漆黒のめたんの戦艦・コバコ号）は Blender のスクリプトで作った glTF モデル。
+主な機体（ずんだ号・漆黒のめたんの戦艦・コバコ号・あんこもんの戦闘機）は Blender のスクリプトで作った glTF モデル。
 台詞は VOICEVOX、中盤の BGM 5 曲は ACE Music v1 Flash で事前に作ったもの。開始・終わりの BGM と効果音は Web Audio でその場で合成する。
-操作はできないが、ドラッグ（タッチ・矢印キー）で周りを見渡せる。船室は全周ガラス張りのドームなので、どの方向にも景色が見える。約 7 分半。
+操作はできないが、ドラッグ（タッチ・矢印キー）で周りを見渡せる。船室は全周ガラス張りのドームなので、どの方向にも景色が見える。約 10 分。
 
-登場人物: ずんだもん（添乗員）、春日部つむぎ（運航管理・船内通信）、漆黒のめたん（戦艦）、ブイブイ・コバコ（配送船）
+登場人物: ずんだもん（添乗員兼操縦士。出発前のあいさつのあとは操縦席から船内通信で話す）、春日部つむぎ（運航管理・船内通信）、漆黒のめたん（戦艦）、あんこもん（戦闘機）、ブイブイ・コバコ（配送船）
 
 ## 動かし方
 
@@ -19,7 +19,7 @@ tts/.venv/bin/python zunda-tour/build/build_assets.py
 systemctl --user stop voicevox-engine
 
 # 3) 3D モデルを作る（web/assets/gen/models/*.glb。git 管理外。Blender 5.x）
-for m in zundago battleship kobako; do blender -b --factory-startup -P zunda-tour/build/blender/$m.py; done
+for m in zundago battleship kobako ankofighter; do blender -b --factory-startup -P zunda-tour/build/blender/$m.py; done
 
 # 4) 中盤の BGM を作る（web/assets/gen/music/*.mp3。git 管理外。ACE Music のサービスと ffmpeg が要る）
 acemusic service start --models ~/.local/share/acemusic/models
@@ -46,7 +46,7 @@ cd zunda-tour/web && python3 -m http.server 8765
 | `build/lines.yaml` | 台詞（字幕・読み・表情・声の調整）と話者の設定 |
 | `build/build_assets.py` | VOICEVOX で音声（mp3）と口パク用のタイミング、PSD から表情ごとの立ち絵（webp）を作り、`web/assets/gen/data.js` に一覧を書く |
 | `build/fetch_vendor.sh` | three.js を npm レジストリから取ってくる（GLTFLoader を含む） |
-| `build/blender/` | Blender（bpy）で機体のモデルを作り glb に書き出すスクリプト。`common.py` に形状づくりの部品。マテリアル名と Empty（エンジン・砲塔・点滅灯などの位置）を JS 側が使う |
+| `build/blender/` | Blender（bpy）で機体のモデルを作り glb に書き出すスクリプト。`common.py` に形状づくりの部品。マテリアル名と Empty（エンジン・砲塔・点滅灯などの位置）を JS 側が使う。戦艦の艦首の格納口は扉（`bay_door_U` / `bay_door_D`）を JS 側で動かして開け閉めする |
 | `build/music.sh` | ACE Music で BGM（出港・遊覧・襲撃・めたん・脱出）を作り、音量をそろえて mp3 にする |
 | `web/js/story.js` | シナリオ。章ごとに setup（その章から始めるための状態づくり）と run（本編） |
 | `web/js/main.js` | 描画ループ、ポストエフェクト（ブルーム・色収差・ビネット・放射状ブラー・集中線・反転の衝撃コマ）、見回し操作、進行役（時間は AudioContext の時計に従うので一時停止で全部止まる） |
@@ -62,6 +62,6 @@ cd zunda-tour/web && python3 -m http.server 8765
 
 ## クレジット
 
-VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ、立ち絵：坂本アヒル、
+VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ / VOICEVOX:あんこもん、立ち絵：坂本アヒル、
 BGM（中盤）：ACE Music v1 Flash で生成。
-いずれも各キャラクターの利用規約に従う（tts/profiles/*.yaml に出典と規約の URL）。終了画面にも表示している。
+いずれも各キャラクターの利用規約に従う（tts/profiles/*.yaml に出典と規約の URL。あんこもんは https://zunko.jp/con_ongen_kiyaku.html 、クレジット「VOICEVOX:あんこもん」で商用・非商用とも可）。終了画面にも表示している。

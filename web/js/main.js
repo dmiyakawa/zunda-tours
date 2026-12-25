@@ -10,7 +10,7 @@ import { Audio } from './audio.js';
 import { UI, Portraits } from './ui.js';
 import { Sky, makeEdamame, makeMochizuki, updatePlanet, makeRingDebris } from './world/space.js';
 import { Cabin } from './world/cabin.js';
-import { makeSpaceport, makeBattleship, makeKobakoShip, animateKobako } from './world/ships.js';
+import { makeSpaceport, makeBattleship, makeKobakoShip, animateKobako, makeAnkoFighter, animateAnko } from './world/ships.js';
 import { Effects, Warp, makeTractorBeam, makeFireball } from './world/effects.js';
 import { BattleshipInterior } from './world/escape.js';
 import { loadModels } from './world/models.js';
@@ -26,6 +26,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.localClippingEnabled = true;   // 添乗員が台の中へ下りるときの切り落とし
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 90000);
@@ -129,6 +130,9 @@ scene.add(mochi);
 const kobako = makeKobakoShip(models.kobako);
 kobako.visible = false;
 scene.add(kobako);
+const anko = makeAnkoFighter(models.ankofighter);
+anko.visible = false;
+scene.add(anko);
 
 const interior = new BattleshipInterior();
 scene.add(interior.group);
@@ -139,7 +143,7 @@ cabin.group.add(warp.group);
 const effects = new Effects(scene);
 
 const W = { scene, camera, renderer, sky, cabin, home, spaceport, edamame, mochi, mochizuki, debris, battleship, tractor,
-            fireball, kobako, interior, warp, effects, bloom, fxPass };
+            fireball, kobako, anko, interior, warp, effects, bloom, fxPass };
 
 // 場面（どの塊を表示するか）
 function setLocation(name) {
@@ -233,7 +237,7 @@ const D = {
   },
   // 毎フレーム実行。fn が false を返すか、返り値の stop() で止まる
   every(fn) { const f = (t, dt) => fn(t, dt); updaters.add(f); return { stop: () => updaters.delete(f) }; },
-  // 台詞。mode は話者から自動で決める（ずんだもんは船室にいるので字幕、他は通信）
+  // 台詞。mode は話者から自動で決める（ずんだもんは船室に立っているあいだは字幕、操縦席に移ってからは他と同じく通信）
   async say(id, { mode = null, gap = 0.25, face = null } = {}) {
     const ln = DATA.lines[id];
     if (!ln) { console.warn('no line', id); return; }
@@ -313,6 +317,7 @@ function frame() {
   tractor.userData.uniforms.time.value = now;
   fireball.userData.uniforms.time.value = now;
   if (kobako.visible) animateKobako(kobako, now);
+  if (anko.visible) animateAnko(anko, now);
   warp.update(dt, now);
   effects.update(dt);
   fxPass.uniforms.time.value = now;

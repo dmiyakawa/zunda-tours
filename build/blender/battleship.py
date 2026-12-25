@@ -1,7 +1,8 @@
 """漆黒のめたんの戦艦。blender -b --factory-startup -P battleship.py -- out.glb [preview.png]
 
-three.js 側で使う目印（Empty）: turret_*（砲塔。メッシュ）, engine_*（噴射の位置）, blink_*（航行灯）, mouth（トラクタービームの出口）
-材質名: hull / hull_dark / glow / engine_core
+three.js 側で使う目印（Empty）: turret_*（砲塔。メッシュ）, engine_*（噴射の位置）, blink_*（航行灯）, mouth（トラクタービームの出口）, bay_in（格納口の奥）
+動かす部品: bay_door_U / bay_door_D（格納口の扉。上下に開く）
+材質名: hull / hull_dark / glow / engine_core / bay_inner / bay_light
 """
 import math
 import random
@@ -82,15 +83,50 @@ for k in range(4):
     a = math.pi / 4 + k * math.pi / 2
     box(f"ring_strut_{k}", (16, 40, 120), (math.cos(a) * 175, -860, math.sin(a) * 140), DARK, rot=(0, -a + math.pi / 2, 0))
 
-# ---- 艦首の格納口（トラクタービームの出口）
-box("mouth_recess", (110, 8, 54), (0, 300, -14), DARK)
-loft([(301, 58, 30, 0, -14), (303, 58, 30, 0, -14)], [(1, 1), (-1, 1), (-1, -1), (1, -1)], "mouth_frame_dummy", None, cap=False)
-for z in (-46, 18):
-    box(f"mouth_bar_{z}", (118, 3, 3), (0, 305, z), GLOW)
-for x in (-59, 59):
-    box(f"mouth_post_{x}", (3, 3, 64), (x, 305, -14), GLOW)
-empty("mouth", (0, 320, -14))
-bpy.data.objects.remove(bpy.data.objects["mouth_frame_dummy"])
+# ---- 艦首の格納口（トラクタービームの出口）。上下に開く扉の奥に、暗い通路が続く
+BAY = mat("bay_inner", (0.03, 0.025, 0.035), 0.3, 0.8)
+BAYL = mat("bay_light", (1, 0.15, 0.3), 0, 1, emit=(1, 0.15, 0.3))
+BX, BZ0, BZ1, BY0, BY1 = 26, -32, 6, -120, 300     # 通路: x ±BX, z BZ0..BZ1, y BY0..BY1（BY1 が入口）
+BZM = (BZ0 + BZ1) / 2
+cutter = box("bay_cutter", (BX * 2, BY1 + 40 - BY0, BZ1 - BZ0), (0, (BY0 + BY1 + 40) / 2, BZM), BAY)
+for ob in [hull, bpy.data.objects["prong_L"], bpy.data.objects["prong_R"]]:
+    md = ob.modifiers.new("bay", "BOOLEAN")
+    md.operation = "DIFFERENCE"
+    md.object = cutter
+    md.solver = "EXACT"
+    md.material_mode = "TRANSFER"
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.modifier_move_to_index(modifier="bay", index=0)
+    bpy.ops.object.modifier_apply(modifier="bay")
+bpy.data.objects.remove(cutter)
+# 通路の壁の赤い誘導灯（奥へ並ぶ）
+for i, y in enumerate(range(BY0 + 20, BY1 - 5, 26)):
+    for s in (-1, 1):
+        box(f"bay_lamp_{i}_{s}", (1.2, 8, 2.4), (s * (BX - 0.5), y, BZM), BAYL)
+    box(f"bay_lamp_top_{i}", (14, 3, 0.8), (0, y, BZ1 - 0.4), BAYL)
+# 扉（上下 2 枚。three.js 側で bay_door_U / bay_door_D を上下に動かして開ける）
+DH = (BZ1 - BZ0) / 2
+doors = {}
+for name, zc in (("bay_door_U", BZ1 - DH / 2), ("bay_door_D", BZ0 + DH / 2)):
+    d = box(name, (BX * 2 + 2, 3, DH), (0, BY1 - 4, zc), HULL, bevel=0.4)
+    doors[name] = d
+bpy.context.view_layer.update()
+for name, d in doors.items():
+    edge = BZM + (0.6 if name.endswith("U") else -0.6)
+    g = box(f"{name}_glow", (BX * 2 - 2, 3.4, 0.7), (0, BY1 - 4, edge), GLOW)
+    g.parent = d
+    g.matrix_parent_inverse = d.matrix_world.inverted()
+    for x in (-BX * 0.5, BX * 0.5):   # 扉の模様（縦の溝）
+        r = box(f"{name}_rib_{x}", (1.2, 3.6, DH - 2), (x, BY1 - 4, d.location.z), DARK)
+        r.parent = d
+        r.matrix_parent_inverse = d.matrix_world.inverted()
+# 入口の縁の光
+for z in (BZ0 - 1.5, BZ1 + 1.5):
+    box(f"mouth_bar_{z}", (BX * 2 + 6, 3, 3), (0, BY1 + 2, z), GLOW)
+for x in (-BX - 1.5, BX + 1.5):
+    box(f"mouth_post_{x}", (3, 3, BZ1 - BZ0 + 6), (x, BY1 + 2, BZM), GLOW)
+empty("mouth", (0, BY1 + 20, BZM))
+empty("bay_in", (0, BY0 + 170, BZM))
 
 bpy.context.view_layer.update()
 
@@ -166,4 +202,5 @@ if "--" in sys.argv and len(sys.argv) > sys.argv.index("--") + 2:
     pv = sys.argv[sys.argv.index("--") + 2]
     render_preview(pv, (1500, 900, 700), (0, -100, 0), lens=30)
     render_preview(pv.replace(".png", "_b.png"), (-900, -1700, 300), (0, -200, 50), lens=30)
+    render_preview(pv.replace(".png", "_bow.png"), (60, 560, 20), (0, 300, -13), lens=35)
 export(out)

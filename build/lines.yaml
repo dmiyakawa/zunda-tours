@@ -14,7 +14,7 @@ speakers:
   zundamon:
     profile: zundamon          # tts/profiles/zundamon.yaml（立ち絵 PSD の定義を流用）
     name: ずんだもん
-    title: 添乗員
+    title: 添乗員兼操縦士
     color: "#5fb83a"
     styles: {normal: 3, namidame: 76, herohero: 75}
     style: normal
@@ -25,6 +25,7 @@ speakers:
   tsumugi:
     name: 春日部つむぎ
     title: 運航管理（船内通信）
+    badge: INTERCOM            # 立ち絵のない話者の通信ウィンドウに出す文字
     color: "#f0a020"
     styles: {normal: 8}
     style: normal
@@ -43,6 +44,16 @@ speakers:
     gaze: camera
     dark: true                 # 顔に影を落とした「闇落ち」版の立ち絵にする
     faces: [normal, serious]
+  ankomon:                     # 立ち絵なし（通信は SOUND ONLY）。規約: https://zunko.jp/con_ongen_kiyaku.html（クレジット「VOICEVOX:あんこもん」）
+    name: あんこもん
+    title: 所属不明の戦闘機
+    badge: UNKNOWN FIGHTER
+    color: "#c0503c"
+    styles: {normal: 113, tsuyotsuyo: 114, yowayowa: 115}
+    style: tsuyotsuyo
+    speed: 1.08
+    intonation: 1.2
+    dark: true
   kobako:
     profile: buibui_kobako
     name: ブイブイ・コバコ
@@ -56,11 +67,12 @@ speakers:
     faces: [normal, smile, explain, proud, excited]
 
 lines:
-  # ---- 第0章 搭乗（船室の前方にずんだもんが立って案内する）
+  # ---- 第0章 搭乗（船室の前方にずんだもんが立って案内し、終わったら操縦席へ下りる。以降は船内通信）
   - id: z_welcome
     who: zundamon
     face: happy
-    text: 皆さんこんにちは！ 宇宙の神秘に触れる、ずんだツアーズへようこそ。本日の添乗員を務めます、ずんだもんです。
+    text: 皆さんこんにちは！ 宇宙の神秘に触れる、ずんだツアーズへようこそ。本日の添乗員兼操縦士を務めます、ずんだもんです。
+    say: 皆さんこんにちは！ 宇宙の神秘に触れる、ずんだツアーズへようこそ。本日の、添乗員けん操縦士を務めます、ずんだもんです。
   - id: z_intro
     who: zundamon
     text: 本日は、ここずんだポート第三埠頭を出発し、ワープ航法で銀河の名所をめぐる遊覧飛行をお楽しみいただきます。
@@ -69,21 +81,27 @@ lines:
     who: zundamon
     face: happy
     text: 本日ご乗船のずんだ号は、遊覧専用の全天周モニターを搭載。前も横も後ろも、宇宙をまるごとお楽しみいただけます。
+  - id: z_look
+    who: zundamon
+    text: ご覧になりたい方向へは、マウスで画面をドラッグしていただくと、ぐるりと向きを変えられます。
   - id: z_belt
     who: zundamon
     face: convinced
-    text: ご搭乗にあたりまして、いくつかお願いがございます。まず、シートベルトはしっかりとお締めください。
-  - id: z_look
+    text: 続きまして、いくつか注意事項がございます。まず、シートベルトはしっかりとお締めください。
+  - id: z_stand
     who: zundamon
-    text: 飛行中は、画面をドラッグしていただくと、まわりの景色をぐるりと見渡すことができます。
+    text: 飛行中は、座席からお立ちにならないよう、お願いいたします。
   - id: z_food
     who: zundamon
-    text: なお、船内での飲食、ならびに、ずんだ餅以外のお土産のお持ち込みは、ご遠慮くださいますよう、お願いいたします。
+    text: また、船内での飲食、ならびに、ずんだ餅以外のお土産のお持ち込みは、ご遠慮くださいますよう、お願いいたします。
+  - id: z_cockpit
+    who: zundamon
+    face: happy
+    text: それでは、ずんだもんはこれより操縦席に移りまして、ここからは船内通信でご案内いたします。
   - id: z_depart
     who: zundamon
     face: happy
-    text: それでは、ずんだ号、まもなく出発いたします！
-    say: それでは、ずんだ号、まもなく出発いたします！
+    text: 操縦席より、ずんだもんです。ずんだ号、まもなく出発いたします！
 
   # ---- 第1章 出港（出港後、つむぎから不穏な連絡が入る）
   - id: z_engine
@@ -151,15 +169,6 @@ lines:
     who: zundamon
     face: troubled
     text: た、ただいま、未確認の大型艦が接近しております。回避行動をとりますので、しっかりおつかまりください！
-  - id: z_fire
-    who: zundamon
-    face: surprised
-    text: わわっ、撃ってきたのだ！？
-  - id: z_shield
-    who: zundamon
-    face: troubled
-    style: namidame
-    text: うわっ！ シールド、出力低下なのだ！
   - id: m_hello
     who: metan
     text: ……ごきげんよう、ずんだツアーズの皆さん。
@@ -176,6 +185,74 @@ lines:
     who: metan
     text: 出港してからずっと出ていた信号……あれは、私が港で仕込んでおいたビーコンよ。おかげで、すぐに見つけられたわ。
     say: 出港してから、ずっと出ていた信号……あれは、私が港で仕込んでおいた、ビーコンよ。おかげで、すぐに見つけられたわ。
+  - id: m_attack
+    who: metan
+    face: serious
+    text: おとなしく、私の艦まで来てもらうわ。……全砲門、撃ちなさい。
+    say: おとなしく、私の艦まで来てもらうわ。……ぜんほうもん、撃ちなさい。
+  - id: z_fire
+    who: zundamon
+    face: surprised
+    text: わわっ、撃ってきたのだ！？
+  - id: z_shield
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: うわっ！ シールド、出力低下なのだ！
+  - id: z_weak
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: ひぃ……観光船に、武器なんて積んでないのだ……
+    say: ひぃ……観光船に、武器なんて、積んでないのだ……
+  - id: z_brave
+    who: zundamon
+    face: convinced
+    text: ……でも、逃げ足なら負けないのだ！ ずんだ号の本気、見せてやるのだ！
+
+  # ---- 第4章 反撃（戦艦のまわりを飛び回る）
+  - id: z_cocky
+    who: zundamon
+    face: happy
+    text: へへーん、そう簡単にはやられないのだ！
+  - id: z_hitbs
+    who: zundamon
+    face: happy
+    text: やったのだ！ 追いかけてきたミサイルが、戦艦の砲台に当たったのだ！
+  - id: m_annoyed
+    who: metan
+    face: serious
+    text: ちょこまかと……！ 何をしているの、早く落としなさい！
+  - id: z_roll
+    who: zundamon
+    face: convinced
+    text: ローリングで回避なのだ！
+
+  # ---- 第5章 挟撃（あんこもんが来る）
+  - id: a_appear
+    who: ankomon
+    text: ずんだごときが、調子にのるなもん！
+  - id: z_anko
+    who: zundamon
+    face: surprised
+    text: あ、あんこもん！？ なんでこんなところにいるのだ！？
+  - id: a_metan
+    who: ankomon
+    text: めたん様の邪魔はさせないもん。ここで落としてやるもん！
+    say: めたんさまの邪魔は、させないもん。ここで、落としてやるもん！
+  - id: z_two
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: さ、さすがに両方はつらいのだ……わーっ！
+    say: さ、さすがに、両方はつらいのだ……わーっ！
+  - id: z_nocontrol
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: だめなのだ、操縦がきかないのだ！
+
+  # ---- 第6章 捕獲
   - id: m_beam
     who: metan
     face: serious
@@ -188,6 +265,8 @@ lines:
   - id: m_end
     who: metan
     text: ふふふ……ここが、あなたたちの旅の終着駅よ。
+
+  # ---- 第7章 絶体絶命
   - id: z_scream
     who: zundamon
     face: surprised
@@ -197,7 +276,7 @@ lines:
     speed: 0.9
     volume: 1.2
 
-  # ---- 第4章 救出
+  # ---- 第8章 救出
   - id: k_trust
     who: kobako
     text: 決して諦めるな。自分の感覚を信じろ。
@@ -236,12 +315,17 @@ lines:
     who: zundamon
     face: happy
     text: 出口が見えたのだ！
+  - id: a_flee
+    who: ankomon
+    style: yowayowa
+    text: め、めたん様ー！ 撤退するもーん！
+    say: め、めたんさまー！ 撤退するもーん！
   - id: m_remember
     who: metan
     face: serious
     text: 覚えていなさい……ずんだもん……！
 
-  # ---- 第5章 帰路
+  # ---- 第11章 帰路
   - id: k_safe
     who: kobako
     face: smile
