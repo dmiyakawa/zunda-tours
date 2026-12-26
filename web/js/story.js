@@ -1647,10 +1647,10 @@ export const CHAPTERS = [
       speedLines(D, 0, 3); zoomBlur(D, 0, 3);
       A.ambient.engine(0, 3);
       A.ambient.rumble(0, 3);
-      await D.wait(3.5);
+      await D.wait(3.1);
       D.ui.hideDialog();
       // 暗転のあと: 消え入りそうな通信がひとつだけ届いて、切れる
-      await D.wait(1.2);
+      await D.wait(0.6);
       A.static(0.5, 0.1);
       await D.wait(0.5);
       await D.say('m_help', { gap: 0 });
