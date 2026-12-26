@@ -193,6 +193,28 @@ function faceToward(D, ride, target, dur, yawOff = 0) {
   }, easeInOut);
 }
 
+// 中心（戦艦）のまわりを半径 R で回るように、毎フレーム左右の舵を切る（自由飛行中）。
+// 返り値の weave（左右に振る量）/ R を書き換えられる。stop() で止める
+function orbit(D, ride, center, R, { gain = 0.9, max = 0.5 } = {}) {
+  const o = { R, weave: 0, sign: 0 };
+  const flat = (v, up) => v.addScaledVector(up, -v.dot(up));
+  const u = D.every((t) => {
+    if (ride.mode !== 'free') return;
+    const up = V(0, 1, 0).applyQuaternion(ride.base.q);
+    const to = flat(center().clone().sub(ride.base.p), up);
+    const dist = to.length(); to.normalize();
+    const fwd = flat(V(0, 0, -1).applyQuaternion(ride.base.q), up).normalize();
+    const tan = V().crossVectors(up, to);
+    if (!o.sign) o.sign = tan.dot(fwd) >= 0 ? 1 : -1;   // 回る向きは、今の向きに近いほう
+    tan.multiplyScalar(o.sign);
+    const want = tan.addScaledVector(to, clamp((dist - o.R) / o.R, -1, 1) * 1.2).normalize();
+    const err = Math.atan2(V().crossVectors(fwd, want).dot(up), fwd.dot(want));
+    ride.free.yawRate = clamp(err * gain, -max, max) + o.weave * Math.sin(t * 2.2);
+  });
+  o.stop = u.stop;
+  return o;
+}
+
 // 戦艦を船の左前方に出す（艦首はこちらの右前方を向き、斜めから全長が見える）
 function placeBattleship(D, p, fwd, right, up) {
   const bs = D.W.battleship;
@@ -212,22 +234,33 @@ function battleKit(D) {
   const W = D.W, A = D.audio, ride = D.ride, bs = W.battleship;
   const live = () => bs.userData.turrets.filter((t) => t.visible);
   const kit = {};
-  // 砲台からレーザー。miss だけ外して、船の進む先を狙う
+  // 砲台からレーザー。船の未来位置を狙うが、読みが遅れて後ろへ逸れがち（たまに先へ行きすぎる）。
+  // さらに弾道に垂直な面で上下左右にばらける（乗客からは、船のまわりをばらばらに抜けていく）。
+  // 外れ方は速さによらず miss（メートル）で決める
   kit.fire = (miss, tr = null) => {
     const ts = live(); if (!ts.length) return 0;
     tr ??= ts[Math.floor(R() * ts.length)];
     const from = tr.getWorldPosition(V());
-    const target = ride.local((R() - 0.5) * 2 * miss, (R() - 0.3) * miss, -60 - R() * 140);
-    target.addScaledVector(ride.forward(), (ride.speed || 0) * from.distanceTo(target) / 2600);
+    const target = ride.local(0, 0, 0);
+    const fwd = ride.forward();
+    target.addScaledVector(fwd, (ride.speed || 0) * from.distanceTo(target) / 2600);
+    target.addScaledVector(fwd, R() < 0.7 ? -(0.3 + R() * 1.1) * miss : (0.1 + R() * 0.6) * miss);
+    const dir = target.clone().sub(from).normalize();
+    const a = V().crossVectors(dir, ride.upv());
+    if (a.lengthSq() < 1e-3) a.crossVectors(dir, ride.right());
+    a.normalize();
+    const b = V().crossVectors(dir, a);
+    const ang = R() * Math.PI * 2, rr = miss * (0.45 + R() * 0.75);
+    target.addScaledVector(a, Math.cos(ang) * rr).addScaledVector(b, Math.sin(ang) * rr);
     W.effects.laser(from, target.clone().sub(from).normalize(), { speed: 2600, length: 140, radius: 3.5 });
     return from.distanceTo(target) / 2600;
   };
   // 砲撃を続ける（rate: 毎秒の発数）。返り値の rate を書き換えると頻度が変わる
   kit.volley = (rate, missMin = 45, missRange = 80) => {
-    const v = { rate };
+    const v = { rate, missMin, missRange };   // missMin / missRange も書き換えられる（外れ方）
     const u = D.every((t, dt) => {
       if (R() < dt * v.rate) {
-        const tt = kit.fire(missMin + R() * missRange);
+        const tt = kit.fire(v.missMin + R() * v.missRange);
         setTimeout(() => A.passBy(R() < 0.5 ? -0.8 : 0.8), Math.max(0, tt - 0.25) * 1000);
         A.laser((R() - 0.5) * 1.5, 0.08);
       }
@@ -654,7 +687,7 @@ export const CHAPTERS = [
       await D.say('z_alert', { gap: 0.1 });
       W.cabin.setMode('alert');
       D.ui.alert(true);
-      A.alarm(5);
+      A.alarm(8.5);   // 緊急アナウンスのあいだも鳴らしておく
       W.cabin.screenInfo.status = '警告';
       // 戦艦がワープアウト
       const fwd = ride.forward();
@@ -672,31 +705,49 @@ export const CHAPTERS = [
       ride.free.yawRate = -0.3; ride.free.roll = -0.6; ride.free.pitchRate = 0.05; ride.free.tSpeed = 330;
       A.ambient.engine(1.0, 1);
       W.shake.base = 0.3;
-      await D.say('z_evade', { gap: 0.2 });
+      // 操縦しながら、すぐに船内へ緊急アナウンス（警報は鳴らしたまま）
+      await D.wait(0.35);
+      A.intercom();
+      await D.wait(0.12);
+      await D.say('z_evade1', { gap: 0.05 });
+      // 二度目の回避（戦艦の脇をすり抜ける）
+      ride.free.yawRate = 0.22; ride.free.roll = 0.5; ride.free.pitchRate = -0.04;
+      jolt(D, 0.45); A.whoosh(0.8, 0.35, false);
+      await D.say('z_evade2', { gap: 0.2 });
       // めたんからの通信（戦艦が左前に見えるよう向き直る）
       ride.free.roll = 0; ride.free.tSpeed = 260;
       faceToward(D, ride, () => bs.position, 4, -0.3);
+      // 戦艦から離れすぎないよう、まわりを回りながら話す（離れると砲撃が届かない）
+      const circle = orbit(D, ride, () => bs.position, 1300);
       W.shake.base = 0.12;
       D.ui.alert(false);
       A.static(0.6, 0.3);
       await D.wait(0.7);
       await D.say('m_hello', { gap: 0.5 });
-      await D.say('m_name', { gap: 0.5 });
-      await D.say('z_metan', { gap: 0.3 });
-      await D.say('m_tracker', { gap: 0.4 });
+      await D.say('m_name', { gap: 0.2 });
+      // 名乗るなり撃ってくる（まだ威嚇程度: 少なく、遠くを外れる）
+      const volley = kit.volley(1.3, 110, 120);
+      W.shake.base = 0.18;
+      await D.wait(0.8);
+      await D.say('z_fire', { gap: 0.2 });
+      await D.say('z_metan', { gap: 0.4 });
+      await D.say('m_follow', { gap: 0.4 });
+      volley.rate = 2;
+      await D.say('m_tracker', { gap: 0.3 });
       await D.say('m_attack', { gap: 0 });
-      // 総攻撃
+      // 総攻撃（火力を上げる）
       D.ui.alert(true);
       A.alarm(3);
       W.guideView(0, 0, 0.8, { minor: true });
-      const volley = kit.volley(5);
+      Object.assign(volley, { rate: 5, missMin: 45, missRange: 80 });
+      circle.R = 1700; circle.weave = 0.3;   // 左右に振って逃げ回る
       ride.free.yawRate = -0.35; ride.free.roll = -0.7; ride.free.pitchRate = 0.06; ride.free.tSpeed = 380;
       W.shake.base = 0.35;
       kit.swarm(12);
       speedLines(D, 0.3, 0.6);
       await D.wait(1.3);
       kit.swarm(10);
-      await D.say('z_fire', { gap: 0.2 });
+      await D.wait(1.2);
       ride.free.yawRate = 0.3; ride.free.roll = 0.75; ride.free.pitchRate = -0.08;
       kit.swarm(14);
       await D.wait(0.6);
@@ -709,6 +760,7 @@ export const CHAPTERS = [
       await kit.hit(1.1);
       // 一瞬、弱気に（ふらふらと逃げる）
       volley.rate = 2;
+      circle.weave = 0.08;
       ride.free.yawRate = 0.08; ride.free.roll = 0.15; ride.free.pitchRate = 0; ride.free.tSpeed = 280;
       speedLines(D, 0, 1.0);
       W.shake.base = 0.15;
@@ -716,6 +768,7 @@ export const CHAPTERS = [
       await D.say('z_weak', { gap: 0.5 });
       // ……でも、立ち向かう。戦艦の艦首へ向かって加速
       const entry = () => bs.localToWorld(ORBIT[0].clone());
+      circle.stop();
       const turn = faceToward(D, ride, entry, 3.2);
       ride.free.tSpeed = 470; ride.free.accel = 0.8;
       A.ambient.engine(1.0, 1.5);
@@ -1146,7 +1199,7 @@ export const CHAPTERS = [
       }, (x) => x).then(() => { ride.offset.pitch = 0; ride.offset.pos.set(0, 0, 0); ride.offset.roll = 0; });
       W.shake.base = 0.05;
       // ここからは小声で四苦八苦（音楽も少し下げる）
-      A.music.gain.setTargetAtTime(0.25, A.now, 0.8);
+      A.musicScene(0.6, 0.8);
       await D.wait(1.2);
       await D.say('z_stuck1', { gap: 0.5 });
       // 砲のチャージ（四苦八苦しているうちに、前の砲が光りだす）
@@ -1161,7 +1214,7 @@ export const CHAPTERS = [
       await D.say('z_stuck3', { gap: 0.4 });
       A.seq.stop(0.5);
       await D.say('z_scream', { gap: 0 });
-      A.music.gain.setTargetAtTime(0.42, A.now + 1, 0.5);
+      A.musicScene(1, 0.5, 1);
       // 暗転
       impact(D, 1.5);
       D.ui.flash(0.8, 1.2, '#ffb0e0');
@@ -1596,6 +1649,15 @@ export const CHAPTERS = [
       A.ambient.rumble(0, 3);
       await D.wait(3.5);
       D.ui.hideDialog();
+      // 暗転のあと: 消え入りそうな通信がひとつだけ届いて、切れる
+      await D.wait(2.2);
+      A.static(0.5, 0.1);
+      await D.wait(0.5);
+      await D.say('m_help', { gap: 0 });
+      await D.wait(0.9);
+      A.static(0.18, 0.12);   // ブツッ
+      D.ui.hideDialog();
+      await D.wait(2.5);
     },
   },
 ];
@@ -1643,7 +1705,7 @@ function resetForSkip(D) {
   if (u.aberration) u.aberration.value = 0.0015;
   W.shake.amp = 0; W.shake.base = 0;
   Object.assign(ride.offset, { roll: 0, pitch: 0, yaw: 0 }); ride.offset.pos.set(0, 0, 0);
-  if (D.audio.music) D.audio.music.gain.setTargetAtTime(0.42, D.audio.now, 0.1);   // 第7章で下げた音楽
+  if (D.audio.music) D.audio.musicScene(1, 0.1);   // 第7章で下げた音楽
   Object.assign(ride.free, { yawRate: 0, pitchRate: 0, roll: 0, rollNow: 0, accel: 1 });
   ride.mode = 'none'; ride.bankNow = 0; ride.speed = 0; ride.free.speed = 0; ride.free.tSpeed = 0; ride.carryV = null;
   W.cabin.flicker = 0; W.cabin.fxLight.intensity = 0;

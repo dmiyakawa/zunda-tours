@@ -4,30 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ずんだツアーズ ― 宇宙遊覧ライド</title>
-<link rel="stylesheet" href="css/style.css?v=ee33b2d4">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/gen/icon/icon-32.png?v=f8a116b7">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/gen/icon/icon-192.png?v=fc37fae0">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/gen/icon/icon-180.png?v=f9a4e95d">
+<meta name="theme-color" content="#14040e">
+<link rel="stylesheet" href="css/style.css?v=d669a183">
 <script type="importmap">
 {
  "imports": {
   "three": "./vendor/three/three.module.js",
   "three/addons/": "./vendor/three/examples/jsm/",
-  "./js/audio.js": "./js/audio.js?v=72291714",
-  "./js/main.js": "./js/main.js?v=a7aee74c",
-  "./js/story.js": "./js/story.js?v=1262d3c7",
-  "./js/ui.js": "./js/ui.js?v=7eb5380a",
+  "./js/audio.js": "./js/audio.js?v=24c40d53",
+  "./js/main.js": "./js/main.js?v=bec3004d",
+  "./js/menu.js": "./js/menu.js?v=f8163fe8",
+  "./js/story.js": "./js/story.js?v=e5755d9d",
+  "./js/ui.js": "./js/ui.js?v=2b0bf657",
   "./js/world/cabin.js": "./js/world/cabin.js?v=1fa27e02",
   "./js/world/common.js": "./js/world/common.js?v=a5a16b54",
-  "./js/world/effects.js": "./js/world/effects.js?v=7c29c716",
+  "./js/world/effects.js": "./js/world/effects.js?v=b30f1875",
   "./js/world/escape.js": "./js/world/escape.js?v=d63d9004",
   "./js/world/hangar.js": "./js/world/hangar.js?v=7c932bb3",
   "./js/world/models.js": "./js/world/models.js?v=7df8bd03",
   "./js/world/ships.js": "./js/world/ships.js?v=aaa3599c",
-  "./js/world/space.js": "./js/world/space.js?v=167edcdb",
+  "./js/world/space.js": "./js/world/space.js?v=99f44cb0",
   "./js/world/station.js": "./js/world/station.js?v=da49b5b1",
-  "./js/world/tablet.js": "./js/world/tablet.js?v=6a6c3624"
+  "./js/world/tablet.js": "./js/world/tablet.js?v=b296967e"
  }
 }
 </script>
-<script src="assets/gen/data.js?v=87849d35"></script>
+<script src="assets/gen/data.js?v=fe654acb"></script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -63,7 +68,51 @@
   <button id="btn-home" title="最初の画面に戻る">⌂</button>
   <button id="btn-prev" title="この場面の最初へ（始まってすぐなら一つ前の場面へ） (B)">⏮</button>
   <button id="btn-next" title="次の場面へ (N)">⏭</button>
+  <button id="btn-settings" title="設定（音量・演出レベル）">⚙</button>
 </div>
+
+<!-- 一時停止中 -->
+<div id="paused" class="hidden">
+  <span>一時停止中</span>
+  <button id="btn-resume">▶ 再開</button>
+  <button id="btn-paused-settings">⚙ 設定</button>
+</div>
+
+<!-- 設定 -->
+<div id="settings" class="overlay hidden">
+  <div class="dialog">
+    <h2>設定</h2>
+    <div class="vol">
+      <label>全体の音量</label><input type="range" min="0" max="100" step="5" data-k="master"><span data-v="master"></span>
+      <label>BGM</label><input type="range" min="0" max="150" step="5" data-k="bgm"><span data-v="bgm"></span>
+      <label>効果音</label><input type="range" min="0" max="150" step="5" data-k="se"><span data-v="se"></span>
+      <label>声</label><input type="range" min="0" max="150" step="5" data-k="voice"><span data-v="voice"></span>
+    </div>
+    <h3>演出レベル</h3>
+    <div class="seg">
+      <button data-q="auto">自動</button><button data-q="high">高</button><button data-q="mid">中</button><button data-q="low">低</button>
+    </div>
+    <p class="qnote"></p>
+    <div class="foot"><button class="reset">音量を元に戻す</button><button class="close">閉じる</button></div>
+  </div>
+</div>
+
+<!-- サウンドトラック -->
+<div id="ost" class="overlay hidden">
+  <div class="dialog wide">
+    <h2>サウンドトラック</h2>
+    <ol></ol>
+    <div class="player">
+      <button class="play">▶</button>
+      <div class="info"><div class="now"></div><input class="seek" type="range" min="0" max="1000" value="0"></div>
+      <span class="time"></span>
+    </div>
+    <div class="foot"><label><input type="checkbox" class="repeat"> 1曲リピート</label><button class="close">閉じる</button></div>
+  </div>
+</div>
+
+<!-- 演出レベルを自動で下げたときのお知らせ -->
+<div id="toast"></div>
 
 <!-- 開始画面 -->
 <div id="start">
@@ -72,10 +121,12 @@
     <h1>ずんだツアーズ</h1>
     <p class="lead">宇宙の神秘に触れる、約10分間の遊覧飛行</p>
     <button id="btn-start" disabled>読み込み中…</button>
+    <div class="subbtns"><button class="btn-ost">♪ サウンドトラック</button><button class="btn-set">⚙ 設定</button></div>
     <ul class="notes">
       <li>音が出ます。ヘッドホン推奨</li>
       <li>ドラッグ（タッチ）や矢印キーで周りを見渡せます</li>
       <li>Space で一時停止、M で消音、C で正面、B（⏮）で場面の最初・前の場面へ、N（⏭）で次の場面へ</li>
+      <li>動きがカクつくときは「設定」で演出レベルを下げてください</li>
       <li>下の章の名前を押すと、その章から始まります</li>
     </ul>
     <div id="chapters"></div>
@@ -88,6 +139,7 @@
     <div class="logo">ZUNDA TOURS</div>
     <p class="thanks">ご乗船ありがとうございました</p>
     <button id="btn-again">もう一度乗る</button>
+    <div class="subbtns"><button class="btn-ost">♪ サウンドトラック</button><button class="btn-set">⚙ 設定</button></div>
     <div class="credits">
       <div>VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ / VOICEVOX:あんこもん</div>
       <div>立ち絵：坂本アヒル</div>
@@ -96,6 +148,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=a7aee74c"></script>
+<script type="module" src="js/main.js?v=bec3004d"></script>
 </body>
 </html>

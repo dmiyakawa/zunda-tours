@@ -10,6 +10,7 @@ tts/ の ttsx（VOICEVOX クライアントと PSD 合成）を流用する。tt
 出力: zunda-tours/web/assets/gen/
     voice/<id>.mp3   台詞の音声
     tachie/<who>_<face>_<mouth>.webp   立ち絵（mouth = closed/half/open/blink）
+    icon/icon-<px>.png                 アプリのアイコン（漆黒のめたん）
     data.js          台詞・立ち絵の一覧（window.ZT_DATA。file:// でも読めるよう JS にしている）
 """
 
@@ -186,6 +187,40 @@ def build_tachie(conf: dict, force: bool) -> dict:
     return result
 
 
+def build_icons() -> None:
+    """アプリのアイコン: 漆黒のめたん（影を落とした顔）を、通信ウィンドウと同じ切り抜きで正方形に。"""
+    src = OUT / "tachie" / "metan_normal_closed.webp"
+    if not src.exists():
+        print("icon: no metan tachie, skipped")
+        return
+    img = Image.open(src).convert("RGBA")
+    cx, cy, size = 0.455, 0.255, 0.30           # 小さく表示しても赤い目が分かるよう、顔に寄せる
+    s = size * img.height
+    face = img.crop((round(cx * img.width - s / 2), round(cy * img.height - s / 2),
+                     round(cx * img.width + s / 2), round(cy * img.height + s / 2)))
+    # 影の中の顔は小さいと潰れるので、少し持ち上げる（目の赤はそのまま強く）
+    a = np.asarray(face).astype(np.float32)
+    a[..., :3] = np.clip(255 * (a[..., :3] / 255) ** 0.7 * 1.15, 0, 255)
+    face = Image.fromarray(a.astype(np.uint8), "RGBA")
+    idir = OUT / "icon"
+    idir.mkdir(parents=True, exist_ok=True)
+    for n in (32, 180, 192, 512):
+        bg = Image.new("RGBA", (n, n))
+        # 背景: 中心が赤紫に光る暗い円
+        yy, xx = np.mgrid[0:n, 0:n] / max(1, n - 1) - 0.5
+        r = np.sqrt(xx ** 2 + yy ** 2)
+        glow = np.clip(1 - r / 0.62, 0, 1) ** 1.5
+        arr = np.zeros((n, n, 4), np.float32)
+        arr[..., 0] = 20 + 120 * glow
+        arr[..., 1] = 4 + 10 * glow
+        arr[..., 2] = 14 + 70 * glow
+        arr[..., 3] = 255
+        bg = Image.fromarray(arr.astype(np.uint8), "RGBA")
+        bg.alpha_composite(face.resize((n, n), Image.LANCZOS))
+        bg.convert("RGB").save(idir / f"icon-{n}.png", optimize=True)
+    print(f"icon: {idir}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true", help="キャッシュを無視して作り直す")
@@ -226,6 +261,8 @@ def main() -> None:
             body = prev.read_text(encoding="utf-8").removeprefix("window.ZT_DATA = ").rstrip().rstrip(";")
             tachie = {who: sp["tachie"] for who, sp in json.loads(body)["speakers"].items() if sp.get("tachie")}
 
+    build_icons()
+
     speakers = {}
     for who, sp in conf["speakers"].items():
         speakers[who] = dict(name=sp["name"], title=sp.get("title", ""), color=sp["color"],
@@ -240,7 +277,7 @@ def main() -> None:
                                audio=f"assets/gen/voice/{ln['id']}.mp3?v={ver}",
                                duration=v.get("duration", 2.0), mouth=v.get("mouth", []))
         # 名札の上書き（名乗る前は「？？？」など）と、顔を影で隠す（silhouette）
-        for k in ("name", "title", "silhouette"):
+        for k in ("name", "title", "silhouette", "weak"):
             if k in ln:
                 lines[ln["id"]][k] = ln[k]
     data = dict(speakers=speakers, lines=lines)

@@ -60,15 +60,19 @@ class ParticlePool {
   }
 
   emit(p, v, life, size, grow, kind, drag = 0) {
+    this.idle = false; this.points.visible = true;
     const i = this.next; this.next = (this.next + 1) % this.n;
     this.pos.set([p.x, p.y, p.z], i * 3); this.vel.set([v.x, v.y, v.z], i * 3);
     this.life[i] = life; this.maxLife[i] = life; this.size[i] = size; this.grow[i] = grow; this.kind[i] = kind; this.drag[i] = drag;
   }
 
   update(dt) {
+    if (this.idle) return;   // 粒が一つも残っていなければ、計算も転送も描画もしない
     const age = this.aAge.array, sz = this.aSize.array;
+    let alive = 0;
     for (let i = 0; i < this.n; i++) {
       if (this.life[i] <= 0) { sz[i] = 0; continue; }
+      alive++;
       this.life[i] -= dt;
       const k = Math.exp(-this.drag[i] * dt);
       this.vel[i * 3] *= k; this.vel[i * 3 + 1] *= k; this.vel[i * 3 + 2] *= k;
@@ -78,6 +82,7 @@ class ParticlePool {
       sz[i] = this.life[i] > 0 ? this.size[i] * (1 + this.grow[i] * a) : 0;
     }
     this.aPos.needsUpdate = this.aAge.needsUpdate = this.aSize.needsUpdate = this.aKind.needsUpdate = true;
+    if (!alive) { this.idle = true; this.points.visible = false; }
   }
 }
 
@@ -104,6 +109,7 @@ export class Effects {
     this.flares = [];
     this.beams = [];
     this.flareTex = streakTexture();
+    this.quality = 1;   // 粒の量の倍率（演出レベル）
   }
 
   setScale(px) { this.fire.mat.uniforms.scale.value = px; this.smoke.mat.uniforms.scale.value = px; }
@@ -113,7 +119,7 @@ export class Effects {
 
   // 爆発。size はおおよその半径（ワールド単位）
   explode(pos, size = 10, { sparks = true, smoke = true, debris = 0, light = true, inherit = null, color = 0xffa050, flare = true } = {}) {
-    const n = Math.min(220, 40 + size * 4);
+    const n = Math.round(Math.min(220, 40 + size * 4) * this.quality);   // 演出レベルが低いときは粒を減らす
     for (let i = 0; i < n; i++) {
       this.randDir(this.v).multiplyScalar(size * (0.6 + this.r() * 1.8));
       if (inherit) this.v.add(inherit);
@@ -142,6 +148,7 @@ export class Effects {
   }
 
   sparkBurst(pos, count = 30, speed = 3, size = 0.04) {
+    count = Math.round(count * this.quality);
     for (let i = 0; i < count; i++) {
       this.randDir(this.v).multiplyScalar(speed * (0.3 + this.r()));
       this.v.y += speed * 0.4;

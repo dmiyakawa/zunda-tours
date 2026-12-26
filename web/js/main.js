@@ -16,9 +16,16 @@ import { BattleshipInterior } from './world/escape.js';
 import { loadModels } from './world/models.js';
 import { clamp } from './world/common.js';
 import { runStory, CHAPTERS } from './story.js';
+import { loadSettings, volGain, QUALITY, LEVELS, initialAutoLevel, SettingsPanel, SoundtrackPanel } from './menu.js';
 
 const DATA = window.ZT_DATA;
 const params = new URLSearchParams(location.search);
+
+// 設定（音量・演出レベル）
+let settings = loadSettings();
+let level = settings.quality === 'auto' ? initialAutoLevel() : settings.quality;
+if (params.get('q') && QUALITY[params.get('q')]) { level = params.get('q'); settings = { ...settings, quality: level }; }   // 確認用（保存はしない）
+let qcfg = QUALITY[level];
 
 // ---------------------------------------------------------------- 描画の準備
 const canvas = document.getElementById('view');
@@ -35,6 +42,9 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.75, 0.5, 1.0);
 composer.addPass(bloom);
+// 光のにじみは演出レベルに応じて粗い解像度で計算する（見た目はほぼ同じで、だいぶ軽くなる）
+const bloomSetSize = bloom.setSize.bind(bloom);
+bloom.setSize = (w, h) => bloomSetSize(Math.max(32, Math.round(w * qcfg.bloom)), Math.max(32, Math.round(h * qcfg.bloom)));
 const fxPass = new ShaderPass({
   uniforms: {
     tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.35 }, aberration: { value: 0.0015 },
@@ -196,6 +206,10 @@ canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 const keys = new Set();
 addEventListener('keydown', (e) => {
+  if (settingsPanel.isOpen || ostPanel.isOpen) {
+    if (e.key === 'Escape') { settingsPanel.close(); ostPanel.close(); }
+    return;
+  }
   keys.add(e.key);
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
   if (e.key === 'm' || e.key === 'M') toggleMute();
@@ -244,6 +258,8 @@ function updateView(dt, rdt) {
 
 // ---------------------------------------------------------------- 進行役（時間は AudioContext の時計に従う。一時停止で止まる）
 const audio = new Audio();
+const applyVolumes = () => audio.setVolumes({ master: volGain(settings.master), bgm: volGain(settings.bgm), se: volGain(settings.se), voice: volGain(settings.voice) });
+applyVolumes();
 let audioNow = () => performance.now() / 1000;
 const timers = [];     // { at, res }
 const tweens = [];     // { start, dur, fn, ease, res }
@@ -265,7 +281,7 @@ const D = {
     if (!alive()) return new Promise(() => {});
     const who = ln.who;
     const m = mode || (who === 'zundamon' && cabin.guide.visible ? 'subtitle' : 'comm');
-    const radio = who === 'zundamon' ? (m === 'comm' ? 'intercom' : null) : who === 'tsumugi' ? 'intercom' : 'comm';
+    const radio = ln.weak ? 'weak' : who === 'zundamon' ? (m === 'comm' ? 'intercom' : null) : who === 'tsumugi' ? 'intercom' : 'comm';
     const needLevel = !DATA.speakers[who].tachie;
     const v = await audio.playVoice(ln.audio, { radio, onLevel: needLevel });
     if (!alive()) { v.stop(); return new Promise(() => {}); }   // 読み込み中に場面が飛ばされた
@@ -294,13 +310,15 @@ function runTimers(now, dt) {
 }
 
 // ---------------------------------------------------------------- 一時停止・消音
-let paused = false, muted = false, started = false;
+let paused = false, muted = false, started = false, finished = false, autoPaused = false;
 function togglePause() {
   if (!started) return;
   paused = !paused;
   if (paused) audio.ctx.suspend(); else audio.ctx.resume();
   audio.seq.setPaused(paused);
   document.getElementById('btn-pause').textContent = paused ? '▶' : '⏸';
+  document.getElementById('paused').classList.toggle('hidden', !paused);
+  if (!paused) autoPaused = false;
 }
 function toggleMute() {
   if (!started) return;
@@ -313,6 +331,35 @@ document.getElementById('btn-center').onclick = () => W.recenter();
 document.getElementById('btn-next').onclick = () => skipScene();
 document.getElementById('btn-prev').onclick = () => backScene();
 document.getElementById('btn-home').onclick = () => { location.href = location.pathname; };
+document.getElementById('btn-resume').onclick = () => { if (paused) togglePause(); };
+
+// ---------------------------------------------------------------- 設定・サウンドトラック
+// 設定を開くと一時停止する（自分で止めていたのでなければ、閉じたら再開）
+const settingsPanel = new SettingsPanel({
+  onChange: (s) => {
+    settings = s;
+    applyVolumes();
+    if (s.quality !== 'auto' && s.quality !== level) applyQuality(s.quality);   // 「自動」に戻したときは今の段階から
+  },
+  effective: () => level,
+  onClose: () => { if (autoPaused && paused) togglePause(); autoPaused = false; },
+});
+function openSettings() {
+  if (started && !paused) { togglePause(); autoPaused = true; }
+  settingsPanel.open();
+}
+// 音の準備（開始画面のサウンドトラックから先に呼ばれることもある。クリックの中で呼ぶ）
+async function prepareAudio() {
+  audio.prepareTracks();
+  await audio.init();
+  await audio.resume();
+  audio.seq.preload();
+}
+const ostPanel = new SoundtrackPanel({ audio, prepare: prepareAudio });
+document.getElementById('btn-settings').onclick = openSettings;
+document.getElementById('btn-paused-settings').onclick = openSettings;
+document.querySelectorAll('.btn-set').forEach((b) => { b.onclick = openSettings; });
+document.querySelectorAll('.btn-ost').forEach((b) => { b.onclick = () => ostPanel.open(); });
 
 // ---------------------------------------------------------------- 次の場面へ
 // 章ごとに「場」を作り、章の演出はその場を通して待ち・補間・毎フレーム処理を使う。
@@ -356,7 +403,9 @@ const ndc = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   const real = performance.now() / 1000;
-  const rdt = Math.min(0.1, real - lastReal); lastReal = real;
+  const rawDt = real - lastReal;
+  const rdt = Math.min(0.1, rawDt); lastReal = real;
+  watchPerf(real, rawDt);
   const now = audioNow();
   const dt = clamp(now - lastT, 0, 0.25); lastT = now;
   runTimers(now, dt);
@@ -370,7 +419,7 @@ function frame() {
   cabin.bodyYaw = view.yaw;
   cabin.update(now, dt, camera);
   scene.updateMatrixWorld();
-  sky.update(camera, now, renderer.getPixelRatio());
+  sky.update(camera, now, renderer.getPixelRatio(), renderer);
   updatePlanet(edamame, sky.sunDir, now);
   updatePlanet(mochizuki, sky.sunDir, now);
   spaceport.userData.field.material.uniforms.time.value = now;
@@ -401,7 +450,7 @@ const idleFace = new (class { constructor() { this.next = 2; this.until = 0; } m
 
 function resize() {
   const w = innerWidth, h = innerHeight;
-  const pr = Math.min(devicePixelRatio, params.has('lowres') ? 1 : 1.5);
+  const pr = Math.min(devicePixelRatio, params.has('lowres') ? 1 : 1.5, qcfg.pr);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   composer.setPixelRatio(pr);
@@ -414,7 +463,38 @@ function resize() {
   effects.setScale(h * pr / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
 }
 addEventListener('resize', resize);
-resize();
+
+// 演出レベルを切り替える（解像度・光のにじみ・空・粒の量）
+function applyQuality(l) {
+  level = l; qcfg = QUALITY[l];
+  resize();
+  sky.setBake(qcfg.sky);
+  effects.quality = qcfg.particles;
+  document.body.dataset.quality = l;
+}
+applyQuality(level);
+
+// 「自動」のとき: 数秒ごとにコマの間隔の中央値を見て、重ければ一段下げる
+const perf = { dts: [], t0: 0, hold: 0 };
+function watchPerf(real, rawDt) {
+  const busy = paused || document.hidden || settingsPanel?.isOpen || ostPanel?.isOpen;
+  if (settings.quality !== 'auto' || level === 'low' || busy || real < perf.hold) { perf.dts.length = 0; perf.t0 = real; return; }
+  perf.dts.push(rawDt);
+  if (real - perf.t0 < 4) return;
+  const d = [...perf.dts].sort((a, b) => a - b), med = d[d.length >> 1];
+  perf.dts.length = 0; perf.t0 = real;
+  if (d.length > 20 && med > 1 / 40) {
+    applyQuality(LEVELS[LEVELS.indexOf(level) + 1]);
+    perf.hold = real + 3;   // 切り替え直後（空の焼き直しなど）は数えない
+    toast(`動きが重いようなので、演出レベルを「${qcfg.label}」に下げました（⚙ 設定で変えられます）`);
+    console.info('quality ->', level, 'median dt', med.toFixed(4));
+  }
+}
+function toast(msg, sec = 5) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), sec * 1000);
+}
 
 // ---------------------------------------------------------------- 起動
 const portraits = new Portraits(DATA);
@@ -456,13 +536,15 @@ startBtn.addEventListener('click', start);
 document.getElementById('btn-again').addEventListener('click', () => { location.search = ''; });
 
 async function start() {
-  if (started) return;
+  if (started || finished) return;
   started = true;
+  ostPanel.close();
   document.getElementById('start').classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
   audio.prepareTracks();   // クリックの中で（await より前に）
   await audio.init();
   await audio.resume();
+  audio.seq.loopTracks = true;
   audioNow = () => audio.ctx.currentTime;
   lastT = audioNow();
   // 台詞の音声を先読み
@@ -471,6 +553,7 @@ async function start() {
   const tracks = audio.seq.preload();
   if (startCh > 0) await Promise.race([tracks, new Promise((r) => setTimeout(r, 4000))]);
   await runStory(D, startCh);
+  started = false; finished = true;   // 終了画面では一時停止などは効かない（サウンドトラックは聞ける）
   document.getElementById('hud').classList.add('hidden');
   document.getElementById('end').classList.remove('hidden');
 }

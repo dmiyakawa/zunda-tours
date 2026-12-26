@@ -96,7 +96,7 @@ export class UI {
   showLine(id, { mode, start, analyser, face }) {
     const ln = this.data.lines[id];
     const sp = this.data.speakers[ln.who];
-    this.current = { id, who: ln.who, face: face || ln.face, mode, text: ln.text, start, duration: ln.duration, analyser, sp, silhouette: !!ln.silhouette };
+    this.current = { id, who: ln.who, face: face || ln.face, mode, text: ln.text, start, duration: ln.duration, analyser, sp, silhouette: !!ln.silhouette, weak: !!ln.weak };
     // 名札は台詞ごとに上書きできる（名乗る前は「？？？」）
     const name = ln.name ?? sp.name, title = ln.title ?? (ln.name ? '' : sp.title);
     this.face.speak(ln.mouth, start);
@@ -187,8 +187,10 @@ export class UI {
       }
       return;
     }
-    const img = this.portraits.get(c.who, c.face, this.face.mouth(now));
+    // 電波の弱い通信: 影のない顔（正気の顔）を、暗く・ノイズまじりで・途切れがちに映す
+    const img = c.weak ? this.portraits.get(c.who, 'plain', 'closed') : this.portraits.get(c.who, c.face, this.face.mouth(now));
     if (!img) return;
+    if (c.weak) return this.drawWeak(now, img);
     const fc = FACE_CROP[c.who] || { cx: 0.5, cy: 0.3, size: 0.5 };
     const s = fc.size * img.height;
     ctx.fillStyle = c.sp.dark ? '#14040e' : '#0b1a24';
@@ -208,6 +210,41 @@ export class UI {
       const y = Math.random() * W, h = 4 + Math.random() * 18;
       ctx.drawImage(this.commCanvas, 0, y, W, h, (Math.random() - 0.5) * 24, y, W, h);
     }
+  }
+
+  drawWeak(now, img) {
+    const c = this.current, ctx = this.commCtx, W = this.commCanvas.width;
+    const fc = FACE_CROP[c.who] || { cx: 0.5, cy: 0.3, size: 0.5 };
+    const s = fc.size * img.height;
+    ctx.fillStyle = '#050508'; ctx.fillRect(0, 0, W, W);
+    const drop = Math.random() < 0.18;   // ときどき映像が途切れる
+    if (!drop) {
+      ctx.globalAlpha = 0.35 + Math.random() * 0.15;
+      ctx.filter = 'grayscale(0.6) brightness(0.8) contrast(1.2)';
+      const dx = (Math.random() - 0.5) * 6;
+      ctx.drawImage(img, fc.cx * img.width - s / 2, fc.cy * img.height - s / 2, s, s, dx, 0, W, W);
+      ctx.filter = 'none'; ctx.globalAlpha = 1;
+      for (let i = 0; i < 3; i++) {   // 横ずれの帯
+        const y = Math.random() * W, h = 3 + Math.random() * 14;
+        ctx.drawImage(this.commCanvas, 0, y, W, h, (Math.random() - 0.5) * 40, y, W, h);
+      }
+    }
+    // 砂嵐（あらかじめ作った数枚を、毎回ずらして重ねる）
+    if (!this.noiseFrames) {
+      this.noiseFrames = [0, 1, 2, 3].map(() => {
+        const cv = document.createElement('canvas'); cv.width = cv.height = W;
+        const c2 = cv.getContext('2d'), g = c2.createImageData(W, W), d = g.data;
+        for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+        c2.putImageData(g, 0, 0);
+        return cv;
+      });
+    }
+    const nf = this.noiseFrames[Math.floor(Math.random() * 4)], ox = Math.floor(Math.random() * W), oy = Math.floor(Math.random() * W);
+    ctx.globalAlpha = drop ? 0.5 : 0.24;
+    for (const [x, y] of [[-ox, -oy], [W - ox, -oy], [-ox, W - oy], [W - ox, W - oy]]) ctx.drawImage(nf, x, y);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'left';
+    if (Math.sin(now * 5) > -0.3) ctx.fillText('SIGNAL WEAK', 12, W - 14);
   }
 
   // ---- 画面効果

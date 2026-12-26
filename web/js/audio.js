@@ -7,12 +7,47 @@ export class Audio {
   constructor() {
     this.ctx = null;
     this.buffers = new Map();
+    this.vol = { master: 1, bgm: 1, se: 1, voice: 1 };   // 設定画面の音量（既定の混ぜ具合に対する倍率）
+    this.muted = false;
+    this.scene = 1;   // 演出で音楽を一時的に下げる倍率
   }
 
-  async init() {
+  // 各系統の音量 = 既定の混ぜ具合 × 設定の倍率
+  level(k) {
+    const v = this.vol;
+    switch (k) {
+      case 'master': return this.muted ? 0 : 0.9 * v.master;
+      case 'bgm': return 0.42 * v.bgm * this.scene;
+      case 'se': return 0.8 * v.se;
+      case 'voice': return 1.15 * v.voice;
+    }
+    return 1;
+  }
+
+  // 設定画面から。値は倍率（1 が既定）
+  setVolumes(v) {
+    Object.assign(this.vol, v);
+    if (!this.ctx) return;
+    const t = this.now;
+    this.master.gain.setTargetAtTime(this.level('master'), t, 0.05);
+    this.music.gain.setTargetAtTime(this.level('bgm'), t, 0.05);
+    this.sfx.gain.setTargetAtTime(this.level('se'), t, 0.05);
+    this.voice.gain.setTargetAtTime(this.level('voice'), t, 0.05);
+  }
+
+  // 演出で音楽だけ下げる（k: 倍率, tc: 変化の時間, when: 何秒後から）
+  musicScene(k, tc = 0.5, when = 0) {
+    this.scene = k;
+    this.music.gain.setTargetAtTime(this.level('bgm'), this.now + when, tc / 3 + 0.01);
+  }
+
+  // 何度呼んでもよい（開始画面のサウンドトラックから先に作られることがある）
+  init() { return (this._init ??= this._doInit()); }
+
+  async _doInit() {
     const ctx = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = ctx.createGain();
-    this.master.gain.value = 0.9;
+    this.master.gain.value = this.level('master');
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
     this.master.connect(comp).connect(ctx.destination);
@@ -22,11 +57,11 @@ export class Audio {
     const revGain = ctx.createGain(); revGain.gain.value = 0.55;
     this.reverb.connect(revGain).connect(this.master);
 
-    this.music = ctx.createGain(); this.music.gain.value = 0.42;
+    this.music = ctx.createGain(); this.music.gain.value = this.level('bgm');
     this.musicDuck = ctx.createGain(); this.music.connect(this.musicDuck).connect(this.master);   // 台詞の間は少し下げる
     this.voicesActive = 0;
-    this.sfx = ctx.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
-    this.voice = ctx.createGain(); this.voice.gain.value = 1.15; this.voice.connect(this.master);
+    this.sfx = ctx.createGain(); this.sfx.gain.value = this.level('se'); this.sfx.connect(this.master);
+    this.voice = ctx.createGain(); this.voice.gain.value = this.level('voice'); this.voice.connect(this.master);
 
     // BGM 用のディレイ
     this.delay = ctx.createDelay(1.0); this.delay.delayTime.value = 0.36;
@@ -50,11 +85,11 @@ export class Audio {
   cut(fade = 0.08) {
     const t = this.now;
     this.liveVoices?.forEach((s) => { try { s.stop(); } catch (e) { /* */ } });
-    for (const [k, v] of [['sfx', 0.8], ['voice', 1.15]]) {
+    for (const [k, lv] of [['sfx', 'se'], ['voice', 'voice']]) {
       const old = this[k];
       old.gain.setTargetAtTime(0, t, fade / 3);
       setTimeout(() => old.disconnect(), 500);
-      const g = this.ctx.createGain(); g.gain.value = v; g.connect(this.master); this[k] = g;
+      const g = this.ctx.createGain(); g.gain.value = this.level(lv); g.connect(this.master); this[k] = g;
     }
     this.ambient.reconnect(this.sfx);
     this.ambient.rumble(0, 0.3);
@@ -64,6 +99,7 @@ export class Audio {
   // 生成した曲の <audio> 要素を作り、ユーザー操作の中で一度だけ消音で再生しておく（iOS などの自動再生の制限への対策）。
   // 「乗船する」のクリックの中で、await より前に呼ぶ
   prepareTracks() {
+    if (this.trackEls) return;
     this.trackEls = {};
     for (const [name, tr] of Object.entries(TRACKS)) {
       const el = document.createElement('audio');
@@ -74,7 +110,7 @@ export class Audio {
   }
   get now() { return this.ctx.currentTime; }
 
-  setMuted(m) { this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.now, 0.05); }
+  setMuted(m) { this.muted = m; this.master.gain.setTargetAtTime(this.level('master'), this.now, 0.05); }
 
   impulse(sec, decay) {
     const rate = this.ctx.sampleRate, len = Math.floor(rate * sec);
@@ -147,10 +183,11 @@ export class Audio {
     let node = src;
     const out = ctx.createGain(); out.gain.value = 1;
     if (radio) {
-      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = radio === 'comm' ? 380 : 260;
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = radio === 'comm' ? 3600 : 5200;
+      const weak = radio === 'weak', comm = radio === 'comm' || weak;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = weak ? 600 : comm ? 380 : 260;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = weak ? 2600 : comm ? 3600 : 5200;
       const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1800; pk.gain.value = 5; pk.Q.value = 0.8;
-      const sh = ctx.createWaveShaper(); sh.curve = softClip(radio === 'comm' ? 2.2 : 1.4);
+      const sh = ctx.createWaveShaper(); sh.curve = softClip(weak ? 3.2 : comm ? 2.2 : 1.4);
       node.connect(hp); hp.connect(pk); pk.connect(sh); sh.connect(lp); node = lp;
       out.gain.value = 0.95;
     }
@@ -169,6 +206,16 @@ export class Audio {
     src.onended = () => {
       if (--this.voicesActive <= 0) { this.voicesActive = 0; this.musicDuck.gain.setTargetAtTime(1, this.now + 0.15, 0.5); }
     };
+    if (radio === 'weak') {   // 電波が弱い: 砂嵐を敷き、声がところどころ途切れる
+      const t0 = start, d = buf.duration;
+      this.noise({ dest: this.voice, dur: d + 0.8, gain: 0.05, type: 'bandpass', freq: 2600, q: 0.4, attack: 0.15, when: -0.3 });
+      for (let t = 0.25; t < d - 0.2; t += 0.35 + Math.random() * 0.5) {
+        const w = 0.04 + Math.random() * 0.09;
+        out.gain.setValueAtTime(0.95, t0 + t); out.gain.linearRampToValueAtTime(0.08, t0 + t + 0.015);
+        out.gain.setValueAtTime(0.08, t0 + t + w); out.gain.linearRampToValueAtTime(0.95, t0 + t + w + 0.015);
+        this.noise({ dest: this.voice, dur: w + 0.03, gain: 0.09, type: 'bandpass', freq: 2000 + Math.random() * 2000, q: 0.6, when: t0 + t - this.now });
+      }
+    }
     if (radio === 'comm') {   // 通信の頭とお尻に短いノイズ
       this.noise({ dest: this.voice, dur: 0.16, gain: 0.12, type: 'bandpass', freq: 2500, q: 0.7, when: 0 });
       this.noise({ dest: this.voice, dur: 0.2, gain: 0.1, type: 'bandpass', freq: 2200, q: 0.7, when: buf.duration + 0.03 });
@@ -312,6 +359,11 @@ export class Audio {
     this.tone({ type: 'sawtooth', freq: 50, freqEnd: 900, dur, gain: 0.14, attack: dur * 0.95 });
     this.tone({ type: 'sine', freq: 100, freqEnd: 1800, dur, gain: 0.1, attack: dur * 0.95 });
     this.noise({ dur, gain: 0.35, type: 'bandpass', freq: 150, freqEnd: 5000, q: 3, attack: dur * 0.95 });
+  }
+
+  intercom() {   // 船内放送のスイッチを入れる音（カチッ＋短いノイズ）
+    this.tone({ type: 'square', freq: 1900, freqEnd: 900, dur: 0.025, gain: 0.08 });
+    this.noise({ dur: 0.12, gain: 0.06, type: 'bandpass', freq: 2400, q: 0.8, when: 0.02 });
   }
 
   static(dur = 0.6, gain = 0.25) {
@@ -466,6 +518,7 @@ class Sequencer {
     this.bus = null;
     this.tracks = {};
     this.pausedAt = {};
+    this.loopTracks = true;
     setInterval(() => this.tick(), 25);
   }
 
@@ -507,6 +560,10 @@ class Sequencer {
   // 生成した曲（mp3）は <audio> 要素で少しずつ再生し、Web Audio の音量調整につなぐ。
   // （曲全体を AudioBuffer に展開すると数百 MB になり、重い場面で音声の処理が詰まることがあった）
   preload() {
+    return (this._preload ??= this._doPreload());
+  }
+
+  _doPreload() {
     const ctx = this.a.ctx;
     return Promise.all(Object.entries(TRACKS).map(([name, tr]) => new Promise((res) => {
       let el = this.a.trackEls?.[name];
@@ -534,6 +591,7 @@ class Sequencer {
     try { t.node.disconnect(); } catch (e) { /* */ }
     t.node.connect(this.bus);
     t.el.currentTime = resume ? (this.pausedAt[name] ?? 0) : (tr.offset ?? 0);
+    t.el.loop = this.loopTracks;   // サウンドトラックの連続再生では繰り返さない
     t.el.wanted = true;
     if (a.ctx.state === 'running') t.el.play().catch((e) => { if (e.name !== 'AbortError') console.warn('track play', e); });
     this.trackName = name;
@@ -680,7 +738,7 @@ const C = {
 
 // 音楽生成 AI（ACE Music v1 Flash）で作った曲。build/music.sh で作り、assets/gen/music/ に置く。
 // 読み込めなければ fallback の合成曲を使う。開始（lobby）と終わり（triumph, 帰路の cruise）は合成曲のまま
-const TRACKS = {
+export const TRACKS = {
   depart: { url: 'assets/gen/music/depart.mp3', gain: 1.0, fallback: 'cruise' },    // 出港
   scenic: { url: 'assets/gen/music/scenic.mp3', gain: 1.0, fallback: 'cruise' },    // 遊覧
   danger: { url: 'assets/gen/music/danger.mp3', gain: 1.0, fallback: 'danger' },    // 襲撃

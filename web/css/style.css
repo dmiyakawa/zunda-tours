@@ -77,11 +77,11 @@ html, body {
 
 /* ---- 開始・終了画面 */
 #start, #end {
-  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; display: flex; overflow-y: auto; touch-action: pan-y;   /* 低い画面（スマホの横向きなど）でははみ出すぶんをスクロール */
   background: radial-gradient(ellipse at 50% 40%, rgba(20, 60, 40, .55), rgba(0, 0, 0, .9));
 }
 #end { background: radial-gradient(ellipse at 50% 40%, rgba(20, 60, 40, .35), rgba(0, 0, 0, .75)); }
-.panel { text-align: center; padding: 2em; max-width: 680px; }
+.panel { text-align: center; padding: 2em; max-width: 680px; margin: auto; }   /* margin: auto で中央に。はみ出すときは上から並ぶ */
 .logo {
   font-family: "Orbitron", "Arial Black", sans-serif; letter-spacing: .5em; font-size: clamp(12px, 1.6vw, 16px);
   color: #8fe07a; text-shadow: 0 0 10px #4c4;
@@ -103,3 +103,55 @@ html, body {
 #chapters.loading a { pointer-events: none; opacity: .5; }
 .thanks { font-size: clamp(20px, 3vw, 32px); margin: .8em 0 1.2em; }
 .credits { margin-top: 2em; font-size: 12px; line-height: 2; color: #9ab; }
+
+/* ---- 開始・終了画面の小さなボタン */
+.panel .subbtns { margin-top: 1em; display: flex; gap: .8em; justify-content: center; flex-wrap: wrap; }
+.panel .subbtns button { font-size: 14px; padding: .45em 1.4em; letter-spacing: .08em; box-shadow: none; background: rgba(20, 50, 30, .55); }
+
+/* ---- 一時停止中 */
+#paused {
+  position: fixed; left: 50%; top: 14px; transform: translateX(-50%); display: flex; gap: .7em; align-items: center;
+  padding: .45em .8em .45em 1.2em; border-radius: 999px; background: rgba(0, 18, 36, .82); border: 1px solid #6ac;
+  font-size: 15px; letter-spacing: .1em;
+}
+#paused button { font: inherit; font-size: 14px; padding: .3em 1em; border-radius: 999px; border: 1px solid #6ac; background: rgba(20, 60, 90, .7); color: #eff; cursor: pointer; }
+
+/* ---- 設定・サウンドトラック */
+.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); z-index: 10; }
+.dialog {
+  width: min(92vw, 460px); max-height: 92vh; overflow: auto; padding: 1.2em 1.4em; border-radius: 12px;
+  background: rgba(6, 18, 32, .96); border: 1px solid #4a8; box-shadow: 0 0 30px rgba(80, 200, 120, .25);
+}
+.dialog.wide { width: min(94vw, 560px); }
+.dialog h2 { margin: 0 0 .8em; font-size: 20px; letter-spacing: .2em; color: #bfffa0; }
+.dialog h3 { margin: 1.2em 0 .5em; font-size: 15px; color: #bfffa0; letter-spacing: .1em; }
+.dialog button { font: inherit; font-size: 14px; padding: .4em 1.1em; border-radius: 999px; border: 1px solid #6a8; background: rgba(30, 70, 40, .6); color: #efe; cursor: pointer; }
+.dialog .vol { display: grid; grid-template-columns: auto 1fr 3.4em; gap: .7em .8em; align-items: center; font-size: 15px; }
+.dialog .vol span { text-align: right; color: #9cc; font-variant-numeric: tabular-nums; }
+.dialog input[type=range] { width: 100%; accent-color: #7c5; }
+.dialog .seg { display: flex; gap: 0; }
+.dialog .seg button { flex: 1; border-radius: 0; margin-left: -1px; }
+.dialog .seg button:first-child { border-radius: 999px 0 0 999px; }
+.dialog .seg button:last-child { border-radius: 0 999px 999px 0; }
+.dialog .seg button.on { background: #5a3; color: #fff; }
+.dialog .qnote { font-size: 13px; color: #9bb; min-height: 2.6em; line-height: 1.5; }
+.dialog .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 1em; gap: 1em; font-size: 14px; }
+#ost ol { list-style: none; margin: 0; padding: 0; }
+#ost li { display: grid; grid-template-columns: 2.2em 1fr auto 3.2em; gap: .6em; align-items: baseline; padding: .5em .6em; border-radius: 6px; cursor: pointer; }
+#ost li:hover { background: rgba(80, 160, 100, .15); }
+#ost li.on { background: rgba(80, 180, 90, .3); }
+#ost li .no { color: #6a8; font-variant-numeric: tabular-nums; }
+#ost li .sc { font-size: 12px; color: #8ab; }
+#ost li .len { font-size: 12px; color: #8ab; text-align: right; font-variant-numeric: tabular-nums; }
+#ost .player { display: flex; align-items: center; gap: .8em; margin-top: 1em; padding-top: .8em; border-top: 1px solid rgba(100, 180, 120, .3); }
+#ost .player .play { width: 2.6em; height: 2.6em; padding: 0; border-radius: 50%; font-size: 16px; }
+#ost .player .info { flex: 1; min-width: 0; }
+#ost .player .now { font-size: 14px; margin-bottom: .2em; }
+#ost .player .time { font-size: 12px; color: #9cc; font-variant-numeric: tabular-nums; min-width: 6.5em; text-align: right; }
+
+/* ---- お知らせ */
+#toast {
+  position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); padding: .5em 1.2em; border-radius: 8px;
+  background: rgba(0, 20, 40, .85); border: 1px solid #6ac; font-size: 14px; pointer-events: none; opacity: 0; transition: opacity .6s;
+}
+#toast.show { opacity: 1; }

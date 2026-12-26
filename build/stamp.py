@@ -35,6 +35,10 @@ def main() -> None:
         attr = "href" if tag.startswith("<link") else "src"
         new = re.sub(attr + r'="[^"]*"', f'{attr}="{path}?v={v}"', tag)
         html = html.replace(tag, new)
+    # アイコン
+    def icon(m: re.Match) -> str:
+        return f'href="{m.group(1)}?v={ver(WEB / m.group(1))}"'
+    html = re.sub(r'href="(assets/gen/icon/[^"?]+)(\?v=[^"]*)?"', icon, html)
     html_path.write_text(html, encoding="utf-8")
     print(f"stamped {len(imports) - 2} modules + data.js / style.css / main.js")
 

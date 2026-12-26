@@ -58,6 +58,8 @@ export class Sky {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(SKY_R, 64, 32), mat);
     this.dome.renderOrder = -10;
     this.group.add(this.dome);
+    this.liveMat = mat;
+    this.bakeSize = 0;   // 0: 毎フレーム描く。>0: その解像度のキューブマップに焼いて貼る（演出レベル 中・低）
 
     // 星
     const r = rng(42), N = 9000;
@@ -148,8 +150,40 @@ export class Sky {
     this.uniforms.focusAmt.value = 0;
   }
 
+  // 星雲の空は重い（1 画素ごとにノイズを何十回も計算する）ので、軽くしたいときは
+  // キューブマップに一度だけ描いて貼る。空の色や見どころが変わったら描き直す
+  setBake(size) {
+    if (size === this.bakeSize) return;
+    this.bakeSize = size;
+    this.bakeRT?.dispose(); this.bakeRT = null; this.bakedKey = null;
+    if (!size) { this.dome.material = this.liveMat; return; }
+    this.bakeRT = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false });
+    if (!this.bakeScene) {
+      this.bakeScene = new THREE.Scene();
+      this.bakeScene.add(new THREE.Mesh(this.dome.geometry, this.liveMat));
+      this.bakedMat = new THREE.ShaderMaterial({
+        uniforms: { env: { value: null } }, side: THREE.BackSide, depthWrite: false, depthTest: false,
+        vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: 'uniform samplerCube env; varying vec3 vDir; void main(){ gl_FragColor = vec4(textureCube(env, normalize(vDir)).rgb, 1.0); }',
+      });
+    }
+    this.cubeCam = new THREE.CubeCamera(SKY_R * 0.1, SKY_R * 2, this.bakeRT);
+    this.bakedMat.uniforms.env.value = this.bakeRT.texture;
+    this.dome.material = this.bakedMat;
+  }
+
+  bakeKey() {
+    const u = this.uniforms;
+    return [u.c1.value.getHex(), u.c2.value.getHex(), u.c3.value.getHex(), u.intensity.value, u.band.value, u.seed.value,
+      u.sunColor.value.getHex(), ...this.sunDir.toArray(), ...u.focusDir.value.toArray(), u.focusAmt.value].join(',');
+  }
+
   // カメラの位置に追従させる（無限遠に見せる）
-  update(camera, time, pixelRatio) {
+  update(camera, time, pixelRatio, renderer = null) {
+    if (this.bakeRT && renderer && this.group.visible) {
+      const key = this.bakeKey();
+      if (key !== this.bakedKey) { this.bakedKey = key; this.cubeCam.update(renderer, this.bakeScene); }
+    }
     camera.getWorldPosition(this.group.position);
     this.light.position.copy(this.group.position).addScaledVector(this.sunDir, 1000);
     this.light.target.position.copy(this.group.position);

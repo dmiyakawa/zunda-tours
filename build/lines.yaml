@@ -11,6 +11,7 @@
 #   post    ... 末尾の無音（秒）
 #   name / title ... 名札の上書き（名乗る前は name: ？？？。name だけ書くと title は出さない）
 #   silhouette   ... true なら通信ウィンドウの顔を影にする（正体を伏せる）
+#   weak         ... true なら電波の弱い通信（影のない顔をノイズまじりで暗く映し、声も途切れがちにする）
 
 speakers:
   zundamon:
@@ -182,10 +183,22 @@ lines:
     who: zundamon
     face: surprised
     text: む、良いところなのに、なんなのだ？ ……って、ええ！？ 戦艦が急速接近中！？ そんなの予定にないのだ！
-  - id: z_evade
+  # 操縦しながらの緊急アナウンス。早口で（speed）、抑揚を強めに
+  - id: z_evade1
     who: zundamon
     face: troubled
-    text: げ、現在、未確認の大型艦が接近しております。回避行動をとりますので、しっかりおつかまりください！
+    text: 未確認の大型艦の接近により、緊急回避行動をとりました！
+    speed: 1.32
+    intonation: 1.45
+    pitch: 0.03
+    post: 0.05
+  - id: z_evade2
+    who: zundamon
+    face: troubled
+    text: 引き続き機体が大きく揺れます！ しっかりおつかまりください！
+    speed: 1.3
+    intonation: 1.45
+    pitch: 0.03
   - id: m_hello
     who: metan
     name: ？？？               # 名乗る前
@@ -195,23 +208,26 @@ lines:
     face: serious
     text: 私は漆黒のめたん……すべての人類を滅ぼすもの……
     say: 私は、しっこくのめたん……すべての人類を、滅ぼすもの……
-  - id: z_metan
-    who: zundamon
-    face: surprised
-    text: め、めたん！？ その格好、どうしちゃったのだ！？
-  - id: m_tracker
-    who: metan
-    text: 出港してからずっと出ていた信号……あれは、私が港で仕込んでおいたビーコンよ。おかげで、すぐに見つけられたわ。
-    say: 出港してから、ずっと出ていた信号……あれは、私が港で仕込んでおいた、ビーコンよ。おかげで、すぐに見つけられたわ。
-  - id: m_attack
-    who: metan
-    face: serious
-    text: おとなしく、私の艦まで来てもらうわ。……全砲門、撃ちなさい。
-    say: おとなしく、私の艦まで来てもらうわ。……ぜんほうもん、撃ちなさい。
   - id: z_fire
     who: zundamon
     face: surprised
     text: わわっ、撃ってきたのだ！？
+  - id: z_metan
+    who: zundamon
+    face: surprised
+    text: め、めたん！？ いったい何のつもりなのだ！？
+  - id: m_follow
+    who: metan
+    text: あなたたちには、おとなしく私の艦までついてきてもらうわ。
+  - id: m_tracker
+    who: metan
+    text: 逃げても無駄よ。出港してからずっと出ていた信号……あれは、私が港で仕込んでおいた発振器。
+    say: 逃げても無駄よ。出港してから、ずっと出ていた信号……あれは、私が港で仕込んでおいた、発振器。
+  - id: m_attack
+    who: metan
+    face: serious
+    text: ……全砲門、撃ちなさい。
+    say: ……ぜんほうもん、撃ちなさい。
   - id: z_shield
     who: zundamon
     face: troubled
@@ -420,3 +436,13 @@ lines:
     who: zundamon
     face: happy
     text: またのご搭乗を、心よりお待ちしているのだ！
+  # 暗転のあと: 正気に戻ったらしいめたんから、ほとんど届かない通信（回収しない伏線）
+  - id: m_help
+    who: metan
+    style: sasayaki
+    name: ？？？
+    weak: true                 # 影のない顔を、ノイズまみれで暗く映す。声も途切れがちに
+    text: 私を……助けて……
+    say: 私を……たすけて……
+    speed: 0.9
+    post: 0.4
