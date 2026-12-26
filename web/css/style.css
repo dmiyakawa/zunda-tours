@@ -108,6 +108,9 @@ html, body {
 .panel .subbtns { margin-top: 1em; display: flex; gap: .8em; justify-content: center; flex-wrap: wrap; }
 .panel .subbtns button { font-size: 14px; padding: .45em 1.4em; letter-spacing: .08em; box-shadow: none; background: rgba(20, 50, 30, .55); }
 
+.panel a.behind { display: inline-block; margin-top: 1em; font-size: 13px; color: #9fd880; text-decoration: none; border-bottom: 1px dotted #6a9a50; }
+.panel a.behind:hover { color: #c8f0b0; }
+
 /* ---- 一時停止中 */
 #paused {
   position: fixed; left: 50%; top: 14px; transform: translateX(-50%); display: flex; gap: .7em; align-items: center;

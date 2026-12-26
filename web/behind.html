@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>舞台裏 ― ずんだツアーズのつくり</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/gen/icon/icon-32.png">
+<meta name="theme-color" content="#14040e">
+<style>
+  :root {
+    --bg: #070b14; --panel: #0d1424; --line: #23304a; --text: #dfe8f4; --dim: #93a3b8;
+    --green: #6cc644; --pink: #e05090; --amber: #f0a020; --code: #0a101c;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); line-height: 1.85;
+    font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    font-size: 16px;
+  }
+  a { color: #8fd36a; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px 80px; }
+  header.hero {
+    padding: 64px 20px 40px; text-align: center;
+    background: radial-gradient(ellipse at 50% 0%, #1b2f1a 0%, rgba(7, 11, 20, 0) 70%);
+  }
+  .logo { font-size: 13px; letter-spacing: .5em; color: #9fe0ff; }
+  h1 { font-size: clamp(26px, 5vw, 40px); margin: .3em 0 .2em; letter-spacing: .08em; }
+  .lead { color: var(--dim); margin: 0; }
+  .spoiler {
+    margin: 24px auto 0; max-width: 620px; padding: 10px 16px; border: 1px solid #5a3040;
+    background: rgba(90, 20, 40, .25); border-radius: 8px; font-size: 14px; color: #f0c0d0;
+  }
+  .back { display: inline-block; margin-top: 18px; font-size: 14px; }
+  nav.toc {
+    margin: 32px 0 8px; padding: 16px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  }
+  nav.toc ol { margin: 0; padding-left: 1.4em; columns: 2; column-gap: 32px; font-size: 15px; }
+  @media (max-width: 600px) { nav.toc ol { columns: 1; } }
+  h2 {
+    margin: 64px 0 16px; font-size: 24px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+  }
+  h2 .no { color: var(--green); font-size: 15px; margin-right: .6em; letter-spacing: .1em; }
+  h3 { margin: 36px 0 8px; font-size: 18px; color: #c8f0b0; }
+  p { margin: .8em 0; }
+  code { font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: .9em; background: var(--code); padding: .1em .35em; border-radius: 4px; }
+  pre {
+    background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px;
+    overflow-x: auto; font-size: 13.5px; line-height: 1.6; margin: 1em 0;
+  }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .c { color: #6f8aa6; }   /* コメント */
+  .k { color: #e8a0ff; }   /* キーワード */
+  .s { color: #b6e39a; }   /* 文字列 */
+  .n { color: #ffc070; }   /* 数値 */
+  figure { margin: 24px 0; }
+  figure img { width: 100%; border-radius: 8px; border: 1px solid var(--line); display: block; }
+  figcaption { font-size: 13.5px; color: var(--dim); margin-top: 6px; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 600px) { .shots { grid-template-columns: 1fr; } }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; margin: 1em 0; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--panel); font-weight: bold; }
+  @media (min-width: 700px) { td:first-child code { white-space: nowrap; } }
+  .note {
+    border-left: 3px solid var(--amber); background: rgba(240, 160, 32, .07); padding: 8px 14px; margin: 1em 0; font-size: 15px;
+  }
+  /* 構成図 */
+  .flow { display: grid; grid-template-columns: minmax(0,1fr) 34px minmax(0,1fr); gap: 10px 0; align-items: center; margin: 20px 0; font-size: 14px; }
+  .col-h { font-size: 12px; letter-spacing: .2em; color: var(--dim); text-align: center; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  .box b { display: block; font-size: 14px; overflow-wrap: anywhere; }
+  .box small { color: var(--dim); font-size: 12.5px; line-height: 1.5; display: block; }
+  .box.src { border-color: #3c5a2c; }
+  .box.out { border-color: #2c4a6a; }
+  .arrow { text-align: center; color: var(--green); font-size: 18px; }
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 16px 0; font-size: 14px; }
+  .chain .box { padding: 6px 12px; }
+  .chain .arrow { width: 20px; }
+  /* 時間の帯 */
+  .tl { position: relative; margin: 20px 0 8px; height: 64px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .tl .seg { position: absolute; top: 10px; height: 26px; border-radius: 4px; font-size: 12px; line-height: 26px; padding: 0 6px; white-space: nowrap; overflow: hidden; color: #fff; }
+  .tl .tick { position: absolute; bottom: 4px; font-size: 11px; color: var(--dim); transform: translateX(-50%); }
+  .layers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0; }
+  .layers > div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; font-size: 13px; }
+  .layers img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: #061018; }
+  footer { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); line-height: 2; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="logo">ZUNDA TOURS ― BEHIND THE SCENES</div>
+  <h1>ずんだツアーズのつくり</h1>
+  <p class="lead">宇宙遊覧ライドを、ブラウザの中でどう組み立てているか</p>
+  <div class="spoiler">このページには本編の展開（後半の出来事や結末）がそのまま出てきます。まだ乗っていない方は、先にツアーをお楽しみください。</div>
+  <a class="back" href="./">← ツアーに戻る</a>
+</header>
+
+<div class="wrap">
+
+<nav class="toc">
+  <ol>
+    <li><a href="#overview">全体の見取り図</a></li>
+    <li><a href="#lines">台詞の書き方（lines.yaml）</a></li>
+    <li><a href="#story">シナリオの書き方（story.js）</a></li>
+    <li><a href="#clock">時計と「次の場面へ」</a></li>
+    <li><a href="#voice">声と顔</a></li>
+    <li><a href="#ride">船の動かし方</a></li>
+    <li><a href="#visual">絵づくり</a></li>
+    <li><a href="#sound">音づくり</a></li>
+    <li><a href="#perf">軽く、確実に動かすために</a></li>
+    <li><a href="#making">作られ方</a></li>
+  </ol>
+</nav>
+
+<p>ずんだツアーズは、宇宙船に乗って観光地を巡る、約 10 分のライド・アトラクションです。乗客にできるのは周りを見回すことだけで、物語は決まった順に進みます。
+サーバー側の処理はなく、HTML と JavaScript、あらかじめ作っておいた音声・画像・3D モデル・音楽をブラウザが読み込んで、その場で描画と音の合成をしています。</p>
+<p>このページでは、その中身を、作り手の側から順に紹介します。</p>
+
+<!-- ============================================================ -->
+<h2 id="overview"><span class="no">01</span>全体の見取り図</h2>
+
+<p>作業は「事前に作るもの」と「ブラウザの中で動くもの」の二つに分かれます。
+声や立ち絵のように、ブラウザの中では作れないものは手元で一度だけ作ってファイルにし、映像や効果音のように場面ごとに変わるものはブラウザの中で毎回作ります。</p>
+
+<div class="flow">
+  <div class="col-h">材料とスクリプト</div><div></div><div class="col-h">できるファイル</div>
+
+  <div class="box src"><b>build/lines.yaml</b><small>台詞・読み・表情・声の調整</small></div>
+  <div class="arrow">→</div>
+  <div class="box out"><b>build_assets.py の出力</b><small>VOICEVOX で作った声（mp3）、口の動き、PSD のレイヤーを組み合わせて書き出した表情ごとの立ち絵（webp）、台詞の一覧 data.js</small></div>
+
+  <div class="box src"><b>build/blender/*.py</b><small>Blender のスクリプトで機体の形を組む</small></div>
+  <div class="arrow">→</div>
+  <div class="box out"><b>assets/gen/models/*.glb</b><small>ずんだ号・漆黒のめたんの戦艦・コバコ号・あんこもんの戦闘機</small></div>
+
+  <div class="box src"><b>build/music.sh</b><small>曲の雰囲気を英語の文章で指定</small></div>
+  <div class="arrow">→</div>
+  <div class="box out"><b>assets/gen/music/*.mp3</b><small>ACE Music で生成した中盤の 6 曲</small></div>
+</div>
+
+<p class="col-h" style="margin:22px 0 0">ブラウザで動くもの（web/js/）</p>
+<div class="chain">
+  <div class="box"><b>main.js</b><small>描画ループ・ポストエフェクト・進行役</small></div>
+  <div class="box"><b>story.js</b><small>シナリオ（12 章）</small></div>
+  <div class="box"><b>audio.js</b><small>声の加工・効果音・BGM</small></div>
+  <div class="box"><b>ui.js</b><small>通信ウィンドウ・字幕</small></div>
+  <div class="box"><b>world/*.js</b><small>船室・宇宙・戦艦・爆発など</small></div>
+  <div class="box"><b>menu.js</b><small>設定・サウンドトラック</small></div>
+</div>
+
+<p>ブラウザ側は、書いた JavaScript を変換や結合（ビルド）をせず、そのままブラウザが読み込む作りです。3D 描画には <a href="https://threejs.org/">three.js</a> を使い、それ以外のライブラリは使っていません。
+JavaScript はおよそ 7,000 行で、そのうち 1,700 行あまりがシナリオ（story.js）です。</p>
+
+<!-- ============================================================ -->
+<h2 id="lines"><span class="no">02</span>台詞の書き方（lines.yaml）</h2>
+
+<p>台詞はすべて一つの YAML ファイルに書きます。1 項目が 1 回の発話で、字幕に出す文字と、話者・表情、声の調子を並べます。全部で 75 の台詞があり、声にするとおよそ 7 分です。</p>
+
+<pre><code><span class="k">- id:</span> z_evade1
+  <span class="k">who:</span> zundamon
+  <span class="k">face:</span> troubled
+  <span class="k">text:</span> <span class="s">未確認の大型艦の接近により、緊急回避行動をとりました！</span>
+  <span class="k">speed:</span> <span class="n">1.32</span>  <span class="c"># いつもより速く、少し高く、抑揚を強く: 切迫したアナウンス</span>
+  <span class="k">intonation:</span> <span class="n">1.45</span>
+  <span class="k">pitch:</span> <span class="n">0.03</span>
+  <span class="k">post:</span> <span class="n">0.05</span>  <span class="c"># 末尾の無音を詰めて、次の台詞にすぐつなぐ</span></code></pre>
+
+<p>話者ごとの既定値（声のスタイル、話す速さ、名札の色など）はファイルの冒頭にまとめてあり、各行では変えたいところだけを書きます。よく使う項目は次のとおりです。</p>
+
+<table>
+  <tr><th>項目</th><th>役割</th></tr>
+  <tr><td><code>text</code> / <code>say</code></td><td>字幕の文字列と、読み上げ用の文字列。VOICEVOX が「環」を「タマキ」と読むような場合は、<code>say</code> にひらがなで書いて直します</td></tr>
+  <tr><td><code>face</code> / <code>style</code></td><td>立ち絵の表情と、声のスタイル（ささやき、強気、など）</td></tr>
+  <tr><td><code>speed</code> / <code>pitch</code> / <code>intonation</code> / <code>post</code></td><td>話す速さ・高さ・抑揚・末尾の無音</td></tr>
+  <tr><td><code>name</code> / <code>title</code></td><td>名札の上書き。正体を明かす前は <code>name: ？？？</code> にして、肩書きも出しません</td></tr>
+  <tr><td><code>silhouette</code></td><td>通信ウィンドウの顔を影にして、誰が来たのかを伏せます</td></tr>
+  <tr><td><code>weak</code></td><td>電波の弱い通信。顔をノイズまじりに暗く映し、声も途切れがちにします</td></tr>
+</table>
+
+<p>ビルド用のスクリプトは、行ごとに「読み・話者・調子」をまとめたハッシュ（内容から計算した短い指紋）を覚えておき、変わった行だけを VOICEVOX で作り直します。
+台詞を 1 行直して作り直すのは数秒で済むので、言い回しや間を何度も試せます。</p>
+
+<!-- ============================================================ -->
+<h2 id="story"><span class="no">03</span>シナリオの書き方（story.js）</h2>
+
+<p>物語は 12 の章（搭乗・出港・遊覧・襲撃・反撃・挟撃・捕獲・絶体絶命・救出・脱出・崩壊・帰路）に分かれています。
+各章は <code>setup</code>（その章から始めるための状態づくり）と <code>run</code>（本編）の二つの関数を持ちます。</p>
+
+<p><code>run</code> は、台本を上から読むように書けるようにしてあります。時間の流れを扱う道具は、進行役 <code>D</code> が持つ次の四つです。</p>
+
+<table>
+  <tr><th>書き方</th><th>意味</th></tr>
+  <tr><td><code>await D.say('z_bye')</code></td><td>台詞を再生し、言い終わってから少し間（既定 0.25 秒。<code>gap</code> で変える）を置いて次へ。通信ウィンドウ・口パク・字幕も出る</td></tr>
+  <tr><td><code>await D.wait(2.0)</code></td><td>2 秒待つ</td></tr>
+  <tr><td><code>D.tween(3, k =&gt; …)</code></td><td>3 秒かけて k を 0 から 1 へ動かし、そのたびに関数を呼ぶ（フェード、カメラの視野角など）</td></tr>
+  <tr><td><code>D.every((t, dt) =&gt; …)</code></td><td>止めるまで毎フレーム呼ぶ（コバコ号を窓の横に並走させる、など）</td></tr>
+</table>
+
+<p><code>await</code> を付けると「終わるまで待ってから次へ」、付けなければ「始めておいて、すぐ次へ」になります。これで、台詞と演出を重ねたり、順に並べたりを書き分けます。
+次は最後の章「帰路」の終わりの部分です（説明のために少し省略しています）。</p>
+
+<pre><code><span class="k">await</span> D.say(<span class="s">'z_bye'</span>, { gap: <span class="n">0.6</span> });  <span class="c">// 「……皆様、大変お騒がせいたしました。…」</span>
+A.warpCharge(<span class="n">3.0</span>);  <span class="c">// ワープのチャージ音</span>
+fov(D, baseFov() + <span class="n">18</span>, <span class="n">3.0</span>);  <span class="c">// 3 秒かけて視野を広げる（待たない）</span>
+<span class="k">const</span> bye = D.say(<span class="s">'z_bye2'</span>, { gap: <span class="n">0</span> });  <span class="c">// 「またのご搭乗を…」を話しはじめて、言い終わりを待たずに</span>
+<span class="k">await</span> D.wait(<span class="n">3.0</span>);
+A.warpBoom();  D.ui.flash(<span class="n">0.8</span>, <span class="n">1.5</span>);  <span class="c">// 台詞の途中でワープに入る</span>
+W.setLocation(<span class="s">'warp'</span>);
+<span class="k">await</span> bye;  <span class="c">// ここで「心よりお待ちしているのだ」の言い終わりを待つ</span>
+<span class="k">await</span> D.wait(<span class="n">2.0</span>);
+D.ui.fade(<span class="n">1</span>, <span class="n">3</span>);  <span class="c">// 暗転</span>
+<span class="k">await</span> D.wait(<span class="n">3.1</span>);
+<span class="c">// 暗転のあと: 消え入りそうな通信がひとつだけ届いて、切れる</span>
+<span class="k">await</span> D.wait(<span class="n">0.6</span>);
+A.static(<span class="n">0.5</span>, <span class="n">0.1</span>);  <span class="c">// 砂嵐</span>
+<span class="k">await</span> D.wait(<span class="n">0.5</span>);
+<span class="k">await</span> D.say(<span class="s">'m_help'</span>, { gap: <span class="n">0</span> });  <span class="c">// 「私を……助けて……」</span>
+<span class="k">await</span> D.wait(<span class="n">0.9</span>);
+A.static(<span class="n">0.18</span>, <span class="n">0.12</span>);  <span class="c">// ブツッ</span>
+D.ui.hideDialog();</code></pre>
+
+<p>数字はすべて秒です。演出の調整は、ほとんどがこの数字の書き換えです。たとえば最後の通信は、はじめは暗転が始まってから 5.7 秒後に届いていましたが、
+「1 秒ほど早く」「さらに 1 秒」という意見を受けて 2 回詰め、いまは 3.7 秒後に届きます。</p>
+
+<div class="tl" aria-label="帰路の最後の時間配分">
+  <div class="seg" style="left:0%; width:16%; background:#3d6a2a">待つ</div>
+  <div class="seg" style="left:16%; width:24.8%; background:#333c4e">暗転</div>
+  <div class="seg" style="left:45.6%; width:4%; background:#6a5a2a" title="砂嵐"></div>
+  <div class="seg" style="left:49.8%; width:17.4%; background:#7a2a4e">私を……助けて……</div>
+  <div class="seg" style="left:74.4%; width:1.6%; background:#6a5a2a" title="ブツッ"></div>
+  <div class="tick" style="left:2%">0</div>
+  <div class="tick" style="left:16%">2</div>
+  <div class="tick" style="left:45.6%">5.7</div>
+  <div class="tick" style="left:74.4%">9.3</div>
+</div>
+<p style="font-size:13.5px;color:var(--dim);margin-top:0">「心よりお待ちしているのだ」の言い終わりからの秒数。2 秒後に暗転が始まり、5.7 秒で砂嵐、続いて通信、9.3 秒で「ブツッ」と切れる</p>
+
+<h3>途中の章から始められるようにする</h3>
+<p>開始画面で章の名前を押すと、その章から始まります。そのために、各章の <code>setup</code> は「前の章を最後まで見たときと同じ状態」を、その場で作れるようにしてあります。
+たとえば「襲撃」の <code>setup</code> は、まず「遊覧」の <code>setup</code> を呼び、そのうえで船を遊覧コースの終点に置き、速度を合わせます。</p>
+
+<pre><code>{
+  title: <span class="s">'襲撃'</span>,
+  setup(D) {
+    CHAPTERS[<span class="n">2</span>].setup(D);  <span class="c">// 「遊覧」の状態を作ってから</span>
+    D.ride.placeOnCurve(D.scenicPath, <span class="n">1</span>);  <span class="c">// 遊覧コースの終点に船を置き</span>
+    D.ride.speed = <span class="n">250</span>;  <span class="c">// その速さで飛んでいることにする</span>
+  },
+  <span class="k">async</span> run(D) { … },
+}</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="clock"><span class="no">04</span>時計と「次の場面へ」</h2>
+
+<h3>時計は音に合わせる</h3>
+<p>このアプリでは、台詞・効果音・映像のタイミングを、画面の時計ではなく音の再生に使う時計（Web Audio の <code>AudioContext</code> の時刻）で測っています。
+<code>D.wait</code> も <code>D.tween</code> もこの時計を見るので、一時停止で音を止めると、待ち時間も船の動きも爆発も一緒に止まります。
+再開すると、止めたところからずれずに続きます。台詞の口パクが声とずれないのも、同じ時計で動いているからです。</p>
+
+<h3>飛ばした章の続きを走らせない</h3>
+<p>「次の場面へ」を押したとき、いちばん困るのは、飛ばした章の演出の残りが後から動き出すことです。
+<code>await D.wait(5)</code> の途中で章を飛ばしても、5 秒後にはその続きが走ってしまいます。</p>
+<p>そこで、章ごとに「場」（スコープ）を作り、章の中ではその場を通して待ち・補間・毎フレーム処理を使うようにしています。
+章を飛ばすと場が閉じ、閉じた場の待ちは二度と終わらなくなります。続きの行には決して進まないので、章の中身を書くときは飛ばされることを気にしなくて済みます。</p>
+
+<pre><code>D.scope = () =&gt; {
+  <span class="k">let</span> dead = <span class="k">false</span>;
+  <span class="k">const</span> never = () =&gt; <span class="k">new</span> Promise(() =&gt; {});  <span class="c">// 決して終わらない待ち</span>
+  <span class="k">const</span> guard = (p) =&gt; p.then((v) =&gt; (dead ? never() : v));
+  <span class="k">const</span> over = {
+    wait: (s) =&gt; (dead ? never() : guard(D.wait(s))),
+    say:  (id, o) =&gt; (dead ? never() : guard(D.say(id, { ...o, alive: () =&gt; !dead }))),
+    <span class="c">// tween と every も同様（閉じたら呼ばない）</span>
+  };
+  <span class="k">const</span> proxy = <span class="k">new</span> Proxy(D, { get: (t, k) =&gt; (k <span class="k">in</span> over ? over[k] : t[k]) });
+  <span class="k">const</span> skipped = <span class="k">new</span> Promise((r) =&gt; { skipRes = (to) =&gt; { dead = <span class="k">true</span>; r({ to }); }; });
+  <span class="k">return</span> { D: proxy, skipped };
+};</code></pre>
+
+<p>本編を進める側は、章の <code>run</code> と「飛ばされた」知らせのどちらが先に来るかを待ちます。飛ばされたら、後片づけをして、行き先の章の <code>setup</code> から始めます。</p>
+
+<pre><code><span class="k">const</span> { D, skipped } = D0.scope();
+<span class="k">const</span> r = <span class="k">await</span> Promise.race([ch.run(D).then(() =&gt; <span class="k">null</span>), skipped]);
+<span class="k">if</span> (r !== <span class="k">null</span>) { resetForSkip(D0); i = r.to; } <span class="k">else</span> i++;</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="voice"><span class="no">05</span>声と顔</h2>
+
+<h3>声: VOICEVOX</h3>
+<p>声は <a href="https://voicevox.hiroshiba.jp/">VOICEVOX</a> で作っています。VOICEVOX は、音声のもとになる一音（モーラ）ごとの長さと母音も教えてくれます。
+ビルド用のスクリプトはこれを積み上げて、母音ごとに口の形（閉・半開き・開）を割り当てた「口の形の時刻表」にし、台詞のデータに添えます。アプリはその時刻表どおりに立ち絵の口を切り替えます。</p>
+<p>VOICEVOX 自体は台詞ごとに話す速さを変えられるので、緊急回避のアナウンスのように切迫した場面では、速さと抑揚を上げて「早口のアナウンス」にしています。</p>
+
+<h3>顔: 立ち絵 PSD から作る</h3>
+<p>立ち絵は坂本アヒルさんの PSD（レイヤーで表情や口を切り替えられる画像）です。表情ごとに、口の 3 状態とまばたきの計 4 枚をレイヤーの組み合わせで書き出しています。</p>
+
+<div class="layers">
+  <div><img src="behind/face_closed.webp" alt="口を閉じた顔">閉</div>
+  <div><img src="behind/face_half.webp" alt="口を半分開けた顔">半開き</div>
+  <div><img src="behind/face_open.webp" alt="口を開けた顔">開</div>
+  <div><img src="behind/face_blink.webp" alt="目を閉じた顔">まばたき</div>
+</div>
+
+<p>通信ウィンドウには、この立ち絵から顔のまわりだけを正方形に切り出して映します。切り出す位置は話者ごとに「顔の中心と大きさ（画像の高さに対する割合）」で決めてあります。</p>
+<p>漆黒のめたんとあんこもんの「闇落ち」した顔も、別の絵を用意したのではなく、ビルド時に画像処理で作っています。
+頭から目の下あたりまで濃い影を落として口元で抜けるようにし、全体を紫寄りに沈め、青い瞳の画素だけを選んで赤く光らせています。</p>
+
+<div class="shots">
+  <figure><img src="behind/comm_metan.webp" alt="漆黒のめたんの通信"><figcaption>漆黒のめたんの通信。影と赤い目は画像処理</figcaption></figure>
+  <figure><img src="behind/comm_weak.webp" alt="電波の弱い通信"><figcaption>最後の弱い通信（<code>weak: true</code>）。影のない顔を、ずらした帯とノイズで乱す</figcaption></figure>
+</div>
+
+<h3>無線っぽさ</h3>
+<p>同じ声でも、その場で話す声、船内通信、外からの無線では聞こえ方を変えています。ブラウザの音声処理（Web Audio）で、帯域を絞り、軽く歪ませ、残響を足しています。</p>
+
+<table>
+  <tr><th>種類</th><th>使う場面</th><th>加工</th></tr>
+  <tr><td>その場の声</td><td>出発前、船室に立って話すずんだもん（通信ウィンドウではなく字幕で表示）</td><td>残響を少し足すだけ</td></tr>
+  <tr><td>船内通信</td><td>操縦席に移ってからのずんだもん、運航管理のつむぎ</td><td>260〜5200 Hz に絞り、軽く歪ませる</td></tr>
+  <tr><td>無線</td><td>めたん、あんこもん、コバコ</td><td>380〜3600 Hz に絞り、歪みを強め、頭とお尻に短いノイズ</td></tr>
+  <tr><td>弱い無線</td><td>最後の通信</td><td>600〜2600 Hz まで絞り、砂嵐を敷いて、声をところどころ途切れさせる</td></tr>
+</table>
+<p>台詞のあいだは BGM の音量を自動で少し下げて、声が埋もれないようにしています。</p>
+
+<!-- ============================================================ -->
+<h2 id="ride"><span class="no">06</span>船の動かし方</h2>
+
+<p>乗客の座る船は、二通りの方法で動かしています。</p>
+<ul>
+  <li><b>曲線に沿う</b>: 発着所からの出港や遊覧コースのように道筋が決まっている場面では、通過点を結んだ滑らかな曲線を作り、その上を決まった秒数で進みます。曲がるときは、曲がり具合に応じて機体を内側へ傾けます。</li>
+  <li><b>自由飛行</b>: 戦闘や脱出のように周りの状況に合わせて動く場面では、速さと旋回の速さ（毎秒どれだけ向きを変えるか）だけを決め、毎フレーム積み重ねて飛ばします。速さは目標値に向けてなめらかに近づくので、急に加速しても機体の動きは途切れません。</li>
+</ul>
+<p>この上に、被弾の揺れや衝撃のための「上乗せ」を重ねます。土台の動きを壊さずに揺らせるので、揺れが終われば元の飛び方に戻ります。</p>
+<p>戦艦の周りを回る場面では、船と戦艦の距離を見て向きを少しずつ直す小さな舵取りを毎フレーム走らせています。
+これがないと船は戦艦からどんどん離れ、全砲門が開くころには約 5 km、章の終わりには約 10 km と、レーザーの届く距離（約 6.5 km）の外へ出てしまっていました。
+いまは、会話中は半径 1.3 km、総攻撃中は 1.7 km の円を、左右に振りながら回ります。</p>
+<p>砲撃の狙いにも手を入れています。弾は、船が少し先にいるはずの位置を狙ったうえで、メートル単位の「外れ」を加えて撃ちます。
+前後方向には 7 割ほどが船の後ろへ、残りが前へ外れ、さらにどの弾も弾道に垂直な向きへ上下左右にばらけます。乗客席からは、弾が機体の周りをばらばらにかすめていくように見えます。</p>
+
+<h3>視点: 見回す自由と、見せたいもの</h3>
+<p>乗客はドラッグ（タッチ・矢印キー）で周りを一周見渡せます。シナリオの側も、戦艦の登場のように見逃してほしくない場面では、座席ごと視点をそちらへ向けます。
+ただし「右手に見えますのが」のような小さな案内では、乗客が自分で見回している最中なら視点を動かしません。せっかく見回しているのに、勝手に引き戻されることがないようにしています。</p>
+
+<!-- ============================================================ -->
+<h2 id="visual"><span class="no">07</span>絵づくり</h2>
+
+<div class="shots">
+  <figure><img src="behind/cabin.webp" alt="出発前の船室"><figcaption>出発前の船室。ずんだもんの立ち絵を板にして立たせている</figcaption></figure>
+  <figure><img src="behind/scenic.webp" alt="遊覧中の景色"><figcaption>遊覧。星雲の空・恒星・環のある惑星はシェーダーで描いている</figcaption></figure>
+</div>
+
+<h3>機体のモデルは Blender のスクリプトで</h3>
+<p>四つの機体は、Blender を手で操作して作ったのではなく、Python のスクリプトで形を組み立てています（断面を並べてつなぐ、箱や円柱を置いて合体させる、など）。
+数値を変えて作り直すのが簡単なので、「艦首の格納口を大きく」「エンジンをもう一つ」といった直しを、スクリプトの数行の変更で済ませられます。</p>
+<p>モデル側は形と名前だけを持ちます。色や光り方はアプリ側で、材質の名前（<code>hull</code>、<code>engine_core</code> など）を見て差し替えます。
+エンジンの噴射口や点滅灯の位置は、モデルの中に置いた目印（Empty）の名前で JavaScript から探します。
+表面のパネル模様は、画像を貼るための展開図（UV）を作らずに、物体の座標から三方向に模様を投影して貼っています。
+モデルを読み込めなかったときのために、コードで組んだ簡易版の機体も残してあります。</p>
+
+<h3>宇宙と、そのほかの景色</h3>
+<p>背景の星雲は画像ではなく、ノイズ関数を重ねて 1 画素ずつ色を計算するシェーダーです。場面ごとに色合いを変えられ、惑星の表面の雲や夜側の街の灯りも同じやり方で描いています。
+発着所、宇宙ステーション、戦艦の内部、脱出の通路も、すべてコードで組んだ形です。</p>
+
+<h3>画面全体にかける効果</h3>
+<p>描画した画面には、最後に次の順で効果をかけています。</p>
+<div class="chain">
+  <div class="box"><b>描画</b></div><div class="arrow">→</div>
+  <div class="box"><b>ブルーム</b><small>明るいところをにじませる</small></div><div class="arrow">→</div>
+  <div class="box"><b>演出用の効果</b><small>色収差・ビネット・粒子ノイズ・放射ブラー・集中線・反転コマ・赤い警報色・グリッチ</small></div><div class="arrow">→</div>
+  <div class="box"><b>色の仕上げ</b></div>
+</div>
+<p>「演出用の効果」は一つのシェーダーにまとめてあり、シナリオからは数値を動かすだけで使えます。
+ワープでは視野角を広げながら集中線と放射ブラーを強め、大きな衝撃の瞬間には一瞬だけ、黒地に明るいところだけを白く抜いた「衝撃コマ」を挟んでいます。</p>
+
+<figure><img src="behind/attack.webp" alt="戦艦からの砲撃"><figcaption>襲撃。警報中は船室の照明と画面の縁が赤くなる</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2 id="sound"><span class="no">08</span>音づくり</h2>
+
+<h3>効果音はすべてその場で合成</h3>
+<p>効果音には録音した音を一つも使っていません。爆発、レーザー、ミサイル、警報、チャイム、ワープ、心音、エンジンのうなりまで、Web Audio の発振器とノイズ、フィルターを組み合わせて、鳴らすたびに作っています。
+たとえば爆発は、下がっていく低音の芯、だんだんこもっていく轟音、飛び散る破片のパチパチを重ねた音です。起動したときに、減衰の速さや二段目の爆発の有無などを変えた 6 種類を作っておき、鳴らすたびに直前とは違うものを選んで、再生速度も少しずつ変えます。
+こうしておくと、続けて鳴っても同じ音の繰り返しには聞こえにくくなります。大きな爆発には、体に響く低い一撃をさらに足しています。</p>
+
+<h3>BGM: 生成した曲と、合成した曲</h3>
+<p>中盤の 6 曲（出港・遊覧・襲撃・あんこもん登場・めたん・脱出）は、音楽生成モデル ACE Music v1 Flash で作りました。曲ごとに、雰囲気を英語の文章で指定しています。</p>
+<pre><code><span class="c"># 遊覧「モチヅキの環」</span>
+<span class="s">instrumental majestic orchestral space soundtrack, awe and wonder, slow lush strings,
+wordless choir pads, harp and celesta sparkles, gentle piano, wide reverb, 76 BPM,
+major key, floating past a giant ringed planet, no vocals</span></code></pre>
+<p>同じ指定でも乱数の種（seed）で曲が変わるので、2 案ずつ作り、テンポや調を解析した値を見て、場面に合うほうを選びました。</p>
+<p>搭乗のあいだの曲と、終わりの 2 曲（生還・帰路）は、アプリの中の小さなシーケンサーがその場で演奏しています。音色（パッド、ベル、ベースなど）も Web Audio で作っているので、ファイルはありません。
+決まった長さがないため、サウンドトラックの一覧では長さを「∞」と表示しています。</p>
+
+<!-- ============================================================ -->
+<h2 id="perf"><span class="no">09</span>軽く、確実に動かすために</h2>
+
+<p>星雲の空、ブルーム、爆発の粒は、スマホや内蔵 GPU のノート PC には重い処理です。そこで「演出レベル」を三段階用意し、設定画面で選べるようにしています。</p>
+
+<table>
+  <tr><th></th><th>高</th><th>中</th><th>低</th></tr>
+  <tr><td>描画解像度（倍率の上限）</td><td>1.5</td><td>1.0</td><td>0.7</td></tr>
+  <tr><td>ブルームを計算する解像度</td><td>等倍</td><td>0.6 倍</td><td>0.85 倍（※）</td></tr>
+  <tr><td>星雲の空</td><td>毎フレーム計算</td><td>1024 の立方体に焼く</td><td>512 に焼く</td></tr>
+  <tr><td>爆発・火花の粒</td><td>等倍</td><td>0.75 倍</td><td>0.5 倍</td></tr>
+</table>
+
+<p style="font-size:13.5px;color:var(--dim);margin-top:-.4em">※ 低は描画解像度そのものが 0.7 倍なので、倍率を戻しても実際の解像度は中とほぼ同じです（粗くしすぎると、にじみが広がって見えるため）。</p>
+<p>いちばん効くのは星雲の空です。全画面の 1 画素ごとにノイズを数十回計算しているので、中と低では、空を一度だけ立方体の 6 面のテクスチャに描いておき（焼いておき）、毎フレームはそれを貼るだけにしています。
+空の色合いや見どころが変わったときだけ焼き直します。見比べても、高と中の空の違いはほとんど分かりません。</p>
+<p>「自動」を選んでいると、タッチ操作が主の端末は低から、それ以外は高から始めます。再生中は 4 秒ごとにフレームの間隔の中央値を測り、40fps を下回っていれば一段下げて、画面にお知らせを出します。</p>
+
+<h3>古いファイルを使わせない</h3>
+<p>公開しているサーバーはキャッシュの指示を返さないので、更新してもブラウザが古い JavaScript を使い続けることがあります。
+そこで公開の前に、読み込むファイルの URL に中身のハッシュを付けるスクリプト（<code>stamp.py</code>）を走らせます。
+モジュール同士の読み込みは import map で付け替えるので、ソースコードには手を入れずに済みます。</p>
+
+<!-- ============================================================ -->
+<h2 id="making"><span class="no">10</span>作られ方</h2>
+
+<p>ずんだツアーズは、登場人物と大まかな筋書き、いくつかの決め台詞を企画者が最初に示し、それをもとに AI のコーディングエージェント（Claude Code）が、コード、シナリオの細部と台詞、モデルや音楽を作るスクリプトを書きました。
+企画者が実際に乗ってみては感想や直してほしい点を伝え、それを受けて直す、というやり取りを、2026 年 12 月 24 日から 27 日までの 4 日間に 15 回ほど重ねています。</p>
+<p>ライドの手触りの多くは、このやり取りから生まれました。いくつか例を挙げます。</p>
+<ul>
+  <li>はじめは窓が前にしかなく、振り返ると壁でした。「せっかくの風景が見えない」という声から、船室を全周ガラス張りのドームにしました。</li>
+  <li>めたん・あんこもん・コバコは、最初の通信では名前を出さず「？？？」にしました。正体の分からない相手を、ずんだもんの側がすぐに説明できるのは不自然だからです。</li>
+  <li>めたんの戦艦は、はじめは名乗ったあとにゆっくり事情を話していましたが、「名乗った直後から撃ちはじめ、話が進むにつれて火力を上げる」順に組み替えて、緊張が段々に高まるようにしました。</li>
+  <li>戦艦の弾が船の前ばかりを通っていたのを、狙いが外れるなら後ろ側に、狙いが定まらないなら周りにばらけるように直しました。</li>
+  <li>捕まったあとの船は、なめらかにブレーキをかけるのではなく、「ガコン！」とつんのめるように止まるようにしました。</li>
+  <li>結末のあとに、正気に戻ったらしいめたんからの、電波の弱い通信をひとつだけ足しました。この通信の続きは、作中では描いていません。</li>
+</ul>
+<p>画面の確認には、ヘッドレスのブラウザで各章を再生し、決まった台詞のところで画面写真を撮る仕組みを使いました。
+直すたびに、章を飛ばしながら最後まで通して、エラーが出ないことを確かめました。音の聞こえ方や曲の良し悪しは機械では判断しにくいので、最後は企画者の耳で確かめてもらっています。</p>
+
+<footer>
+  <div>VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ / VOICEVOX:あんこもん</div>
+  <div>立ち絵：坂本アヒル</div>
+  <div>3D描画：three.js ／ モデル：Blender ／ BGM：ACE Music v1 Flash で生成（搭乗・終わりの曲と効果音は Web Audio で合成）</div>
+  <div style="margin-top:12px"><a href="./">← ツアーに戻る</a></div>
+</footer>
+
+</div>
+</body>
+</html>
