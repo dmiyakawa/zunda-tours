@@ -62,7 +62,7 @@ S.s10 = escape({ star, dust });
 // ------------------------------------------------------------------ 11 全員
 const trio = (K, t, { kob = 0, spread = 1 } = {}) => { K.place(K.ships.Z, V(-9 * spread + 0.6 * wob(t, 1), 0.5 * wob(t, 2), 0), { e: E(0, 0, 0.03 * wob(t)), t, thrust: 0.4, wings: 0.2 }); K.F.tour.put(V(12 * spread, 1 + 0.5 * wob(t, 5), 8), Q()); if (kob > 0) K.F.kobako.put(V(lerp(130, 38, kob), lerp(30, 3, kob) + 0.5 * wob(t, 8), lerp(90, 2, kob)), Q().setFromEuler(E(0, 0.25 * (1 - kob), 0))); };
 S.s11 = {
-  music: (c) => [[2.6, null, { fade: 1.6 }], [c('b_otodoke') - 1, 'scenic', { fade: 2.5, gain: 0.8 }]],
+  music: (c) => [[4, null, { fade: 0.1 }], [c('b_otodoke') - 1, 'scenic', { fade: 2.5, gain: 0.8 }]],
   update(t, c, K) {
     const X = 4, P = V(200, -120, 4300), ko = c('b_otodoke'); dust(K, t, t < X ? 200 : 26, 40, 0.3); trio(K, t, { kob: ss(ko - 2.5, ko + 2.6, t) });
     if (t < X + 0.35) star(K, P, 1500 + 60 * ss(X - 0.6, X, t), 0.4 + 0.6 * ss(0, X, t), 0.7 + t * 0.01);

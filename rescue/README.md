@@ -51,6 +51,8 @@ uv run build/build_film.py          # 台詞の音声の長さと build/timing.y
 `http://127.0.0.1:8766/film.html` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面、下の帯をクリックで頭出し。
 
 - 尺を変えるときは `build/timing.yaml` の間だけを直して `build_film.py` を回す。動きもカメラも台詞の始まり・終わりを基準にしているので、一緒にずれる
+- テーマ曲（仮）: `build/song/build.sh` で `web/assets/gen/song/theme.mp3` を作る（約 25 秒）。譜面は `build/song/score.py`、伴奏とミックスは `build_song.py`、点検は `check_song.py`。MIDI と Synthesizer V 用の譜面（Mai とテト）は `.local/song/` に出る
+  - 伴奏の音源は GeneralUser GS 2.0.3（S. Christian Collins）、仮の歌声は VOICEVOX:冥鳴ひまり と VOICEVOX:波音リツ
 - 二人で同時に言う台詞は、二人目の行に `with: 一人目の id` を付ける。声の長さと始まりがそろい、顔が左右に出る（場面 10 の `m_shinjiro`）
 - `web/js/film.js` 再生・字幕・通信の顔（眠るめたんの乱れた通信も）、`web/js/kit.js` 描画の土台・機体・舞台・弾と爆発・カメラ、`web/js/audio.js` 音（前作のものに頭出しと振り切れ止めを足した）
 - 場面: `web/js/battle.js` 0〜6、`web/js/core.js` 7・8、`web/js/escape.js` 10、`web/js/scenes.js` 9・11・12 と結線

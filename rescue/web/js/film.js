@@ -12,7 +12,7 @@ for (const s of film.scenes) { const by = Object.fromEntries(s.lines.map((l) => 
 const EV = film.scenes.flatMap((s) => (s.fn.events?.(s.c) ?? []).map(([t, f]) => ({ t: s.t + t, f }))).sort((a, b) => a.t - b.t);
 const LINES = film.scenes.flatMap((s) => s.lines.map((l) => ({ ...l, t: s.t + l.t, scene: s.id })));
 const MUSIC = film.scenes.flatMap((s) => (s.fn.music?.(s.c) ?? []).map(([t, name, o = {}]) => ({ t: s.t + t, name, ...o }))).sort((a, b) => a.t - b.t);
-const TRACK = { depart: G + 'prev/depart.mp3', scenic: G + 'prev/scenic.mp3', danger: G + 'prev/danger.mp3', dark: G + 'prev/dark.mp3', rival: G + 'prev/rival.mp3', escape: G + 'prev/escape2.mp3', shuffle: G + 'local/shuffle_shuffle.mp3' };
+const TRACK = { depart: G + 'prev/depart.mp3', scenic: G + 'prev/scenic.mp3', danger: G + 'prev/danger.mp3', dark: G + 'prev/dark.mp3', rival: G + 'prev/rival.mp3', escape: G + 'prev/escape2.mp3', shuffle: G + 'local/shuffle_shuffle.mp3', theme: G + 'song/theme.mp3' };
 const sceneAt = (T) => film.scenes.findLast((s) => T >= s.t) ?? film.scenes[0];
 
 // ---- 通信の顔。cx, cy, size は立ち絵の中の顔の位置（高さに対する割合）
@@ -78,13 +78,14 @@ const clock = () => {
 const RADIO = (l) => (l.who === 'zundamon' || l.who === 'core' || l.id.startsWith('m_ad') ? null : 'comm');
 const els = {};
 function setMusic(now) {
-  const i = MUSIC.findLastIndex((m) => now >= m.t), m = MUSIC[i]; if (mus?.i === i) return; const ctx = A.ctx, fade = now - (m?.t ?? 0) > 0.5 ? 0.3 : m?.fade ?? 1;
-  if (mus?.g) { const o = mus; o.g.gain.cancelScheduledValues(A.now); o.g.gain.setTargetAtTime(0, A.now, fade / 3 + 0.01); setTimeout(() => { if (mus !== o) { o.el.pause(); o.g.disconnect(); } }, fade * 1500 + 200); }
+  const i = MUSIC.findLastIndex((m) => now >= m.t - (m.sharp ? 0.4 : 0)), m = MUSIC[i]; if (mus?.i === i) return; const ctx = A.ctx, wait = Math.max(0, (m?.t ?? 0) - now), fade = now - (m?.t ?? 0) > 0.5 ? 0.3 : m?.fade ?? 1;
+  if (mus?.g) { const o = mus; o.g.gain.cancelScheduledValues(A.now); o.g.gain.setTargetAtTime(0, A.now + wait, fade / 3 + 0.01); setTimeout(() => { if (mus !== o) { o.el.pause(); o.g.disconnect(); } }, fade * 1500 + 200 + wait * 1000); }
   mus = { i }; if (!m?.name) return;
   // <audio> の頭出しは配信側の Range 対応に左右されるので、展開済みの波形から鳴らす
   const g = ctx.createGain(); g.gain.value = 0; const cur = mus = { i, g, m, el: { pause() { try { cur.n?.stop(); } catch { /* まだ鳴っていない */ } } } };
   let tail = g; if (m.speaker) { const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; lp.type = 'lowpass'; lp.frequency.value = 4200; hp.connect(lp).connect(g); tail = hp; } g.connect(A.music);
-  A.load(TRACK[m.name]).then((b) => { if (mus !== cur || !playing) return; const n = cur.n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.connect(tail); cur.off = ((m.at ?? 0) + Math.max(0, clock() - m.t)) % b.duration; cur.t0 = ctx.currentTime; n.start(0, cur.off); g.gain.setTargetAtTime(m.gain ?? 1, A.now, fade / 3 + 0.01); }).catch((e) => console.warn('曲', m.name, e.message));
+  A.load(TRACK[m.name]).then((b) => { if (mus !== cur || !playing) return; const n = cur.n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.connect(tail); cur.off = ((m.at ?? 0) + Math.max(0, clock() - m.t)) % b.duration; const w = Math.max(0, m.t - clock()); cur.t0 = ctx.currentTime + w; n.start(cur.t0, cur.off); g.gain.setTargetAtTime(m.gain ?? 1, A.now + Math.max(0, w - 0.03), fade / 3 + 0.01);   // sharp の曲は 0.4 秒前に予約し、最初の一打を欠かさない
+  }).catch((e) => console.warn('曲', m.name, e.message));
 }
 function speak(l, at = 0) {
   const u = `${G}voice/${l.id}.mp3?${l.key}`;
