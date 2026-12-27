@@ -1,13 +1,13 @@
 """ずんだツアーズの素材（音声・口パク・立ち絵）を作る。
 
-tts/ の ttsx（VOICEVOX クライアントと PSD 合成）を流用する。tts の venv で実行する:
+ttsx（VOICEVOX クライアントと PSD 合成。~/src/tts-base）を流用する。リポジトリ直下で:
 
-    tts/.venv/bin/python zunda-tours/build/build_assets.py
+    uv run build/build_assets.py
 
-前提: VOICEVOX ENGINE が http://127.0.0.1:50021 で動いていること（tts/systemd/README.md）、
-      立ち絵 PSD が .local/cache/tts/tachie/ に展開されていること（ttsx fetch-assets）。
+前提: VOICEVOX ENGINE が http://127.0.0.1:50021 で動いていること（tts-base の systemd/README.md）、
+      立ち絵 PSD が ttsx のキャッシュ（~/.cache/ttsx/tachie/）に展開されていること（ttsx fetch-assets）。
 
-出力: zunda-tours/web/assets/gen/
+出力: web/assets/gen/
     voice/<id>.mp3   台詞の音声
     tachie/<who>_<face>_<mouth>.webp   立ち絵（mouth = closed/half/open/blink）
     icon/icon-<px>.png                 アプリのアイコン（漆黒のめたん）
@@ -26,8 +26,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent
-REPO = APP.parent
-sys.path.insert(0, str(REPO / "tts" / "src"))
 
 import numpy as np  # noqa: E402
 import yaml  # noqa: E402

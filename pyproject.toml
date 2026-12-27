@@ -1,0 +1,18 @@
+[project]
+name = "zunda-tours-build"
+version = "0.1.0"
+description = "ずんだツアーズの素材（音声・口パク・立ち絵・アイコン）を作るスクリプトの依存"
+requires-python = ">=3.11"
+dependencies = [
+    "tts-explainer",   # ttsx（VOICEVOX クライアントと PSD 立ち絵の合成）。~/src/tts-base
+    "numpy>=1.26",
+    "pillow>=10",
+    "pyyaml>=6",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+# ttsx は自分の位置から profiles/ を探すので editable で入れる
+tts-explainer = { path = "../tts-base", editable = true }

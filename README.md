@@ -11,37 +11,38 @@
 
 ```sh
 # 1) three.js を取得（web/vendor/three/ に展開。git 管理外）
-zunda-tours/build/fetch_vendor.sh
+build/fetch_vendor.sh
 
 # 2) 音声・立ち絵を作る（web/assets/gen/ に出力。git 管理外）
-systemctl --user start voicevox-engine          # tts/systemd/README.md
-tts/.venv/bin/python zunda-tours/build/build_assets.py
+# ttsx（~/src/tts-base）を editable で使う。uv が ../tts-base を見に行くので、隣に clone しておく
+systemctl --user start voicevox-engine          # tts-base の systemd/README.md
+uv run build/build_assets.py
 systemctl --user stop voicevox-engine
 
 # 3) 3D モデルを作る（web/assets/gen/models/*.glb。git 管理外。Blender 5.x）
-for m in zundago battleship kobako ankofighter; do blender -b --factory-startup -P zunda-tours/build/blender/$m.py; done
+for m in zundago battleship kobako ankofighter; do blender -b --factory-startup -P build/blender/$m.py; done
 
 # 4) 中盤の BGM を作る（web/assets/gen/music/*.mp3。git 管理外。ACE Music のサービスと ffmpeg が要る）
 acemusic service start --models ~/.local/share/acemusic/models
-zunda-tours/build/music.sh
+build/music.sh
 
 # 5) 公開する前に、読み込むファイルの URL に中身のハッシュを付ける（ブラウザに古い JS が残らないように）
-python3 zunda-tours/build/stamp.py
+python3 build/stamp.py
 
 # 6) 静的ファイルとして配信して開く（file:// では音声の fetch ができない）
-cd zunda-tours/web && python3 -m http.server 8765
+cd web && python3 -m http.server 8765
 # → http://127.0.0.1:8765/
 ```
 
-- 立ち絵 PSD は `.local/cache/tts/tachie/` に展開済みであること（`ttsx fetch-assets`。tts/README.md）。
-  使うのはずんだもん・四国めたん・ブイブイ・コバコ・春日部つむぎ・あんこもん（`tts/profiles/` の zundamon / shikoku_metan / buibui_kobako / kasukabe_tsumugi / ankomon）
+- 立ち絵 PSD は ttsx のキャッシュ（`~/.cache/ttsx/tachie/`）に展開済みであること（`ttsx fetch-assets`。tts-base の README.md）。
+  使うのはずんだもん・四国めたん・ブイブイ・コバコ・春日部つむぎ・あんこもん（tts-base の `profiles/` の zundamon / shikoku_metan / buibui_kobako / kasukabe_tsumugi / ankomon）
 - `build_assets.py` は台詞ごとにキャッシュする。`lines.yaml` を直したら再実行すれば変わった行だけ作り直す（`--force` で全部）
 - 読み間違いは `lines.yaml` の `say`（読み上げ用の文字列）で直す。`build_assets.py --kana [ID ...]` で VOICEVOX がどう読むかをカナで確かめられる
   （例: 「環」をタマキ、「母星」をハハボシと読んでいたので、`say` では「わ」「ぼせい」と書いている）
 
 - モデルや BGM がなくても動く（モデルは手続き生成の簡易版、BGM は合成の曲に切り替わる）
 - `blender/*.py` は `-- 出力.glb プレビュー.png` と引数を付けると、出力先を変え Workbench のプレビュー画像も書き出す（引数なしなら `web/assets/gen/models/` へ）
-- `music.sh --seeds` で seed 違いの候補を `.local/out/20261224_001/music/` に作る。採用した seed はスクリプト内の `SEED`
+- `music.sh --seeds` で seed 違いの候補を `.local/out/music/` に作る。採用した seed はスクリプト内の `SEED`
 
 ## 構成
 
@@ -63,7 +64,7 @@ cd zunda-tours/web && python3 -m http.server 8765
 
 ## 最初の版（参考）
 
-https://mowa-net.jp/zunda_tours_1st/ は、最初のコミット cda46a7 のコードに、作り直した音声・立ち絵を添えたもの（手順は `.ai/logs/20261224_001_zunda_tour.result.md` のフォローアップ 17）。
+https://mowa-net.jp/zunda_tours_1st/ は、最初のコミット 5192238（work-misc にあった頃は cda46a7）のコードに、作り直した音声・立ち絵を添えたもの（手順は `worklog/20261224_001_zunda_tour.result.md` のフォローアップ 17）。
 
 ## 確認用の URL パラメータ
 
@@ -91,4 +92,14 @@ https://mowa-net.jp/zunda_tours_1st/ は、最初のコミット cda46a7 のコ�
 
 VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ / VOICEVOX:あんこもん、立ち絵：坂本アヒル、
 BGM（中盤）：ACE Music v1 Flash で生成。
-いずれも各キャラクターの利用規約に従う（tts/profiles/*.yaml に出典と規約の URL。あんこもんは https://zunko.jp/con_ongen_kiyaku.html 、クレジット「VOICEVOX:あんこもん」で商用・非商用とも可）。終了画面にも表示している。
+いずれも各キャラクターの利用規約に従う（tts-base の profiles/*.yaml に出典と規約の URL。あんこもんは https://zunko.jp/con_ongen_kiyaku.html 、クレジット「VOICEVOX:あんこもん」で商用・非商用とも可）。終了画面にも表示している。
+
+## 来歴と作業記録
+
+2026-12-24 から 12-27 まで、作業用のリポジトリ（work-misc。非公開）の `zunda-tour/` → `zunda-tours/` で作り、2026-12-27 にこのリポジトリへ分けた。
+履歴は git filter-repo で引き継いでいる（コミットのハッシュは work-misc のものと違う）。
+
+`worklog/` は、そのときの指示（`*.request.md`）と作業記録（`*.result.md`）、記録から参照したファイル。
+中のパスは分ける前の配置で書かれている（`zunda-tour/`・`zunda-tours/` はこのリポジトリの直下、`tts/` は tts-base、`.ai/logs/` は `worklog/`）。
+
+音声・立ち絵を作る ttsx（tts-base）は今のところ非公開なので、このリポジトリだけでは `build/build_assets.py` は動かない。
