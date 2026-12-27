@@ -16,7 +16,7 @@ export class BattleshipInterior {
 
   buildHall() {
     const g = this.hall = new THREE.Group();
-    const Wd = 220, Ht = 130, Z0 = 120, Z1 = -280, FY = -40;
+    const Wd = 220, Ht = 160, Z0 = 120, Z1 = -280, FY = -40;
     const L = Z0 - Z1;
     const t = panelTexture({ w: 1024, h: 1024, base: '#2a2430', line: 'rgba(0,0,0,.65)', seed: 77, cells: 12, lights: 500, lightColor: '#ff3c96', grime: 0.4 });
     for (const x of [t.color, t.emissive]) { x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(3, 2); }
@@ -52,24 +52,24 @@ export class BattleshipInterior {
       const l = new THREE.Mesh(new THREE.BoxGeometry(2, 0.5, L), this.lineMat);
       l.position.set(x, FY + 0.3, (Z0 + Z1) / 2); g.add(l);
     }
-    // 奥の巨大砲（動力炉）
+    // 奥の巨大砲（動力炉）。真下を船が通路の入口へ抜けていくので、リングや枠が通り道（y ≈ 0〜8）にかからない高さに置く
     const core = this.core = new THREE.Group();
-    core.position.set(0, 40, Z1 + 25);
+    core.position.set(0, 66, Z1 + 25);
     this.coreMat = new THREE.MeshBasicMaterial({ color: hdr('#ff3c96', 1.5) });
-    this.coreBall = new THREE.Mesh(new THREE.SphereGeometry(26, 48, 32), this.coreMat);
+    this.coreBall = new THREE.Mesh(new THREE.SphereGeometry(22, 48, 32), this.coreMat);
     core.add(this.coreBall);
     this.coreGlow = glowSprite(0xff3c96, 160, 0.55);
     core.add(this.coreGlow);
     this.coreRings = [];
     for (let i = 0; i < 3; i++) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(40 + i * 12, 3, 8, 64), pillarMat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(30 + i * 7, 2.5, 8, 64), pillarMat);
       core.add(ring); this.coreRings.push(ring);
     }
-    // 砲身のような枠
+    // 砲身のような枠（真下に来ないよう 22.5° ずらす）
     for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 60), pillarMat);
-      arm.position.set(Math.cos(a) * 70, Math.sin(a) * 70, 10);
+      const a = ((k + 0.5) / 8) * Math.PI * 2;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(7, 7, 52), pillarMat);
+      arm.position.set(Math.cos(a) * 52, Math.sin(a) * 52, 8);
       arm.lookAt(0, 0, -40);
       core.add(arm);
     }

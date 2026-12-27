@@ -210,6 +210,7 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { settingsPanel.close(); ostPanel.close(); }
     return;
   }
+  if (e.target instanceof HTMLInputElement) return;   // 音量スライダーを操作中
   keys.add(e.key);
   if (e.key === ' ') { e.preventDefault(); togglePause(); }
   if (e.key === 'm' || e.key === 'M') toggleMute();
@@ -275,7 +276,8 @@ const D = {
   // 毎フレーム実行。fn が false を返すか、返り値の stop() で止まる
   every(fn) { const f = (t, dt) => fn(t, dt); updaters.add(f); return { stop: () => updaters.delete(f) }; },
   // 台詞。mode は話者から自動で決める（ずんだもんは船室に立っているあいだは字幕、操縦席に移ってからは他と同じく通信）
-  async say(id, { mode = null, gap = 0.25, face = null, alive = () => true } = {}) {
+  // cue: false で無線の頭の電子音を鳴らさない（不意に割り込んでくる通信）
+  async say(id, { mode = null, gap = 0.25, face = null, cue = true, alive = () => true } = {}) {
     const ln = DATA.lines[id];
     if (!ln) { console.warn('no line', id); return; }
     if (!alive()) return new Promise(() => {});
@@ -283,13 +285,27 @@ const D = {
     const m = mode || (who === 'zundamon' && cabin.guide.visible ? 'subtitle' : 'comm');
     const radio = ln.weak ? 'weak' : who === 'zundamon' ? (m === 'comm' ? 'intercom' : null) : who === 'tsumugi' ? 'intercom' : 'comm';
     const needLevel = !DATA.speakers[who].tachie;
-    const v = await audio.playVoice(ln.audio, { radio, onLevel: needLevel });
+    // 「ピコッ」は通信が開くときだけ（同じ相手が続けて話すときは鳴らさない）
+    const cont = radio === 'comm' && D.lastComm?.who === who && audioNow() - D.lastComm.end < 1.5;
+    const v = await audio.playVoice(ln.audio, { radio, onLevel: needLevel, cue: cue && !cont });
     if (!alive()) { v.stop(); return new Promise(() => {}); }   // 読み込み中に場面が飛ばされた
     D.ui.showLine(id, { mode: m, start: v.start, analyser: v.analyser, face });
     if (who === 'zundamon') { D.guideFace = face || ln.face; D.guideSpeaking = true; }
     await D.wait(v.start + v.duration - audioNow());
+    if (radio === 'comm') D.lastComm = { who, end: audioNow() };
     D.ui.endLine();
     if (who === 'zundamon') D.guideSpeaking = false;
+    if (gap > 0) await D.wait(gap);
+  },
+  // 背後で小さく流す台詞（字幕も通信ウィンドウも出さない。表の会話の後ろで聞こえる独り言など）
+  async mutter(id, { gain = 0.5, gap = 0, alive = () => true } = {}) {
+    const ln = DATA.lines[id];
+    if (!ln) { console.warn('no line', id); return; }
+    if (!alive()) return new Promise(() => {});
+    const radio = ln.who === 'zundamon' || ln.who === 'tsumugi' ? 'intercom' : 'comm';
+    const v = await audio.playVoice(ln.audio, { radio, gain, duck: false, cue: false });
+    if (!alive()) { v.stop(); return new Promise(() => {}); }
+    await D.wait(v.start + v.duration - audioNow());
     if (gap > 0) await D.wait(gap);
   },
   guideFace: 'normal',
@@ -317,16 +333,44 @@ function togglePause() {
   if (paused) audio.ctx.suspend(); else audio.ctx.resume();
   audio.seq.setPaused(paused);
   document.getElementById('btn-pause').textContent = paused ? '▶' : '⏸';
+  if (paused) {
+    const ch = CHAPTERS[D.chapter];
+    document.getElementById('paused-scene').textContent = ch ? `${D.chapter}. ${ch.title}` : '';
+  }
   document.getElementById('paused').classList.toggle('hidden', !paused);
   if (!paused) autoPaused = false;
 }
 function toggleMute() {
   if (!started) return;
   muted = !muted; audio.setMuted(muted);
-  document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
+  updateVolUI();
 }
+// 再生中の音量（YouTube のように、消音ボタンの横のスライダーで全体の音量。設定画面の「全体の音量」と同じ値）
+const volRange = document.getElementById('vol-range');
+function updateVolUI() {
+  const v = settings.master;
+  volRange.value = muted ? 0 : v;
+  document.getElementById('btn-mute').textContent = muted || v === 0 ? '🔇' : v < 34 ? '🔈' : v < 67 ? '🔉' : '🔊';
+}
+volRange.addEventListener('input', () => {
+  if (muted) { muted = false; audio.setMuted(false); }   // 動かしたら消音は解く
+  settingsPanel.set('master', Number(volRange.value));
+});
+volRange.addEventListener('change', () => volRange.blur());   // 矢印キーを見回しに返す
+// タッチでは乗せられないので、ボタンを押したらしばらくスライダーを出しておく
+let volOpenTimer = 0;
+const volBox = document.getElementById('vol');
+const openVol = () => { volBox.classList.add('open'); clearTimeout(volOpenTimer); volOpenTimer = setTimeout(() => volBox.classList.remove('open'), 3500); };
+volBox.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') return;
+  volTapOpens = e.target.id === 'btn-mute' && !volBox.classList.contains('open');
+  openVol();
+});
+updateVolUI();
 document.getElementById('btn-pause').onclick = togglePause;
-document.getElementById('btn-mute').onclick = toggleMute;
+// タッチでは、スライダーが出ていないときのタップはスライダーを出すだけ（出ているときに押すと消音）
+let volTapOpens = false;
+document.getElementById('btn-mute').onclick = () => { if (volTapOpens) { volTapOpens = false; return; } toggleMute(); };
 document.getElementById('btn-center').onclick = () => W.recenter();
 document.getElementById('btn-next').onclick = () => skipScene();
 document.getElementById('btn-prev').onclick = () => backScene();
@@ -339,6 +383,7 @@ const settingsPanel = new SettingsPanel({
   onChange: (s) => {
     settings = s;
     applyVolumes();
+    updateVolUI();
     if (s.quality !== 'auto' && s.quality !== level) applyQuality(s.quality);   // 「自動」に戻したときは今の段階から
   },
   effective: () => level,
@@ -375,6 +420,7 @@ D.scope = () => {
     tween: (dur, fn, ease) => (dead ? never() : guard(D.tween(dur, (k) => { if (!dead) fn(k); }, ease))),
     every: (fn) => (dead ? { stop() {} } : D.every((t, dt) => (dead ? false : fn(t, dt)))),
     say: (id, o = {}) => (dead ? never() : guard(D.say(id, { ...o, alive: () => !dead }))),
+    mutter: (id, o = {}) => (dead ? never() : guard(D.mutter(id, { ...o, alive: () => !dead }))),
   };
   const proxy = new Proxy(D, { get: (t, k) => (k in over ? over[k] : t[k]), set: (t, k, v) => { t[k] = v; return true; } });
   const skipped = new Promise((r) => { skipRes = (to) => { dead = true; r({ to }); }; });

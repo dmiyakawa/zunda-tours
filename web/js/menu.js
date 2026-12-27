@@ -60,6 +60,14 @@ export class SettingsPanel {
 
   changed() { saveSettings(this.s); this.onChange(this.s); this.refresh(); }
 
+  // 画面の外（再生中の音量スライダー）から値を変える
+  set(k, v) {
+    this.s[k] = v;
+    const input = this.el.querySelector(`input[data-k="${k}"]`);
+    if (input) input.value = v;
+    this.changed();
+  }
+
   refresh() {
     for (const k of ['master', 'bgm', 'se', 'voice']) {
       this.el.querySelector(`[data-v="${k}"]`).textContent = `${this.s[k]}%`;
@@ -117,6 +125,7 @@ export class SoundtrackPanel {
   async open() {
     this.el.classList.remove('hidden');
     await this.prepare();
+    this.audio.setListening(true);
     const seq = this.audio.seq;
     seq.loopTracks = this.repeat.checked;
     // 曲の長さ（生成した曲は読み込めたものから）
@@ -137,6 +146,7 @@ export class SoundtrackPanel {
     this.el.classList.add('hidden');
     clearInterval(this.timer);
     this.stop();
+    this.audio.setListening(false, 0.5);   // 曲が消えてから
   }
 
   trackEl() {

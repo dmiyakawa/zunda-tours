@@ -73,6 +73,19 @@ html, body {
   width: 38px; height: 38px; border-radius: 50%; border: 1px solid #6ac; background: rgba(0, 20, 40, .6);
   color: #dff; font-size: 16px; cursor: pointer;
 }
+/* 音量: ふだんはボタンだけ。乗せる（触る）と右にスライダーが伸びる */
+#vol { display: flex; align-items: center; border-radius: 999px; transition: background .2s; }
+#vol input {
+  width: 0; opacity: 0; margin: 0; padding: 0; accent-color: #7cf; cursor: pointer;
+  transition: width .2s, opacity .2s, margin .2s;
+}
+#vol:hover, #vol:focus-within, #vol.open { background: rgba(0, 20, 40, .6); }
+#vol:hover input, #vol:focus-within input, #vol.open input { width: 84px; opacity: 1; margin: 0 12px 0 8px; }
+@media (max-width: 480px) { #vol:hover input, #vol:focus-within input, #vol.open input { width: 64px; margin: 0 10px 0 6px; } }
+@media (max-width: 480px) {   /* 音量のスライダーを出しても収まるように */
+  #hud { right: 8px; gap: 5px; }
+  #hud button { width: 34px; height: 34px; font-size: 15px; }
+}
 #hud .hint { font-size: 12px; color: #9cc; margin-left: 4px; }
 
 /* ---- 開始・終了画面 */
@@ -126,6 +139,11 @@ html, body {
   padding: .45em .8em .45em 1.2em; border-radius: 999px; background: rgba(0, 18, 36, .82); border: 1px solid #6ac;
   font-size: 15px; letter-spacing: .1em;
 }
+#paused { max-width: calc(100vw - 20px); box-sizing: border-box; flex-wrap: wrap; justify-content: center; row-gap: .4em; }
+#paused > * { white-space: nowrap; }
+@media (max-width: 720px) { #paused { top: 62px; } }   /* 狭い画面では右上の操作ボタンの下に */
+#paused-scene { color: #9fd8ff; padding-left: .7em; border-left: 1px solid rgba(102, 170, 204, .5); white-space: nowrap; }
+#paused-scene:empty { display: none; }
 #paused button { font: inherit; font-size: 14px; padding: .3em 1em; border-radius: 999px; border: 1px solid #6ac; background: rgba(20, 60, 90, .7); color: #eff; cursor: pointer; }
 
 /* ---- 設定・サウンドトラック */

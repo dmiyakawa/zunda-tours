@@ -214,28 +214,26 @@ D.ui.fade(<span class="n">1</span>, <span class="n">3</span>);  <span class="c">
 <span class="k">await</span> D.wait(<span class="n">3.1</span>);
 <span class="c">// 暗転のあと: 消え入りそうな通信がひとつだけ届いて、切れる</span>
 <span class="k">await</span> D.wait(<span class="n">0.6</span>);
-A.static(<span class="n">0.5</span>, <span class="n">0.1</span>);  <span class="c">// 砂嵐</span>
-<span class="k">await</span> D.wait(<span class="n">0.5</span>);
-<span class="k">await</span> D.say(<span class="s">'m_help'</span>, { gap: <span class="n">0</span> });  <span class="c">// 「私を……助けて……」</span>
+<span class="k">await</span> D.say(<span class="s">'m_help'</span>, { gap: <span class="n">0</span>, cue: <span class="k">false</span> });  <span class="c">// 「私を……助けて……」。前触れの音なしに、いきなり声が入る</span>
 <span class="k">await</span> D.wait(<span class="n">0.9</span>);
 A.static(<span class="n">0.18</span>, <span class="n">0.12</span>);  <span class="c">// ブツッ</span>
 D.ui.hideDialog();</code></pre>
 
 <p>数字はすべて秒です。演出の調整は、ほとんどがこの数字の書き換えです。たとえば最後の通信は、はじめは暗転が始まってから 5.7 秒後に届いていましたが、
-「1 秒ほど早く」「さらに 1 秒」という意見を受けて 2 回詰め、いまは 3.7 秒後に届きます。</p>
+「1 秒ほど早く」「さらに 1 秒」という意見を受けて 2 回詰め、いまは 3.7 秒後に届きます。
+はじめは砂嵐の音を先に鳴らしてから声を入れていましたが、前触れがないほうが唐突でよいという意見で、いまは声がいきなり入ります。</p>
 
 <div class="tl" aria-label="帰路の最後の時間配分">
   <div class="seg" style="left:0%; width:16%; background:#3d6a2a">待つ</div>
   <div class="seg" style="left:16%; width:24.8%; background:#333c4e">暗転</div>
-  <div class="seg" style="left:45.6%; width:4%; background:#6a5a2a" title="砂嵐"></div>
-  <div class="seg" style="left:49.8%; width:17.4%; background:#7a2a4e">私を……助けて……</div>
-  <div class="seg" style="left:74.4%; width:1.6%; background:#6a5a2a" title="ブツッ"></div>
+  <div class="seg" style="left:45.6%; width:17.4%; background:#7a2a4e">私を……助けて……</div>
+  <div class="seg" style="left:70.2%; width:1.6%; background:#6a5a2a" title="ブツッ"></div>
   <div class="tick" style="left:2%">0</div>
   <div class="tick" style="left:16%">2</div>
   <div class="tick" style="left:45.6%">5.7</div>
-  <div class="tick" style="left:74.4%">9.3</div>
+  <div class="tick" style="left:70.2%">8.8</div>
 </div>
-<p style="font-size:13.5px;color:var(--dim);margin-top:0">「心よりお待ちしているのだ」の言い終わりからの秒数。2 秒後に暗転が始まり、5.7 秒で砂嵐、続いて通信、9.3 秒で「ブツッ」と切れる</p>
+<p style="font-size:13.5px;color:var(--dim);margin-top:0">「心よりお待ちしているのだ」の言い終わりからの秒数。2 秒後に暗転が始まり、5.7 秒でいきなり通信の声が入り、8.8 秒で「ブツッ」と切れる</p>
 
 <h3>途中の章から始められるようにする</h3>
 <p>開始画面で章の名前を押すと、その章から始まります。そのために、各章の <code>setup</code> は「前の章を最後まで見たときと同じ状態」を、その場で作れるようにしてあります。
@@ -319,10 +317,10 @@ D.ui.hideDialog();</code></pre>
   <tr><th>種類</th><th>使う場面</th><th>加工</th></tr>
   <tr><td>その場の声</td><td>出発前、船室に立って話すずんだもん（通信ウィンドウではなく字幕で表示）</td><td>残響を少し足すだけ</td></tr>
   <tr><td>船内通信</td><td>操縦席に移ってからのずんだもん、運航管理のつむぎ</td><td>260〜5200 Hz に絞り、軽く歪ませる</td></tr>
-  <tr><td>無線</td><td>めたん、あんこもん、コバコ</td><td>380〜3600 Hz に絞り、歪みを強め、頭とお尻に短いノイズ</td></tr>
+  <tr><td>無線</td><td>めたん、あんこもん、コバコ</td><td>380〜3600 Hz に絞り、歪みを強める。通信が開くときに「ピコッ」と電子音、終わりに短いノイズ（不意に割り込む通信だけは電子音なしで、いきなり声が入る）</td></tr>
   <tr><td>弱い無線</td><td>最後の通信</td><td>600〜2600 Hz まで絞り、砂嵐を敷いて、声をところどころ途切れさせる</td></tr>
 </table>
-<p>台詞のあいだは BGM の音量を自動で少し下げて、声が埋もれないようにしています。</p>
+<p>台詞のあいだは BGM の音量を自動で少し下げて、声が埋もれないようにしています。捕まった直後の場面だけは、ずんだもんが慌てる声を字幕なしで小さく後ろに流し、その上でめたんが話します（<code>D.mutter</code>）。</p>
 
 <!-- ============================================================ -->
 <h2 id="ride"><span class="no">06</span>船の動かし方</h2>

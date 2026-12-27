@@ -8,21 +8,21 @@
 <link rel="icon" type="image/png" sizes="192x192" href="assets/gen/icon/icon-192.png?v=fc37fae0">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/gen/icon/icon-180.png?v=f9a4e95d">
 <meta name="theme-color" content="#14040e">
-<link rel="stylesheet" href="css/style.css?v=6edc684b">
+<link rel="stylesheet" href="css/style.css?v=561bdc40">
 <script type="importmap">
 {
  "imports": {
   "three": "./vendor/three/three.module.js",
   "three/addons/": "./vendor/three/examples/jsm/",
-  "./js/audio.js": "./js/audio.js?v=24c40d53",
-  "./js/main.js": "./js/main.js?v=bec3004d",
-  "./js/menu.js": "./js/menu.js?v=f8163fe8",
-  "./js/story.js": "./js/story.js?v=1ec784b4",
+  "./js/audio.js": "./js/audio.js?v=bb8b2af6",
+  "./js/main.js": "./js/main.js?v=9db15777",
+  "./js/menu.js": "./js/menu.js?v=8a32a897",
+  "./js/story.js": "./js/story.js?v=98f85933",
   "./js/ui.js": "./js/ui.js?v=2b0bf657",
   "./js/world/cabin.js": "./js/world/cabin.js?v=1fa27e02",
   "./js/world/common.js": "./js/world/common.js?v=a5a16b54",
   "./js/world/effects.js": "./js/world/effects.js?v=b30f1875",
-  "./js/world/escape.js": "./js/world/escape.js?v=d63d9004",
+  "./js/world/escape.js": "./js/world/escape.js?v=cf2336ed",
   "./js/world/hangar.js": "./js/world/hangar.js?v=7c932bb3",
   "./js/world/models.js": "./js/world/models.js?v=7df8bd03",
   "./js/world/ships.js": "./js/world/ships.js?v=aaa3599c",
@@ -32,7 +32,7 @@
  }
 }
 </script>
-<script src="assets/gen/data.js?v=fe654acb"></script>
+<script src="assets/gen/data.js?v=d1c4e876"></script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -63,7 +63,10 @@
 <!-- 操作 -->
 <div id="hud" class="hidden">
   <button id="btn-pause" title="一時停止 (Space)">⏸</button>
-  <button id="btn-mute" title="消音 (M)">🔊</button>
+  <div id="vol">
+    <button id="btn-mute" title="消音 (M)">🔊</button>
+    <input id="vol-range" type="range" min="0" max="100" step="1" title="全体の音量" aria-label="全体の音量">
+  </div>
   <button id="btn-center" title="正面を向く (C)">◎</button>
   <button id="btn-home" title="最初の画面に戻る">⌂</button>
   <button id="btn-prev" title="この場面の最初へ（始まってすぐなら一つ前の場面へ） (B)">⏮</button>
@@ -74,6 +77,7 @@
 <!-- 一時停止中 -->
 <div id="paused" class="hidden">
   <span>一時停止中</span>
+  <span id="paused-scene" title="今の場面"></span>
   <button id="btn-resume">▶ 再開</button>
   <button id="btn-paused-settings">⚙ 設定</button>
 </div>
@@ -150,6 +154,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=bec3004d"></script>
+<script type="module" src="js/main.js?v=9db15777"></script>
 </body>
 </html>

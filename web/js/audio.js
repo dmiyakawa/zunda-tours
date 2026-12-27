@@ -10,6 +10,7 @@ export class Audio {
     this.vol = { master: 1, bgm: 1, se: 1, voice: 1 };   // 設定画面の音量（既定の混ぜ具合に対する倍率）
     this.muted = false;
     this.scene = 1;   // 演出で音楽を一時的に下げる倍率
+    this.listening = false;   // サウンドトラックで曲だけを聴いているとき
   }
 
   // 各系統の音量 = 既定の混ぜ具合 × 設定の倍率
@@ -17,7 +18,8 @@ export class Audio {
     const v = this.vol;
     switch (k) {
       case 'master': return this.muted ? 0 : 0.9 * v.master;
-      case 'bgm': return 0.42 * v.bgm * this.scene;
+      // 本編では台詞と効果音に埋もれるので、曲だけを聴くとき（サウンドトラック）の 1.4 倍
+      case 'bgm': return 0.42 * (this.listening ? 1 : 1.4) * v.bgm * this.scene;
       case 'se': return 0.8 * v.se;
       case 'voice': return 1.15 * v.voice;
     }
@@ -33,6 +35,12 @@ export class Audio {
     this.music.gain.setTargetAtTime(this.level('bgm'), t, 0.05);
     this.sfx.gain.setTargetAtTime(this.level('se'), t, 0.05);
     this.voice.gain.setTargetAtTime(this.level('voice'), t, 0.05);
+  }
+
+  // サウンドトラックを開いている間は、曲だけを聴く音量にする
+  setListening(on, when = 0) {
+    this.listening = on;
+    if (this.music) this.music.gain.setTargetAtTime(this.level('bgm'), this.now + when, 0.05);
   }
 
   // 演出で音楽だけ下げる（k: 倍率, tc: 変化の時間, when: 何秒後から）
@@ -176,12 +184,14 @@ export class Audio {
 
   // ---------------------------------------------------------------- 台詞
   // radio: 'comm'（無線）/ 'intercom'（船内通信）/ null（その場の声）
-  async playVoice(url, { radio = null, onLevel = null } = {}) {
+  // cue: 無線の頭に「ピコッ」と鳴らす（false なら鳴らさず、いきなり声が入る）
+  // gain: 声の大きさの倍率（背後で小さく流す台詞など）。duck: 台詞の間は音楽を下げる
+  async playVoice(url, { radio = null, onLevel = null, cue = true, gain = 1, duck = true } = {}) {
     const buf = await this.load(url);
     const ctx = this.ctx;
     const src = ctx.createBufferSource(); src.buffer = buf;
     let node = src;
-    const out = ctx.createGain(); out.gain.value = 1;
+    const out = ctx.createGain(); out.gain.value = gain;
     if (radio) {
       const weak = radio === 'weak', comm = radio === 'comm' || weak;
       const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = weak ? 600 : comm ? 380 : 260;
@@ -189,7 +199,7 @@ export class Audio {
       const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1800; pk.gain.value = 5; pk.Q.value = 0.8;
       const sh = ctx.createWaveShaper(); sh.curve = softClip(weak ? 3.2 : comm ? 2.2 : 1.4);
       node.connect(hp); hp.connect(pk); pk.connect(sh); sh.connect(lp); node = lp;
-      out.gain.value = 0.95;
+      out.gain.value = 0.95 * gain;
     }
     node.connect(out); out.connect(this.voice);
     const send = ctx.createGain(); send.gain.value = radio ? 0.04 : 0.12;
@@ -198,17 +208,21 @@ export class Audio {
     if (onLevel) {
       analyser = ctx.createAnalyser(); analyser.fftSize = 256; out.connect(analyser);
     }
-    const start = this.now + 0.03;
+    const lead = radio === 'comm' && cue ? 0.17 : 0;   // 「ピコッ」が鳴り終わってから声
+    if (lead) this.commCue();
+    const start = this.now + 0.03 + lead;
     src.start(start);
     // 台詞の間は音楽を下げる
-    this.voicesActive++;
-    this.musicDuck.gain.setTargetAtTime(0.55, start, 0.12);
-    src.onended = () => {
-      if (--this.voicesActive <= 0) { this.voicesActive = 0; this.musicDuck.gain.setTargetAtTime(1, this.now + 0.15, 0.5); }
-    };
+    if (duck) {
+      this.voicesActive++;
+      this.musicDuck.gain.setTargetAtTime(0.55, start, 0.12);
+      src.onended = () => {
+        if (--this.voicesActive <= 0) { this.voicesActive = 0; this.musicDuck.gain.setTargetAtTime(1, this.now + 0.15, 0.5); }
+      };
+    }
     if (radio === 'weak') {   // 電波が弱い: 砂嵐を敷き、声がところどころ途切れる
       const t0 = start, d = buf.duration;
-      this.noise({ dest: this.voice, dur: d + 0.8, gain: 0.05, type: 'bandpass', freq: 2600, q: 0.4, attack: 0.15, when: -0.3 });
+      this.noise({ dest: this.voice, dur: d + 0.8, gain: 0.05, type: 'bandpass', freq: 2600, q: 0.4, attack: 0.06, when: 0 });
       for (let t = 0.25; t < d - 0.2; t += 0.35 + Math.random() * 0.5) {
         const w = 0.04 + Math.random() * 0.09;
         out.gain.setValueAtTime(0.95, t0 + t); out.gain.linearRampToValueAtTime(0.08, t0 + t + 0.015);
@@ -216,9 +230,8 @@ export class Audio {
         this.noise({ dest: this.voice, dur: w + 0.03, gain: 0.09, type: 'bandpass', freq: 2000 + Math.random() * 2000, q: 0.6, when: t0 + t - this.now });
       }
     }
-    if (radio === 'comm') {   // 通信の頭とお尻に短いノイズ
-      this.noise({ dest: this.voice, dur: 0.16, gain: 0.12, type: 'bandpass', freq: 2500, q: 0.7, when: 0 });
-      this.noise({ dest: this.voice, dur: 0.2, gain: 0.1, type: 'bandpass', freq: 2200, q: 0.7, when: buf.duration + 0.03 });
+    if (radio === 'comm') {   // 通信のお尻に短いノイズ（頭は commCue の電子音）
+      this.noise({ dest: this.voice, dur: 0.2, gain: 0.1, type: 'bandpass', freq: 2200, q: 0.7, when: lead + buf.duration + 0.03 });
     }
     this.liveVoices ??= new Set(); this.liveVoices.add(src);
     src.addEventListener('ended', () => this.liveVoices.delete(src));
@@ -231,6 +244,14 @@ export class Audio {
     [[76, 0], [72, 0.45]].forEach(([n, w]) => {
       this.tone({ dest: d, type: 'sine', freq: NOTE(n), dur: 1.6, gain: 0.22, when: w, attack: 0.01 });
       this.tone({ dest: d, type: 'sine', freq: NOTE(n + 12), dur: 0.9, gain: 0.05, when: w, attack: 0.01 });
+    });
+  }
+
+  commCue(when = 0) {   // 通信が開く電子音（ピコッ: 高い音から 4 度下へ、短く 2 つ）
+    const d = this.voice;
+    [[NOTE(99), 0, 0.05], [NOTE(94), 0.065, 0.075]].forEach(([f, w, dur]) => {
+      this.tone({ dest: d, type: 'sine', freq: f, dur, gain: 0.075, when: when + w, attack: 0.002 });
+      this.tone({ dest: d, type: 'square', freq: f, dur: dur * 0.8, gain: 0.01, when: when + w, attack: 0.002 });
     });
   }
 

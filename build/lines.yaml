@@ -206,8 +206,8 @@ lines:
   - id: m_name
     who: metan
     face: serious
-    text: 私は漆黒のめたん……すべての人類を滅ぼすもの……
-    say: 私は、しっこくのめたん……すべての人類を、滅ぼすもの……
+    text: 私は漆黒のめたん……人類を、新たなステージへ導くもの……
+    say: 私は、しっこくのめたん……人類を、新たなステージへ、みちびくもの……
   - id: z_fire
     who: zundamon
     face: surprised
@@ -324,28 +324,57 @@ lines:
     who: metan
     text: ふふふ……ここが、あなたたちの旅の終着駅よ。
 
-  # ---- 第7章 絶体絶命（急に止められたあと、半分パニックで小声のまま四苦八苦する）
-  - id: z_stuck1
+  # ---- 第7章 絶体絶命（急に止められる → ずんだもんの四苦八苦は背後で小さく流れ、表ではめたんが捕まえたわけを話す）
+  - id: z_stuck
     who: zundamon
     face: troubled
     style: namidame
-    text: と、止まっちゃったのだ……。エンジン再始動……かからないのだ！
+    text: と、止まっちゃったのだ……
+    speed: 1.15
+    volume: 0.75
+  # 背後（字幕なし。story.js の D.mutter で小さく流す）
+  - id: z_stuck_engine
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: エンジン再始動……！ ……かからないのだ！
+    say: エンジン、さいしどう……！ ……かからないのだ！
     speed: 1.2
-    volume: 0.7
-  - id: z_stuck2
+  - id: z_stuck_lever
     who: zundamon
     face: troubled
     style: namidame
-    text: えっと、非常用のレバーは……これ？ これなのだ？ うう、反応しないのだー……
-    speed: 1.25
-    volume: 0.7
-  - id: z_stuck3
+    text: 非常用レバー……これ？ これなのだ？ えいっ、えいっ……うう……
+    say: ひじょうようレバー……これ？ これなのだ？ えいっ、えいっ……うう……
+    speed: 1.2
+  - id: z_stuck_move
+    who: zundamon
+    face: troubled
+    style: namidame
+    text: 動くのだ、ずんだ号ー……
+    speed: 1.1
+  - id: z_stuck_glow
     who: zundamon
     face: surprised
     style: namidame
     text: ……な、なんか、前のほうが光ってるのだ……
     speed: 1.1
-    volume: 0.7
+  # 表（めたん）
+  - id: m_calm
+    who: metan
+    text: ……もがかなくていいわ。
+  - id: m_notkill
+    who: metan
+    text: 安心して。命までは、取らないわ。
+    say: 安心して。いのちまでは、取らないわ。
+  - id: m_wake
+    who: metan
+    text: 目が覚めたら、あなたたちも、こちら側よ。
+    say: 目が覚めたら、あなたたちも、こちらがわよ。
+  - id: m_bright
+    who: metan
+    face: serious
+    text: まぶしいのは、ほんの一瞬。……私も、そうだった。
   - id: z_scream
     who: zundamon
     face: surprised
@@ -353,7 +382,7 @@ lines:
     text: うわーーーーーーっ！！
     say: うわああああああああっ！
     speed: 0.9
-    volume: 0.95
+    volume: 0.85
 
   # ---- 第8章 救出
   - id: k_trust

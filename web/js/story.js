@@ -721,7 +721,6 @@ export const CHAPTERS = [
       const circle = orbit(D, ride, () => bs.position, 1300);
       W.shake.base = 0.12;
       D.ui.alert(false);
-      A.static(0.6, 0.3);
       await D.wait(0.7);
       await D.say('m_hello', { gap: 0.5 });
       await D.say('m_name', { gap: 0.2 });
@@ -1042,9 +1041,7 @@ export const CHAPTERS = [
       }, easeInOut);
       faceToward(D, ride, () => bs.localToWorld(bs.userData.mouthPos.clone()), 5);
       W.guideView(0, 0, 0.8);   // 正面の戦艦へ（どこを向いていても）
-      await D.wait(3.0);
-      A.static(0.6, 0.3);
-      await D.wait(0.6);
+      await D.wait(3.6);
       await D.say('m_beam', { gap: 0 });
     },
   },
@@ -1201,17 +1198,33 @@ export const CHAPTERS = [
       // ここからは小声で四苦八苦（音楽も少し下げる）
       A.musicScene(0.6, 0.8);
       await D.wait(1.2);
-      await D.say('z_stuck1', { gap: 0.5 });
-      // 砲のチャージ（四苦八苦しているうちに、前の砲が光りだす）
-      const CH = DATA(D, 'z_stuck2').duration + 0.5 + DATA(D, 'z_stuck3').duration + 0.4;
-      A.charge(CH + 2.9);
-      D.tween(CH + 2.9, (k) => {
+      await D.say('z_stuck', { gap: 0.3 });
+      // ずんだもんの四苦八苦は背後で小さく続き、その上でめたんが話す
+      const BG = 0.42;
+      const bgEnd = D.t + 0.5 + ['z_stuck_engine', 'z_stuck_lever', 'z_stuck_move'].reduce((a, id) => a + DATA(D, id).duration + 0.03, 0) + 0.5 + 0.6;
+      const bg = (async () => {
+        await D.wait(0.5);
+        await D.mutter('z_stuck_engine', { gain: BG, gap: 0.5 });
+        await D.mutter('z_stuck_lever', { gain: BG, gap: 0.6 });
+        await D.mutter('z_stuck_move', { gain: BG });
+      })();
+      await D.wait(2.4);
+      await D.say('m_calm', { gap: 0.7 });
+      await D.say('m_notkill', { gap: 0.5 });
+      // 砲のチャージ（前の砲が光りだす）。悲鳴が終わるところで満ちる
+      const glowAt = Math.max(DATA(D, 'm_wake').duration + 0.4, bgEnd - D.t) + 0.3;
+      const CH = glowAt + DATA(D, 'z_stuck_glow').duration + 0.03 + 0.3 + DATA(D, 'm_bright').duration + 0.2 + 0.5 + DATA(D, 'z_scream').duration;
+      A.charge(CH);
+      D.tween(CH, (k) => {
         charge = k; W.shake.base = 0.05 + k * 0.95; W.fxPass.uniforms.tintAmount.value = k * 0.25; W.fxPass.uniforms.tint.value.set(1, 0.3, 0.6);
         setCenter(D, W.interior.core.getWorldPosition(V()));
         W.fxPass.uniforms.zoom.value = 0.14 * k; W.fxPass.uniforms.speedLines.value = 0.8 * k;
       }, easeIn);
-      await D.say('z_stuck2', { gap: 0.5 });
-      await D.say('z_stuck3', { gap: 0.4 });
+      await D.say('m_wake', { gap: 0.4 });
+      await bg;
+      await D.wait(0.3);
+      await D.mutter('z_stuck_glow', { gain: 0.62, gap: 0.3 });   // これだけは少しはっきり（光が来るのを知らせる）
+      await D.say('m_bright', { gap: 0.5 });
       A.seq.stop(0.5);
       await D.say('z_scream', { gap: 0 });
       A.musicScene(1, 0.5, 1);
@@ -1253,10 +1266,8 @@ export const CHAPTERS = [
       A.seq.stop(0.1);
       await D.wait(1.5);
       A.heartbeat(3, 1.1, 1.6);
-      await D.wait(3.6);
-      A.static(0.8, 0.3);
-      await D.wait(0.9);
-      await D.say('k_trust', { gap: 0.9 });   // 顔は影（誰かが助けに来た）
+      await D.wait(4.3);
+      await D.say('k_trust', { gap: 0.9, cue: false });   // 前触れなしに割り込んでくる。顔は影（誰かが助けに来た）
       // コバコの「配達」で動力炉が爆発
       A.explosion(3);
       A.explosion(2, 0.4, -0.5);
@@ -1651,9 +1662,7 @@ export const CHAPTERS = [
       D.ui.hideDialog();
       // 暗転のあと: 消え入りそうな通信がひとつだけ届いて、切れる
       await D.wait(0.6);
-      A.static(0.5, 0.1);
-      await D.wait(0.5);
-      await D.say('m_help', { gap: 0 });
+      await D.say('m_help', { gap: 0, cue: false });   // 前触れなしに、いきなり声が入る
       await D.wait(0.9);
       A.static(0.18, 0.12);   // ブツッ
       D.ui.hideDialog();
