@@ -45,7 +45,7 @@ export function setupFighter(gltf, { csm, anisotropy = 8 } = {}) {
       m.onBeforeCompile = (sh, r) => {
         prev?.call(m, sh, r);
         sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
-          'float lum_ = dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(.3,.59,.11));\ndiffuseColor.a = clamp(opacity + lum_ * .9 + .5 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.), 0., 1.);\n#include <opaque_fragment>');
+          'float lum_ = dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(.3,.59,.11));\ndiffuseColor.a = clamp(opacity + lum_ * .9 + .5 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.), 0., 1.);\nvec3 rf_ = reflect(-normalize(vViewPosition), normal); float st_ = smoothstep(.09, .0, abs(rf_.y - .62)) + .5 * smoothstep(.03, .0, abs(rf_.y - .42)); outgoingLight += vec3(.75, .9, .85) * st_ * .5; diffuseColor.a = clamp(diffuseColor.a + st_ * .4, 0., 1.);\n#include <opaque_fragment>');
       };
       m.customProgramCacheKey = () => 'canopy';
     }
@@ -62,8 +62,8 @@ export function setupFighter(gltf, { csm, anisotropy = 8 } = {}) {
       const f = new THREE.Mesh(g, m); f.renderOrder = 6;
       parts[k].add(f); flames.push(m);
     };
-    mk(0.03, 0.25, 3.6, 0xf2ffe6, 0x7dff5a);
-    mk(0.08, 0.30, 5.0, 0x7dff5a, 0x1f8f3a);
+    mk(0.25, 0.05, 3.6, 0xf2ffe6, 0x7dff5a);
+    mk(0.29, 0.10, 5.0, 0x7dff5a, 0x1f8f3a);
   }
   const wings = [['RU', 1], ['LU', -1], ['RD', -1], ['LD', 1]].map(([n, s]) => [parts['wing_' + n], s]);
   return {

@@ -179,7 +179,7 @@ class Chart:
         st = lfilter([1.0], [1.0, -q], src[:, ::-1] if flow > 0 else src, axis=1).astype(np.float32)
         st = gaussian_filter(st[:, ::-1] if flow > 0 else st, (1.2, 0)) / 14
         self.col *= (1 - np.clip(st, 0, 1) * 0.22 * streak)[..., None]
-        self.col *= (0.84 + 0.24 * n1 + 0.05 * n2)[..., None]
+        self.col *= (0.76 + 0.36 * n1 + 0.06 * n2)[..., None]
         self.r += (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.10 + 0.1 * near
         # 溝そのもの
         self.col *= (1 - 0.6 * g)[..., None]
@@ -231,7 +231,6 @@ def fuselage():
         c.text("RESCUE", *q(2.15, 0.07), 0.22, (0.92, 0.93, 0.88), rot=rot)
         c.text("ずんだもん", *q(2.38, 0.47), 0.145, (0.05, 0.16, 0.06), FONT, rot, 1.0)
         c.text("枝豆燃料 注入口", *q(3.8, -0.42), 0.06, DARK, FONT, rot)
-        c.text("非常時 ここを引く", *q(2.25, -0.10), 0.055, (0.95, 0.9, 0.7), FONT, rot)
         c.emblem(*q(3.35, 0.10), 0.16, 0 if sgn > 0 else np.pi)
         tri = c.poly([q(1.72, 0.40), q(1.90, 0.40), q(1.81, 0.55)])
         c.paint(tri, ORANGE, 0.5)

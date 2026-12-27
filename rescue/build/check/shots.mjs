@@ -27,7 +27,7 @@ if (sel === 'perf') {
     await p.waitForTimeout(4500); console.log(v, JSON.stringify(await p.evaluate(() => PROTO.report())));
   }
 } else for (const [n, o] of Object.entries(S)) if (sel === 'all' || sel.split(',').some((x) => n.startsWith(x))) {
-  await p.evaluate((o) => { PROTO.shot(o); PROTO.shot(o); }, o);
+  await p.evaluate(([o, x]) => { if (x) eval(x); PROTO.shot(o); PROTO.shot(o); }, [o, process.env.EVAL]);
   const d = await p.evaluate((o) => { PROTO.shot(o); return PROTO.renderer.domElement.toDataURL('image/jpeg', 0.92); }, o);
   fs.writeFileSync(`${out}/${n}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
 }

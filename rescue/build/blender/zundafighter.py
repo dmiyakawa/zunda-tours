@@ -175,7 +175,7 @@ for sx in (-1, 1):                                        # 縁のレール
     pts = [(sx * (can(y)[1] + 0.004), y, can(y)[0] + 0.012) for y in np.linspace(-0.1, 3.16, 14)]
     hull.append(plain(K.pipe("rail", pts, 0.026, HULL, 12), "mech"))
 
-hull.append(plain(K.pipe("roof", [(0, y, can(y)[0] + can(y)[1 + 1] + 0.004) for y in np.linspace(-0.05, 1.97, 9)], 0.016, HULL, 10), "mech"))
+roof = (plain(K.pipe("roof", [(0, y, can(y)[0] + can(y)[1 + 1] + 0.004) for y in np.linspace(-0.05, 1.97, 9)], 0.016, HULL, 10), "mech"))
 # ------------------------------------------------------------------ 操縦席の中
 hull += [plain(K.box("seat", (0.52, 0.14, 0.86), (0, 0.30, 0.24), HULL, (-0.22, 0, 0), 0.05, 3), "dark"),
          plain(K.box("headrest", (0.34, 0.13, 0.24), (0, 0.14, 0.76), HULL, (-0.12, 0, 0), 0.05, 3), "mech"),
@@ -225,7 +225,7 @@ def lip():
 li = lip()
 K.boxuv(li, CHARTS["p_dark"], PLAIN_PPM, ATLAS)
 right = [nac, li]
-right.append(plain(K.box("duct", (0.74, 0.03, 0.96), (NX - 0.05, -0.32, NZ), HULL, bevel=0), "dark"))
+right.append(plain(K.box("duct", (0.68, 0.03, 0.80), (NX - 0.05, -0.32, NZ), HULL, bevel=0), "dark"))
 right.append(plain(K.tube("fan", [(0.05, 0.02), (-0.05, 0.10), (-0.2, 0.13), (-0.21, 0.40)], (NX - 0.05, -0.25, NZ), HULL), "mech"))
 for k in range(14):
     a = 2 * math.pi * k / 14
@@ -234,10 +234,9 @@ for dz in (-0.14, 0.14):                                  # 吸気口の仕切�
     right.append(plain(K.box("vane", (0.64, 0.42, 0.022), (NX - 0.05, 0.98 + 0.42 * dz, NZ + dz), HULL, bevel=0.009), "mech"))
 # 胴体とのあいだを埋める段付きの部材
 right.append(plain(K.box("web", (0.40, 4.6, 0.52), (0.86, -1.75, 0.02), HULL, bevel=0.06, seg=3), "mech"))
-right.append(plain(K.box("web2", (0.34, 1.6, 0.10), (0.84, -2.4, 0.42), HULL, (0, 0.18, 0), 0.03, 3), "white"))
+right.append(plain(K.box("web2", (0.34, 1.6, 0.10), (0.80, -2.4, 0.33), HULL, (0, 0.18, 0), 0.03, 3), "white"))
 for k in range(6):
-    right.append(plain(K.box("rib", (0.22, 0.06, 0.09), (0.83, -1.25 + 0.22 * k, 0.33), HULL, bevel=0.015), "mech"))
-right.append(plain(K.pipe("hose", [(0.80, 0.35, 0.30), (0.88, -0.1, 0.36), (0.80, -0.7, 0.36), (0.86, -1.4, 0.40)], 0.03, HULL), "dark"))
+    right.append(plain(K.box("rib", (0.22, 0.06, 0.09), (0.83, -1.25 + 0.22 * k, 0.25), HULL, bevel=0.015), "mech"))
 
 # 噴射口: 外の筒 → 花びら 18 枚 → 内側の奥に光る円盤
 right.append(plain(K.tube("collar", [(-4.52, 0.375), (-4.62, 0.405), (-4.74, 0.405), (-4.80, 0.385), (-4.80, 0.33), (-4.5, 0.33)], (NX, 0, NZ), HULL, 48), "mech"))
@@ -259,8 +258,11 @@ glowR = K.tube("glow", [(-4.62, 0.001), (-4.60, 0.16), (-4.60, 0.315)], (NX, 0, 
 
 # 翼の軸になる円筒
 right.append(plain(K.tube("hinge", [(-2.75, 0.195), (0.55, 0.195)], (1.60, 0, 0), HULL, 40), "mech"))
-right.append(plain(K.tube("hingeF", [(0.40, 0.19), (0.42, 0.235), (0.60, 0.235), (0.85, 0.205), (1.10, 0.145), (1.28, 0.075), (1.36, 0.003)], (1.60, 0, 0), HULL, 40), "white"))
-right.append(plain(K.tube("hingeB", [(-3.55, 0.003), (-3.45, 0.075), (-3.2, 0.155), (-2.9, 0.225), (-2.72, 0.235), (-2.70, 0.19)], (1.60, 0, 0), HULL, 40), "white"))
+right.append(plain(K.tube("hingeF", [(0.40, 0.005), (0.40, 0.19), (0.42, 0.235), (0.60, 0.235), (0.85, 0.205), (1.10, 0.145), (1.28, 0.075), (1.36, 0.003)], (1.60, 0, 0), HULL, 40), "white"))
+right.append(plain(K.tube("hingeB", [(-3.55, 0.003), (-3.45, 0.075), (-3.2, 0.155), (-2.9, 0.225), (-2.72, 0.235), (-2.70, 0.19), (-2.70, 0.005)], (1.60, 0, 0), HULL, 40), "white"))
+for y in (0.52, 0.86, -2.84):                            # 覆いの継ぎ目に暗い帯
+    r = 0.24 if y != 0.86 else 0.21
+    right.append(plain(K.tube("seam", [(y - 0.028, r - 0.05), (y - 0.025, r), (y + 0.025, r - 0.004), (y + 0.028, r - 0.05)], (1.60, 0, 0), HULL, 40), "mech"))
 for y in (-2.1, -1.1, -0.1):
     right.append(plain(K.tube("band", [(y - 0.07, 0.19), (y - 0.06, 0.222), (y + 0.06, 0.222), (y + 0.07, 0.19)], (1.60, 0, 0), HULL, 32), "mech"))
 
@@ -300,13 +302,6 @@ for s in np.concatenate([np.linspace(0, 0.9, 8), np.linspace(1.0, 1.25, 5), np.l
     st.append((s, L, -2.7 - 0.25 * s / 4.3, 0.25 - 0.15 * s / 4.3))
 WX, WZ = 1.62, 0.135
 wing = [surf("wing", "wt", "wb", st, lambda s, t, y: (WX + s, y, WZ + t), (0, WING["span"]), (WING["y_te"], WING["y_le"]))]
-P = []
-for y in np.linspace(0.38, -2.66, 40):                    # 軸から翼へ、断面がなだらかに薄くなる覆い
-    k = float(K.pchip([-2.66, -2.3, -1.2, -0.2, 0.38], [0.35, 0.85, 1.0, 0.9, 0.30], y))
-    P.append([(WX + 0.10 + 0.46 * k * (abs(math.cos(t)) ** 0.9) * math.copysign(1, math.cos(t)), y, WZ + 0.155 * (0.75 + 0.25 * k) * math.sin(t) * (1 - 0.45 * max(0, math.cos(t)))) for t in np.linspace(0, 2 * math.pi, 40, endpoint=False)])
-fair = K.grid("fairing", P, HULL, cap0=True, cap1=True)
-K.fix_normals(fair)
-wing.append(plain(fair, "white"))
 for s in (0.75, 2.07, 3.45):                              # 動翼の駆動部のふくらみ
     y = -2.72 - 0.06 * s + 0.62
     wing.append(plain(K.sphere("act", 1, (WX + s, y, WZ + 0.045), HULL, (0.055, 0.42, 0.075), 20, 12), "white"))
@@ -347,14 +342,14 @@ hull.append(plain(K.tube("domering", [(-0.03, 0.16), (-0.03, 0.20), (0.02, 0.20)
 hull.append(plain(K.box("antenna", (0.018, 0.30, 0.34), (0, -1.5, on_deck(0, -1.5) + 0.12), HULL, (0.35, 0, 0), 0.007, 2, (1, 0.45)), "white"))
 hull.append(plain(K.tube("pitot", [(6.95, 0.02), (7.2, 0.016), (7.75, 0.009), (7.76, 0.001)], (0, 0, -0.205), HULL, 12), "mech"))
 hull.append(plain(K.sphere("sensor", 0.15, (0, 4.3, -0.42), HULL, (1, 1.2, 0.9)), "dark"))
-hull.append(plain(K.box("tailplate", (0.74, 0.12, 0.36), (0, -5.07, 0.08), HULL, bevel=0.05, seg=3), "mech"))
+hull.append(plain(K.box("tailplate", (0.78, 0.12, 0.40), (0, -5.06, 0.085), HULL, bevel=0.05, seg=3), "mech"))
 for k, x in enumerate((-0.36, -0.12, 0.12, 0.36)):
     hull.append(plain(K.tube("rcs", [(-5.10, 0.060), (-5.24, 0.072), (-5.24, 0.055), (-5.14, 0.04)], (x * 0.75, 0, 0.14 if k in (0, 3) else 0.02), HULL, 20), "dark"))
 for sx in (-1, 1):
     hull.append(plain(K.pipe("deckpipe", [(sx * 0.56, y, on_deck(sx * 0.56, y) + (0.045 if -4.0 < y < -0.6 else -0.05)) for y in (-0.5, -0.7, -1.4, -2.2, -3.0, -3.8, -4.1)], 0.035, HULL), "mech"))
     for y in (-1.0, -2.2, -3.4):
         hull.append(plain(K.box("clamp", (0.13, 0.08, 0.10), (sx * 0.56, y, on_deck(sx * 0.56, y)), HULL, bevel=0.02), "dark"))
-    hull.append(plain(K.box("cheek", (0.10, 0.75, 0.20), (sx * 0.60, 2.2, -0.34), HULL, (0, -sx * 0.5, sx * 0.08), 0.04, 3, (0.6, 0.85)), "white"))
+    hull.append(plain(K.box("cheek", (0.10, 0.75, 0.20), (sx * 0.52, 2.2, -0.33), HULL, (0, -sx * 0.5, sx * 0.08), 0.04, 3, (0.6, 0.85)), "white"))
 
 # ------------------------------------------------------------------ 操縦士（ずんだもん）
 HY, HZ, HR = 0.72, 0.88, 0.225
@@ -448,7 +443,8 @@ if not NOAO:
     for n, (x, y, w, h) in CHARTS.items():
         if n.startswith("p_"):
             a[ATLAS - y - h:ATLAS - y, x:x + w] = 0.92
-    a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5
+    for d in (1, 2, 3):                                   # 焼いた粒をならす
+        a = (a + np.roll(a, d, 0) + np.roll(a, -d, 0) + np.roll(a, d, 1) + np.roll(a, -d, 1)) / 5
     rm[..., 0] = np.clip(a * 1.12, 0, 1)
 orm.pixels.foreach_set(rm.ravel())
 orm.pack()
@@ -459,7 +455,7 @@ K.pbr(HULL, img("color"), img("normal"), orm)
 
 root = K.empty("zundafighter", (0, 0, 0))
 main = K.join([bodyC, bodyR, bodyL], "body")
-for o in (main, glass, hud, pilotm, pilotb, K.join([glowR, glowL], "engine_glow"), K.join(screens, "screens")):
+for o in (main, roof, glass, hud, pilotm, pilotb, K.join([glowR, glowL], "engine_glow"), K.join(screens, "screens")):
     o.parent = root
 for o, n, sx, sz in ((wRU, "RU", 1, 1), (wLU, "LU", -1, 1), (wRD, "RD", 1, -1), (wLD, "LD", -1, -1)):
     piv = K.empty("wing_" + n, (sx * 1.60, 0, 0), root)

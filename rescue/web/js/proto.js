@@ -108,7 +108,7 @@ function place(t) {
   ship.root.updateMatrixWorld(true);
   if (v === 'cockpit') {
     ship.parts.eye.getWorldPosition(camera.position);
-    camera.quaternion.copy(ship.root.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - 0.05, yaw, 0, 'YXZ')));
+    camera.quaternion.copy(ship.root.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - 0.13, yaw, 0, 'YXZ')));
     camera.fov = 72; camera.near = 0.05;
   } else if (studio) {
     const { a, b, r } = orbit;
@@ -121,6 +121,7 @@ function place(t) {
   }
   const shake = studio ? 0 : 0.0016;
   camera.rotateX(noise(t * 9, 1) * shake); camera.rotateY(noise(t * 8, 5) * shake);
+  for (const n of ['canopy', 'roof', 'hud']) ship.parts[n].visible = v !== 'cockpit';
   ship.parts.pilot_head.visible = v !== 'cockpit';
   sky.position.copy(camera.position);
   camera.updateProjectionMatrix(); camera.updateMatrixWorld();
