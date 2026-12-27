@@ -2,7 +2,7 @@
 
 [ずんだツアーズ](https://github.com/dmiyakawa/zunda-tours)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
 
-今あるのは、試作 A（機体と溝）、全台詞の音声、全場面をつないだ動く絵コンテ（段階 C、約 12 分半）。
+今あるのは、試作 A（機体と溝）、全台詞の音声、全場面をつないだ動く絵コンテ（段階 C、約 13 分半）。
 
 ## 動かし方
 
@@ -12,6 +12,7 @@ uv run build/paint_fighter.py                           # 機体のテクスチ�
 uv run build/paint_surface.py                           # あんこスター表面のテクスチャ → .local/tex/
 blender -b --factory-startup -P build/blender/zundafighter.py   # → web/assets/gen/models/（git 管理外）
 blender -b --factory-startup -P build/blender/trench.py
+blender -b --factory-startup -P build/blender/ankoswarm.py     # あんファイターと羊羹形の巡洋艦
 python3 -m http.server 8766 --bind 127.0.0.1 -d web     # http://127.0.0.1:8766/
 ```
 
@@ -26,8 +27,10 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 | `build/paint_surface.py` | あんこスター表面の、20m で繰り返すテクスチャ |
 | `build/blender/kit.py` | 形づくりの共通部品（断面を並べた曲面、面取りした箱、管、AO の焼き込み、書き出し） |
 | `build/blender/zundafighter.py` | ずんだもん機。翼 4 枚は `wing_*` を Y 軸まわりに回して開閉する |
+| `build/blender/ankoswarm.py` | 敵の量産機（餅に餡を被せた胴と、桃色の枠の板翼）と巡洋艦 |
 | `build/blender/trench.py` | 溝の部品 12 種（床 3・壁 4・地表 3・橋・砲塔）。AO は頂点色 |
 | `web/js/` | `proto.js` 試作ページ、`fighter.js` 機体の仕上げ、`trench.js` 溝の並べ方、`env.js` 映り込み |
+| `build/check/stage.mjs` | 模型と舞台を好きな角度で撮る（`node build/check/stage.mjs 出力先 スクリプト.js`） |
 | `build/check/shots.mjs` | 実 GPU のヘッドレス Chrome で撮影（`node build/check/shots.mjs 出力先 all`）と速度の計測（`… perf`）。Playwright の場所は環境変数 `PLAYWRIGHT` |
 
 ## 確認用の URL パラメータ
@@ -37,7 +40,7 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 ## 台本と配役（段階 B）
 
 - 台本は `build/lines.yaml`。人が読む形は `build/build_script_md.py`、声・顔・台本の確認ページは `build/build_casting.py`（`web/assets/gen/casting/`）
-- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。変わった行だけ作り直す）。モブの声は `build/voices/*.wav` を参照音声にしてそろえる
+- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。Irodori の分は `uv run --with gradio_client` で動かす。変わった行だけ作り直す）。モブの声は `build/voices/*.wav` を参照音声にしてそろえる
 - 候補作り: `build/voice_try.py`（Irodori-TTS）、`build/face_try.py`（ComfyUI、ポート 8199）。立ち絵は `build/build_tachie.py`
 
 ## 動く絵コンテ（段階 C）
@@ -67,8 +70,8 @@ uv run build/build_film.py          # 台詞の音声の長さと build/timing.y
 - `web/js/film.js` 再生・字幕・通信の顔（眠るめたんの乱れた通信も）、`web/js/kit.js` 描画の土台・機体・舞台・弾と爆発・カメラ、`web/js/audio.js` 音（前作のものに頭出しと振り切れ止めを足した）
 - 場面: `web/js/battle.js` 0〜6、`web/js/core.js` 7・8、`web/js/escape.js` 10、`web/js/scenes.js` 9・11・12 と結線
 - `web/js/flight.js` 飛び方。道筋を「速さ・旋回・宙返り・高さ」で決め（`pilot`）、機首の向きと傾きは道筋から計算する（`attitude`）。向きを手で決めない。`web/js/works.js` 配管の森と表面の塔。道筋を渡すと、その周りを空けて並べる
-- 仮のもの: 敵機・戦艦・遊覧船・コバコの船は前作のモデル、曲は前作の曲、配管の森・塔・コアは単純な形の組み合わせ、モブの顔は動かない
+- 仮のもの: 戦艦・あんこもん機・遊覧船・コバコの船は前作のモデル（あんこもん機は塗り替え）、曲は前作の曲、配管の森・塔・コアは単純な形の組み合わせ、モブの顔は動かない
 - 宣伝の曲 `web/assets/gen/local/shuffle_shuffle.mp3` は OpenTracks の「shuffle shuffle」。音源のままの配布は禁止なので、このリポジトリにも公開先にも置かない。公開するときは、台詞と混ぜて加工した 1 本の音声にする
 - 点検: `node build/check/film.mjs 出力先 sheet s04,s05 3`（3 秒ごとに撮影）、`… at 12.5,40`、`… run 開始秒 秒数`（1080p のコマ時間）。`build/check/tile.sh フォルダ 出力.jpg 4` で一覧に並べる
 - 飛び方の点検: `node build/check/film.mjs 出力先 flight s03,s04`（画面に映っている間の、機首と進む向きのずれ・旋回半径・傾く速さ・速さ・高さ）。場面を分けて 4 本まで同時に走らせてよい
-- 音の点検: `node build/check/film_audio.mjs 記録.json 開始秒 秒数` で実時間に鳴らし、`python3 build/check/film_audio_report.py 記録.json` で曲の切り替え・頭出し・音量を見る。WSL では音声出力が時々止まり、曲と声が固まって映像だけ進む（発振器だけのページも同じ時刻に止まるので、この作品の不具合ではない。`build/check/audio_stall.mjs` で見分ける）。「頭出しずれ」が多い区間は測り直す
+- 音の点検: `node build/check/film_audio.mjs 記録.json 開始秒 秒数` で実時間に鳴らし、`python3 build/check/film_audio_report.py 記録.json` で曲の切り替え・頭出し・音量を見る。WSL で音を実際に鳴らすと、音声出力が時々止まって曲と声が固まる（`build/check/audio_stall.mjs` で見分ける）。そのため、この点検は音の出口を切って測る。2 本まで同時に走らせてよい

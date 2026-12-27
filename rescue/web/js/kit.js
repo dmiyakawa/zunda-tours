@@ -21,20 +21,22 @@ export const { clamp, lerp } = THREE.MathUtils;
 export const ss = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);          // a→b で 0→1
 export const hash = (i, k = 0) => { const x = Math.sin(i * 91.7 + k * 47.3 + 1.3) * 24634.63; return x - Math.floor(x); };
 export const wob = (t, k = 0) => Math.sin(t * 0.9 + k) * 0.6 + Math.sin(t * 1.7 + k * 2.3) * 0.4;
+// 周期の見えないゆるい揺れ（-1..1）。割り切れない四つの速さを重ねる
+export const drift = (t, k = 0) => 0.46 * Math.sin(t * 0.311 + k * 1.7) + 0.30 * Math.sin(t * 0.537 + k * 4.1 + 1) + 0.17 * Math.sin(t * 0.893 + k * 7.3 + 2) + 0.07 * Math.sin(t * 1.47 + k * 2.9);
 const UP = V(0, 1, 0), TAU = Math.PI * 2;
 
 // 板の継ぎ目と小さな灯りの柄（仮の舞台に使い回す）
-function panelTex(base, line, lights, seed = 1, n = 1024, hard = 1) {
+function panelTex(base, line, lights, seed = 1, n = 1024, hard = 1, tints = null) {
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; };
   const [a, g] = mk(), [b, e] = mk(); g.fillStyle = base; g.fillRect(0, 0, n, n); e.fillStyle = '#000'; e.fillRect(0, 0, n, n);
   let q = seed * 1000; const r = () => hash(q++, seed);
-  const cut = (x, y, w, h, d) => {
-    if (d > 0 && Math.max(w, h) > 40 && r() > 0.12) { if (w > h) { const k = Math.round(w * (0.3 + r() * 0.4)); cut(x, y, k, h, d - 1); cut(x + k, y, w - k, h, d - 1); } else { const k = Math.round(h * (0.3 + r() * 0.4)); cut(x, y, w, k, d - 1); cut(x, y + k, w, h - k, d - 1); } return; }
+  const cut = (x, y, w, h, d, tint = null) => { if (tints && d === 8) { tint = r() < 0.5 ? tints[Math.floor(r() * tints.length)] : null; if (tint) { g.globalAlpha = 0.5 + 0.4 * r(); g.fillStyle = tint; g.fillRect(x, y, w, h); g.globalAlpha = 1; } }
+    if (d > 0 && Math.max(w, h) > 40 && (r() > 0.12 || (tints && d > 4))) { if (w > h) { const k = Math.round(w * (0.3 + r() * 0.4)); cut(x, y, k, h, d - 1, tint); cut(x + k, y, w - k, h, d - 1, tint); } else { const k = Math.round(h * (0.3 + r() * 0.4)); cut(x, y, w, k, d - 1, tint); cut(x, y + k, w, h - k, d - 1, tint); } return; }
     const s = r(); g.fillStyle = s > 0.5 ? `rgba(255,235,220,${(s - 0.5) * 0.22 * hard})` : `rgba(0,0,0,${Math.min(0.75, (0.5 - s) * 0.6 * hard)})`; g.fillRect(x, y, w, h); g.strokeStyle = line; g.lineWidth = 3; g.strokeRect(x, y, w, h);
     if (r() > 0.5) for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + r() * w * 0.8, y + r() * h * 0.8, 6 + r() * 20, 4 + r() * 10); }
     if (r() > (hard > 1 ? 0.35 : 0.72)) { e.fillStyle = lights[Math.floor(r() * lights.length)]; const m = 1 + Math.floor(r() * 5); for (let i = 0; i < m; i++) e.fillRect(x + 8 + i * 12, y + h / 2, 7, 4); }
   };
-  cut(0, 0, n, n, 9);
+  cut(0, 0, n, n, tints ? 11 : 9);
   return [a, b].map((c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; });
 }
 
@@ -44,12 +46,12 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   document.body.prepend(renderer.domElement);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, 0.2, 9000);
-  scene.fog = new THREE.FogExp2(0x3a1c26, 0);
+  scene.fog = new THREE.FogExp2(0x0a0814, 0);
   const SUN = V(0.42, 0.80, 0.38).normalize();
   const csm = new CSM({ camera, parent: scene, cascades: 3, maxFar: 420, mode: 'custom', shadowMapSize: 2048, lightDirection: SUN.clone().negate(), lightIntensity: 4, lightMargin: 120, lightFar: 900, shadowBias: -0.00025, customSplitsCallback: (n, near, far, out) => out.push(30 / far, 120 / far, 1) });
   csm.fade = true; for (const l of csm.lights) { l.color.set(0xffeedd); l.shadow.normalBias = 0.04; l.shadow.radius = 1.6; }
-  const hemi = new THREE.HemisphereLight(0x7a86a8, 0x6a3c36, 0.75), lamp = new THREE.PointLight(0xffffff, 0, 0, 1.2); scene.add(hemi, lamp);
-  scene.environment = makeEnvironment(renderer, { top: 0x1a2030, horizon: 0x4a2a30, bottom: 0x2c181b, sun: SUN, strips: [{ dir: [-1, 0.5, -0.2], w: 26, h: 7, color: 0x8fa8d8, power: 1.4 }, { dir: [0.2, 0.9, -1], w: 18, h: 5, color: 0xffd8c0, power: 1.2 }, { dir: [0.4, -1, 0.3], w: 16, h: 6, color: 0xff7a48, power: 0.5 }] });
+  const hemi = new THREE.HemisphereLight(0x8a94b8, 0x4a3c66, 0.75), lamp = new THREE.PointLight(0xffffff, 0, 0, 1.2); scene.add(hemi, lamp);
+  scene.environment = makeEnvironment(renderer, { top: 0x161c2e, horizon: 0x2e2a48, bottom: 0x221a34, sun: SUN, strips: [{ dir: [-1, 0.5, -0.2], w: 26, h: 7, color: 0x8fa8d8, power: 1.4 }, { dir: [0.2, 0.9, -1], w: 18, h: 5, color: 0xffd8c0, power: 1.2 }, { dir: [0.4, -1, 0.3], w: 16, h: 6, color: 0xff5a9a, power: 0.6 }] });
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(5000, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { haze: { value: new THREE.Color() }, hz: { value: 0 }, sun: { value: SUN } },
@@ -57,9 +59,10 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
     fragmentShader: `uniform vec3 haze, sun; uniform float hz; varying vec3 d;
       float h3(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
       float star(vec3 n, float s, float th){ vec3 q = n*s, i = floor(q); float h = h3(i); vec3 c = i+.5+.35*(vec3(h3(i+7.),h3(i+13.),h3(i+29.))-.5); return step(th,h)*smoothstep(.16,.0,length(q-c))*(h-th)/(1.-th); }
-      void main(){ vec3 n = normalize(d), c = vec3(.006,.007,.014);
-        c += exp(-pow(dot(n, normalize(vec3(.5,.55,-.6)))*3.,2.))*vec3(.030,.016,.032) + vec3(.9,.95,1.1)*(star(n,170.,.975)*2.5 + star(n,90.,.985)*5.);
-        float s = max(dot(n,sun),0.); c += vec3(1.,.86,.7)*(pow(s,2500.)*30. + pow(s,60.)*.12);
+      void main(){ vec3 n = normalize(d), c = vec3(.0035,.004,.009);
+        float band = exp(-pow(dot(n, normalize(vec3(.35,.72,-.45)))*3.4,2.));
+        c += band*vec3(.012,.010,.024) + mix(vec3(.75,.88,1.25),vec3(1.25,.95,.75),h3(floor(n*23.)))*(star(n,150.,mix(.990,.978,band))*3. + star(n,64.,.982)*8.);
+        float s = max(dot(n,sun),0.); c += vec3(1.,.86,.7)*(pow(s,12000.)*16. + pow(s,900.)*.07);
         c = mix(c, haze, hz >= 1. ? 1. : hz*exp(-max(n.y,0.)*16.)); gl_FragColor = vec4(c,1.); }` }));
   sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
@@ -72,22 +75,22 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
 
   // ---- 素材
   const L = new GLTFLoader(), G = 'assets/gen/';
-  const [gf, gt, gAnko, gBat, gKob, gTour] = await Promise.all(['models/zundafighter', 'models/trench', 'prev/ankofighter', 'prev/battleship', 'prev/kobako', 'prev/zundago'].map((n) => L.loadAsync(`${G}${n}.glb`)));
+  const [gf, gt, gMochi, gYokan, gAnko, gBat, gKob, gTour] = await Promise.all(['models/zundafighter', 'models/trench', 'models/anmochi', 'models/yokan', 'prev/ankofighter', 'prev/battleship', 'prev/kobako', 'prev/zundago'].map((n) => L.loadAsync(`${G}${n}.glb`)));
   const faces = {}; await Promise.all(['metan_smile', 'metan_normal', 'metan_smile_open'].map(async (n) => { const t = await new THREE.TextureLoader().loadAsync(`${G}tachie/${n}.webp`); t.colorSpace = THREE.SRGBColorSpace; faces[n] = t; }));
   const mat = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.2, ...o }); csm.setupMaterial(m); return m; };
   const glow = (c, k = 1, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...o });
   const actors = []; const reg = (o) => { o.visible = false; scene.add(o); actors.push(o); return o; };
 
-  // ---- ずんだ隊の機体。形は同じで、塗りの色味だけ仮に変える
-  const mkShip = (tint, hair) => {
+  // ---- ずんだ隊の機体。胴体は同じで、塗りの色・名前と番号・背中の装備が機体ごとに違う（fighter.js の CREW）
+  const mkShip = (who, hair) => {
     const s = gf.scene.clone(true), mm = new Map();
-    s.traverse((o) => { if (o.isMesh) { if (!mm.has(o.material)) { const m = o.material.clone(); if (m.name === 'hull' && tint) m.color.set(tint); mm.set(o.material, m); } o.material = mm.get(o.material); } });
+    s.traverse((o) => { if (o.isMesh) { if (!mm.has(o.material)) { mm.set(o.material, o.material.clone()); } o.material = mm.get(o.material); } });
     // 仮の操縦士: ずんだ1 以外は髪の色を替え、枝豆の耳を外す（頭から離れた三角形を捨てる）
     if (hair) s.traverse((o) => { if (!o.isMesh || !o.material.name.startsWith('pilot_')) return; const n = o.material.name; if (n === 'pilot_hair_dark' || n === 'pilot_bean') { o.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3)); return; } if (n !== 'pilot_hair') return;
       o.material.color.set(hair); const g = o.geometry.clone(), ix = g.index, p = g.attributes.position, keep = []; for (let i = 0; i < ix.count; i += 3) { let out = 0; for (let k = 0; k < 3; k++) { const v = ix.getX(i + k); if (Math.hypot(p.getX(v), p.getY(v) - 0.88, p.getZ(v) + 0.72) > 0.27 && p.getY(v) > 0.93) out++; } if (!out) keep.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); } g.setIndex(keep); o.geometry = g; });
-    const f = setupFighter({ scene: s }, { csm }); reg(f.root); return f;
+    const f = setupFighter({ scene: s }, { csm, who }); reg(f.root); return f;
   };
-  const ships = { Z: mkShip(null), T: mkShip(0xffc84a, 0xe6cf9c), K: mkShip(0xb98a72, 0x4a3230), I: mkShip(0xff6a4a, 0x7a1c22), U: mkShip(0x6fa8ff, 0xe4decf) };
+  const ships = { Z: mkShip('Z'), T: mkShip('T', 0xe6cf9c), K: mkShip('K', 0x4a3230), I: mkShip('I', 0x7a1c22), U: mkShip('U', 0xe4decf) };
   // ずんだもん機の計器に、つむぎの地図を出す。mode: 1 地図、0〜1 の間は乱れ、0 で真っ暗。turn: 次に曲がる向き（-1 左, 1 右, 0 まっすぐ）
   const navC = document.createElement('canvas'); navC.width = 768; navC.height = 192; const navG = navC.getContext('2d'), navT = new THREE.CanvasTexture(navC); navT.colorSpace = THREE.SRGBColorSpace; navT.flipY = false; navT.anisotropy = 8;
   const scrM = ships.Z.parts.screens.material, scrT = scrM.emissiveMap; let navOn = false;
@@ -103,44 +106,55 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
   const eject = (i, fn, te, t) => { const u = t - te; if (u < 0 || u > 5) return; const f = fn(te).sub(fn(te - 0.1)).normalize(), at = (s) => fn(te).addScaledVector(f, 85 * s).add(V(0, 5 + 30 * s - 3 * s * s, 0)), g = pods[i]; g.visible = true; g.position.copy(at(u)); g.rotation.set(0.4, 0, 0.5 * Math.sin(u * 2)); fx.puff(g.position, 7 + 2 * Math.sin(u * 14), 2, 0.9, 1, 0.2); fx.trail((s) => at(Math.max(0, s - te)), t, { n: Math.min(24, Math.ceil(u / 0.04)), dt: 0.04, size: 0.8, drift: V(), fire: 0.3 }); };
 
   // ---- 前作の機体を材質ごとにまとめ、数を並べられるようにする
-  function flock(gltf, max, { scale = 1, recolor = {} } = {}) {
+  function flock(gltf, max, { scale = 1, recolor = {}, two = false, trim: s_ = false } = {}) {
     gltf.scene.updateMatrixWorld(true); const by = new Map(), jets = []; let jet = 1;
     gltf.scene.traverse((o) => { if (!o.isMesh) return; let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); if (!by.has(o.material.name)) by.set(o.material.name, [o.material, []]); by.get(o.material.name)[1].push(g); });
     const ims = [...by].map(([n, [m, gs]]) => {
-      let q = m.clone(); q.map = null; if (recolor[n] !== undefined) q.color?.set(recolor[n]);
+      let q = m.clone(); q.map = null; if (two) q.side = THREE.DoubleSide; if (recolor[n] !== undefined) q.color?.set(recolor[n]);
       if (/glow|core|light/.test(n)) q = glow(recolor[n] ?? q.emissive?.getHex() ?? 0xffaa66, 2.2); else { if (q.emissive) q.emissiveIntensity = Math.min(q.emissiveIntensity, 1); csm.setupMaterial(q); }
-      if (/engine|blue|thrust/.test(n)) jets.push([q, q.color.clone()]); const im = reg(new THREE.InstancedMesh(mergeGeometries(gs), q, max)); im.frustumCulled = false; im.castShadow = max < 30 && scale < 0.5 ? false : max < 30; im.receiveShadow = true; return im;
+      if (s_ && q.emissive && (n === 'gold' || n === 'cream')) { q.emissive.copy(q.color); q.emissiveIntensity = 0.35; } if (/engine|blue|thrust/.test(n)) jets.push([q, q.color.clone()]); const im = reg(new THREE.InstancedMesh(mergeGeometries(gs), q, max)); im.frustumCulled = false; im.castShadow = max !== 40 && max !== 64; im.receiveShadow = true; return im;
     });
     const S = new THREE.Matrix4().makeScale(scale, scale, scale), M = new THREE.Matrix4(); let n = 0;
     return { reset() { n = 0; }, jet(k) { jet = k; }, end() { for (const [q, c] of jets) q.color.copy(c).multiplyScalar(jet); jet = 1; for (const im of ims) { im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; } },
       put(p, q, k = 1) { if (n >= max) return; M.compose(p, q ?? new THREE.Quaternion(), V(k, k, k)).multiply(S); for (const im of ims) im.setMatrixAt(n, M); n++; } };
   }
   const F = {
-    anko: flock(gAnko, 48, { scale: 0.85, recolor: { anko: 0xa8524a, anko_dark: 0x4a2a2c } }), patrol: flock(gAnko, 8, { scale: 0.62, recolor: { anko: 0x8a8f98, anko_dark: 0x4a4e56, cream: 0xc8ccd0, gold: 0x9a9a9a } }),
-    boss: flock(gAnko, 1, { scale: 1.3, recolor: { anko: 0x4a1420, anko_dark: 0x1c0a10, cream: 0xc02222, gold: 0xc8902a, engine_core: 0xff2010 } }),
-    bat: flock(gBat, 6, { scale: 0.35 }), kobako: flock(gKob, 1), tour: flock(gTour, 1, { scale: 0.8, recolor: { green: 0xe0709c, glow_green: 0xffa8c8, hull: 0xf4e8ee } }),
+    anko: flock(gMochi, 64, { scale: 0.92, two: true }), yokan: flock(gYokan, 40), patrol: flock(gAnko, 8, { scale: 0.62, recolor: { anko: 0x8a8f98, anko_dark: 0x4a4e56, cream: 0xc8ccd0, gold: 0x9a9a9a } }),
+    boss: flock(gAnko, 1, { scale: 1.3, trim: true, recolor: { anko: 0x17111f, anko_dark: 0x08060c, cream: 0x1c1424, gold: 0xe01830, engine_core: 0xff2468 } }),
+    bat: flock(gBat, 8, { scale: 0.35 }), kobako: flock(gKob, 1), tour: flock(gTour, 1, { scale: 0.8, recolor: { green: 0xe0709c, glow_green: 0xffa8c8, hull: 0xf4e8ee } }),
   };
 
   // ---- 仮の舞台
   const trench = new Trench(gt, { csm, rows: 1, behind: 22 }); reg(trench.group);
-  const [aT, aE] = panelTex('#5a2f30', 'rgba(20,8,10,.75)', ['#ffb060', '#ff7040', '#ffe0a0'], 3);
-  const [sT, sE] = panelTex('#6a3a3a', 'rgba(14,5,8,.95)', ['#ffb060', '#ff8040', '#ffe0a0'], 8, 2048, 2.2);   // 遠くから見る面（星・地表）用。明暗を強く
+  const [aT, aE] = panelTex('#4d4760', 'rgba(10,8,18,.75)', ['#ffc060', '#ff5a9a', '#7fe4ff', '#ffe0a0'], 3);
+  const [sT, sE] = panelTex('#565072', 'rgba(8,6,16,.95)', ['#ffc060', '#ff4a90', '#6ae0ff', '#fff0c8', '#ff8a40'], 8, 2048, 2.0, ['#a02a58', '#1f6c84', '#c08a2c', '#5c2f94', '#e2c4bc', '#1f2a5a', '#c2502e']);   // 遠くから見る面（星・地表）用。明暗を強く
   const memo = new Map(), once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
   const rep = (t, x, y) => once(`${t.id}/${x}/${y}`, () => { const c = t.clone(); c.repeat.set(x, y); c.needsUpdate = true; return c; });
   const surf = (x, y, o = {}) => once(`s/${x}/${y}/${Object.entries(o)}`, () => mat({ map: rep(aT, x, y), emissiveMap: rep(aE, x, y), emissive: 0xffffff, emissiveIntensity: 1.6, ...o }));
   // 表面の遠景（溝の外と、その先）
-  const ground = reg(new THREE.Group()), gm = (w, l) => mat({ map: rep(sT, w / 1040, l / 1040), emissiveMap: rep(sE, w / 1040, l / 1040), emissive: 0xffffff, emissiveIntensity: 1.6 }), gp = (w, l, x, z) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), gm(w, l)); p.position.set(x, -3, z); ground.add(p); return p; };
+  // 遠くほど大きな柄へ移す。同じ板が並んで見えないように、また遠くの灯りがちらつかないようにする。dk: 縮めて描いているときの縮尺
+  const farTile = (m, uv = null) => { const prev = m.onBeforeCompile, u = m.userData.far = { dk: { value: 1 }, off: { value: new THREE.Vector2() }, uk: { value: 1 } }; m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); Object.assign(sh.uniforms, u); if (uv) sh.vertexShader = 'uniform vec2 off; uniform float uk;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = vEmissiveMapUv = vec2(position.x, -position.z)*uk + off;');
+      sh.fragmentShader = 'uniform float dk;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'float fd_ = length(vViewPosition)/dk, f1_ = smoothstep(1500., 5200., fd_), f2_ = smoothstep(8000., 22000., fd_); vec2 ub_ = mat2(.8,.6,-.6,.8)*vMapUv*.231+.37, uc_ = mat2(.94,-.34,.34,.94)*vMapUv*.0531+.11; vec4 c_ = texture2D(map, uc_), tx_ = mix(texture2D(map, vMapUv), texture2D(map, ub_), f1_*.7); tx_.rgb *= mix(vec3(1.), c_.rgb*3.4, .75*f1_); tx_ = mix(tx_, c_, f2_); diffuseColor *= tx_;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= mix(mix(texture2D(emissiveMap, vEmissiveMapUv), texture2D(emissiveMap, ub_)*1.3, f1_), texture2D(emissiveMap, uc_)*1.6, f2_).rgb;'); }; m.customProgramCacheKey = () => 'far' + !!uv; return m; };
+  const ground = reg(new THREE.Group()), gm = (w, l) => farTile(mat({ map: rep(sT, w / 1040, l / 1040), emissiveMap: rep(sE, w / 1040, l / 1040), emissive: 0xffffff, emissiveIntensity: 2 })), gp = (w, l, x, z) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), gm(w, l)); p.position.set(x, -3, z); ground.add(p); return p; };
   const gFull = gp(12480, 12480, 0, 0), gCut = [gp(6240, 12480, -3160, 0), gp(6240, 12480, 3160, 0), gp(80, 3120, 0, -2900), gp(80, 3120, 0, 2420)];
   const field = new Field(trench, reg);
   // 表面を出す。溝は trenchX があるときだけ、その位置に z 方向へ通す（trenchZ: 橋の位置をそろえるずれ）
   const surface = ({ dens = 0.0024, tx = null, tz = 0, near = true } = {}) => { const c = camera.position, d = camera.getWorldDirection(V()); d.y = 0; d.normalize(); ground.visible = true; const cut = tx !== null, gx = cut ? tx : Math.round(c.x / 1040) * 1040, gz = Math.round(c.z / 1040) * 1040; ground.position.set(gx, 0, gz); gFull.visible = !cut; for (const g of gCut) g.visible = cut; if (cut) { gCut[2].position.z = c.z - gz - 2900; gCut[3].position.z = c.z - gz + 2420; }
-    if (cut) { trench.group.visible = true; trench.update(-(c.z - tz)); trench.group.position.z += c.z; trench.group.position.x = tx; } if (near) field.update(c, d, cut ? tx : 0, cut ? ((tz % 40) + 40) % 40 : 0, cut); fog(0x3a1c26, dens, 1); };
+    if (cut) { trench.group.visible = true; trench.update(-(c.z - tz)); trench.group.position.z += c.z; trench.group.position.x = tx; } if (near) field.update(c, d, cut ? tx : 0, cut ? ((tz % 40) + 40) % 40 : 0, cut); fog(0x0a0814, dens * 0.3, 0); };
+  // 降りていくときの、丸い地表。高さ h（実寸）から見える形を、カメラのそばに縮めて置く。近づくと平らな地表とぴったり重なる
+  const globe = reg(new THREE.Mesh(new THREE.SphereGeometry(1, 192, 128), farTile(mat({ map: sT, emissiveMap: sE, emissive: 0xffffff, emissiveIntensity: 2 }), true))), GR = 9000;
+  globe.show = (h) => { const k = Math.min(1, 5200 / (h + 3000)), c = camera.position, u = globe.material.userData.far; globe.visible = true; globe.scale.setScalar(GR * k); globe.position.set(c.x, c.y - (GR + h) * k, c.z); u.dk.value = k; u.uk.value = GR / 1040; u.off.value.set(c.x / 1040 % 1, -c.z / 1040 % 1); };
   // あんこスターの遠景
   const star = reg(new THREE.Group());
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), mat({ map: rep(sT, 3, 2), emissiveMap: rep(sE, 3, 2), emissive: 0xffffff, emissiveIntensity: 3 })); star.add(ball);
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(1.001, 0.012, 8, 160).rotateX(Math.PI / 2), glow(0x1a0a0c)); star.add(belt);
-  const beltL = new THREE.Mesh(new THREE.TorusGeometry(1.006, 0.0022, 6, 160).rotateX(Math.PI / 2), glow(0xff7a40, 2)); star.add(beltL);
-  const eye = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.2, 48), glow(0x3a1016, 1)); eye.position.set(-0.34, 0.42, 0.85); eye.lookAt(eye.position.clone().multiplyScalar(3)); star.add(eye);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), mat({ map: rep(sT, 3, 2), emissiveMap: rep(sE, 3, 2), emissive: 0xffffff, emissiveIntensity: 3.4 })); star.add(ball);
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(1.001, 0.012, 8, 160).rotateX(Math.PI / 2), glow(0x0a0812)); star.add(belt);
+  const beltL = new THREE.Mesh(new THREE.TorusGeometry(1.006, 0.0022, 6, 160).rotateX(Math.PI / 2), glow(0xff3a86, 3)); star.add(beltL);
+  for (const [y, c, w] of [[0.36, 0x54dcff, 0.0016], [-0.42, 0xffb43a, 0.0018], [-0.72, 0xff3a86, 0.0014], [0.8, 0xffb43a, 0.0014]]) { const m = new THREE.Mesh(new THREE.TorusGeometry(Math.sqrt(1 - y * y) * 1.003, w, 6, 160).rotateX(Math.PI / 2), glow(c, 2)); m.position.y = y; star.add(m); }
+  { const n = 320, im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat({ map: rep(aT, 1, 1), emissiveMap: rep(aE, 1, 1), emissive: 0xffffff, emissiveIntensity: 2 }), n), tip = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), glow(0xffffff, 2.4), n), M = new THREE.Matrix4(), q = new THREE.Quaternion(), C = [0xa02a58, 0x2f8aa6, 0xd09a34, 0x7040b0, 0xe8d0c8].map((x) => new THREE.Color(x)), CL = [0xff3a86, 0x54dcff, 0xffb43a].map((x) => new THREE.Color(x).multiplyScalar(2.2));
+    for (let i = 0; i < n; i++) { const y = hash(i, 41) * 1.9 - 0.95, a = hash(i, 42) * TAU, r = Math.sqrt(1 - y * y), d = V(Math.cos(a) * r, y, Math.sin(a) * r), h = 0.012 + hash(i, 43) ** 4 * 0.055, w = 0.008 + hash(i, 44) * 0.02; q.setFromUnitVectors(UP, d); im.setMatrixAt(i, M.compose(d.clone().multiplyScalar(1 + h / 2 - 0.004), q, V(w, h, w))); im.setColorAt(i, C[i % 5]); tip.setMatrixAt(i, M.compose(d.clone().multiplyScalar(1 + h), q, V(w * 0.3, 0.002, w * 0.3))); tip.setColorAt(i, CL[i % 3]); } star.add(im, tip); }
+  const eye = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.2, 48), glow(0x14101e, 1)); eye.position.set(-0.34, 0.42, 0.85).normalize().multiplyScalar(1.004); eye.lookAt(eye.position.clone().multiplyScalar(3)); star.add(eye);
+  for (const [r, w, c, k] of [[0.205, 0.006, 0xff3a86, 3], [0.13, 0.003, 0x54dcff, 2.4], [0.05, 0.006, 0xffb43a, 3]]) { const m = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 64), glow(c, k)); m.position.copy(eye.position).multiplyScalar(1.002); m.quaternion.copy(eye.quaternion); star.add(m); }
   const crack = new THREE.Mesh(new THREE.SphereGeometry(1.004, 96, 64), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `uniform float k; varying vec3 p; vec3 h(vec3 q){ return fract(sin(vec3(dot(q,vec3(127.1,311.7,74.7)),dot(q,vec3(269.5,183.3,246.1)),dot(q,vec3(113.5,271.9,124.6))))*43758.5453); }
       void main(){ vec3 q = p*4.5, i = floor(q); float a = 9., b = 9.; for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){ vec3 g = i+vec3(x,y,z); float d = length(q-g-h(g)); if(d<a){b=a;a=d;}else b=min(b,d); }
@@ -154,8 +168,8 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
 
   // 排熱口（外側）: 丸い穴のあいた面、縁、下へ続く筒、入ってくる溝
   const vent = reg(new THREE.Group()); const R = 62;
-  { const ring = new THREE.RingGeometry(R, 3200, 96, 1); const uv = ring.attributes.uv, ps = ring.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / 130, ps.getY(i) / 130);
-    const pl = new THREE.Mesh(ring.rotateX(-Math.PI / 2), mat({ map: rep(sT, 2, 2), emissiveMap: rep(sE, 2, 2), emissive: 0xffffff, emissiveIntensity: 1.6 })); pl.receiveShadow = true; vent.add(pl);
+  { const ring = new THREE.RingGeometry(R, 3200, 96, 1); const uv = ring.attributes.uv, ps = ring.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ps.getX(i) / 520, ps.getY(i) / 520);
+    const pl = new THREE.Mesh(ring.rotateX(-Math.PI / 2), farTile(mat({ map: rep(sT, 1, 1), emissiveMap: rep(sE, 1, 1), emissive: 0xffffff, emissiveIntensity: 2 }))); pl.receiveShadow = true; vent.add(pl);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 5, 7, 10, 72).rotateX(Math.PI / 2), surf(40, 2)); rim.castShadow = rim.receiveShadow = true; vent.add(rim);
     const lip = new THREE.Mesh(new THREE.TorusGeometry(R - 1, 0.9, 8, 96).rotateX(Math.PI / 2), glow(0xff8a40, 2.6)); lip.position.y = 3; vent.add(lip);
     // 口の奥はすぐ広がり、暗がりに配管と梁が縦横に渡る（まっすぐな円筒の道にはしない）
@@ -169,7 +183,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
 
   // 配管の森（works.js）の材質。cool: 突入、hot: 脱出
   const wm = (pipe, box, steel, lamp, red, k) => ({ pipe: mat({ color: pipe, metalness: 0.55, roughness: 0.42 }), box: mat({ color: box, map: rep(aT, 1, 1), metalness: 0.35, roughness: 0.6 }), steel: mat({ color: steel, metalness: 0.5, roughness: 0.55 }), lamp: glow(lamp, k), red: glow(red, 3) });
-  const WM = { cool: wm(0x6f8cab, 0xb4d2ff, 0x3a4c66, 0xb8ecff, 0xff4a34, 3.2), hot: wm(0x8a5a48, 0xffc8a0, 0x4a2c26, 0xffa860, 0xff3018, 3), town: { box: surf(0.6, 0.6), lamp: glow(0xff8a48, 2.6) } };
+  const WM = { cool: wm(0x6f8cab, 0xb4d2ff, 0x3a4c66, 0xb8ecff, 0xff4a34, 3.2), hot: wm(0x8a5a48, 0xffc8a0, 0x4a2c26, 0xffa860, 0xff3018, 3), town: { box: mat({ map: rep(aT, 0.6, 0.6), emissiveMap: rep(aE, 0.6, 0.6), emissive: 0xffffff, emissiveIntensity: 2 }), orb: mat({ roughness: 0.32, metalness: 0.05 }), lamp: glow(0xffffff, 1) } };
   const built = new Map(), made = (k, f) => { if (!built.has(k)) { const o = f(); built.set(k, o); reg(o.group ?? o); } const o = built.get(k); (o.group ?? o).visible = true; return o; };
   // 隔壁: 左右から閉まる扉
   const doors = reg(new THREE.Group()); { const g = new THREE.BoxGeometry(70, 110, 5); for (const s of [-1, 1]) { const m = new THREE.Mesh(g, surf(1, 1.6)); m.castShadow = m.receiveShadow = true; m.userData.s = s; doors.add(m); const e = new THREE.Mesh(new THREE.BoxGeometry(3, 110, 5.4), glow(0xff3a20, 3)); e.position.x = -s * 34; m.add(e); } doors.shut = (k) => { for (const m of doors.children) m.position.x = m.userData.s * (35 + (1 - k) * 40); }; }
@@ -214,25 +228,26 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
   Object.assign(F, { sat: inst(sats), rock: inst(rocks), bit: inst(bits) });
 
   // ---- 弾・爆発・煙（そのコマの分だけ積む）
-  const boltG = new THREE.CapsuleGeometry(0.09, 5, 4, 8).rotateX(Math.PI / 2), COL = { g: new THREE.Color(1, 3.4, 0.8), r: new THREE.Color(4.2, 0.7, 0.35), p: new THREE.Color(2.4, 0.8, 4.4) };
-  const bolts = reg(new THREE.InstancedMesh(boltG, new THREE.MeshBasicMaterial({ fog: false }), 400)); bolts.frustumCulled = false; bolts.setColorAt(0, COL.g); let nb = 0;
-  const NP = 1600, pg = new THREE.InstancedBufferGeometry(); pg.index = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 2, 1, 3]), 1); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
+  const boltG = new THREE.CapsuleGeometry(0.09, 5, 4, 8).rotateX(Math.PI / 2), COL = { g: new THREE.Color(1, 3.4, 0.8), r: new THREE.Color(4.6, 0.42, 1.5), p: new THREE.Color(2.4, 0.8, 4.4) };
+  const bolts = reg(new THREE.InstancedMesh(boltG, new THREE.MeshBasicMaterial({ fog: false }), 800)); bolts.frustumCulled = false; bolts.setColorAt(0, COL.g); let nb = 0;
+  const NP = 2400, pg = new THREE.InstancedBufferGeometry(); pg.index = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 2, 1, 3]), 1); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
   const pA = new THREE.InstancedBufferAttribute(new Float32Array(NP * 4), 4), pB = new THREE.InstancedBufferAttribute(new Float32Array(NP * 4), 4); pg.setAttribute('a', pA); pg.setAttribute('b', pB);   // a: 位置+大きさ, b: 種類・濃さ・乱数・熱
   const puffs = reg(new THREE.Mesh(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: 'attribute vec4 a, b; varying vec2 u; varying vec4 vb; void main(){ u = position.xy; vb = b; float r = b.z*6.28; vec2 q = mat2(cos(r),sin(r),-sin(r),cos(r))*position.xy; vec4 m = viewMatrix*vec4(a.xyz,1.); m.xy += q*a.w; gl_Position = projectionMatrix*m; }',
     fragmentShader: `varying vec2 u; varying vec4 vb; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       void main(){ float r = length(u); if(r>1.) discard; float s = vb.z*57.; 
+        if(vb.x>4.5){ float d = pow(1.-r,2.2)*vb.y; gl_FragColor = vec4(mix(vb.x>6.5 ? vec3(1.,.09,.02) : vb.x>5.5 ? vec3(.25,1.,.2) : vec3(1.,.06,.42),vec3(1.,.9,.95),vb.w)*d*3.,0.); return; }      // 桃色の光（敵の噴射）。6 は緑（ずんだもん機の航跡）、7 は赤（あんこもん機）
         if(vb.x>2.5){ float d = smoothstep(.10,0.,abs(r-.88))*vb.y; gl_FragColor = vec4(vec3(1.6,1.,.6)*d*vb.w,0.); return; }      // 輪
         if(vb.x>1.5){ float d = pow(1.-r,2.2)*vb.y; gl_FragColor = vec4(mix(vec3(1.,.5,.2),vec3(1.,.95,.85),vb.w)*d*3.,0.); return; }  // 光
         float f = n(u*2.3+s)*.6+n(u*5.1+s*1.7)*.4, d = smoothstep(1.,.25,r+(f-.5)*.9)*vb.y;
         if(vb.x>.5){ vec3 c = mix(vec3(.05,.045,.05),vec3(.30,.24,.22),f); c += vec3(2.4,.7,.15)*vb.w*f; gl_FragColor = vec4(c*d,d); return; }   // 煙
         vec3 c = mix(vec3(1.4,.22,.03),vec3(3.6,1.9,.6),smoothstep(.3,.8,f*vb.w+vb.w*.35)); gl_FragColor = vec4(c*d,d*.35); }` }))); puffs.frustumCulled = false; puffs.renderOrder = 8; let np = 0;
-  const puff = (p, s, kind, a, seed = 0, heat = 1) => { if (s > 9 && kind < 2) a *= 0.25 + 0.75 * THREE.MathUtils.smoothstep(camera.position.distanceTo(p), s * 0.35, s * 1.3); if (np >= NP || a <= 0.003) return;   // 目の前の煙は薄くして、画面を塗りつぶさない
+  const puff = (p, s, kind, a, seed = 0, heat = 1) => { if (s > 9 && kind < 2) a *= 0.25 + 0.75 * THREE.MathUtils.smoothstep(camera.position.distanceTo(p), s * 0.5, s * 2); if (s > 9 && kind > 1 && kind < 4) a *= 0.06 + 0.94 * THREE.MathUtils.smoothstep(camera.position.distanceTo(p), s * 0.5, s * 2.2); if (np >= NP || a <= 0.003) return;   // 目の前の煙は薄くして、画面を塗りつぶさない
     pA.setXYZW(np, p.x, p.y, p.z, s); pB.setXYZW(np, kind, a, hash(seed, 5), heat); np++; };
   const qd = new THREE.Quaternion(), md = new THREE.Matrix4(), FW = V(0, 0, 1);
   const fx = {
     puff,
-    bolt(p, dir, c = 'g', k = 1) { if (nb >= 400) return; qd.setFromUnitVectors(FW, dir); md.compose(p, qd, V(k, k, k)); bolts.setMatrixAt(nb, md); bolts.setColorAt(nb, COL[c]); nb++; },
+    bolt(p, dir, c = 'g', k = 1) { if (nb >= 800) return; qd.setFromUnitVectors(FW, dir); md.compose(p, qd, V(k, k, k)); bolts.setMatrixAt(nb, md); bolts.setColorAt(nb, COL[c]); nb++; },
     // 爆発。age: 起きてからの秒数, drift: 周りの景色と一緒に流れる速さ
     blast(age, p, size = 8, seed = 1, drift = null) {
       const D = 2.4; if (age < 0 || age > D) return; const c = p.clone(); if (drift) c.addScaledVector(drift, age);
@@ -260,7 +275,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
 
   // 道筋どおりに飛ばす。向きと傾きは道筋から決まる。id: 点検用の名前
   const log = { on: false, rows: [] };
-  const air = (s, fn, t, o = {}) => { const q = attitude(fn, t, o), p = fn(t); if (log.on && o.id) log.rows.push([o.id, p.x, p.y, p.z, q.x, q.y, q.z, q.w, o.roll ?? 0]); if (s.root) place(s, p, { q, t, ...o }); else { s.put(p, q, o.scale ?? 1); const e = V(0, 0.2, s === F.boss ? 12.5 : 8.6).applyQuaternion(q).add(p); puff(e, s === F.boss ? 4.4 : 3, 2, 0.9, 1, s === F.patrol ? 0.8 : 0.1); puff(e, 1.2, 2, 1.2, 1, 0.9); } return q; };
+  const air = (s, fn, t, o = {}) => { const q = attitude(fn, t, o), p = fn(t); if (log.on && o.id) log.rows.push([o.id, p.x, p.y, p.z, q.x, q.y, q.z, q.w, o.roll ?? 0]); if (s.root) place(s, p, { q, t, ...o }); else { s.put(p, q, o.scale ?? 1); const kd = s === F.patrol ? 2 : s === F.boss ? 7 : 5, e = V(0, s === F.anko ? 0 : 0.2, s === F.boss ? 12.5 : s === F.anko ? 2.4 : 6.6).applyQuaternion(q).add(p); puff(e, s === F.boss ? 3.6 : s === F.patrol ? 2 : 3.4, kd, s === F.patrol ? 0.5 : 0.9, 1, s === F.patrol ? 0.8 : 0.1); puff(e, s === F.patrol ? 0.7 : 1.3, kd, 1.2, 1, s === F.boss ? 0.55 : 0.9); } return q; };
 
   // ---- カメラ
   const look = { yaw: 0, pitch: 0 }; let inCock = null;
@@ -283,7 +298,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
   const lights = (sun = 4, amb = 0.75, env = 1) => { for (const l of csm.lights) l.intensity = sun; hemi.intensity = amb; scene.environmentIntensity = env; };
   const fog = (col, d, hz = 0) => { scene.fog.color.set(col); scene.fog.density = d; sky.material.uniforms.haze.value.set(col); sky.material.uniforms.hz.value = hz; };
   const kit = {
-    THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, VR: R, doors, surface, field, made, eject, nav, Works, towers, WM, air, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
+    THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, globe, VR: R, doors, surface, field, made, eject, nav, Works, towers, WM, air, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
     begin() { for (const o of actors) o.visible = false; for (const f of Object.values(F)) f.reset(); nb = np = 0; inCock = null; Object.assign(st, { blur: 0, shake: 0, flash: 0, red: 0, black: 0, white: 0 }); lamp.intensity = 0; lights(); fog(0, 0, 0); crack.material.uniforms.k.value = 0; camera.near = 0.3; camera.far = 9000;
       for (const s of Object.values(ships)) for (const n of ['canopy', 'roof', 'hud', 'pilot_head']) s.parts[n].visible = true; },
     end(t) {

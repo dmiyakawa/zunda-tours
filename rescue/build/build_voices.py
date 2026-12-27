@@ -1,5 +1,5 @@
 """lines.yaml の全台詞を音声にする（仮の通し音声も兼ねる）。
-  uv run --project ~/src/tts-base python build/build_voices.py [--only voicevox|irodori]
+  uv run --project ~/src/tts-base --with gradio_client python build/build_voices.py [--only voicevox|irodori]
 出力: web/assets/gen/voice/<id>.mp3 と voice_meta.json（長さと口の形）。変わった台詞だけ作り直す。
 irodori の役は build/voices/<voice>.wav を参照音声にして声をそろえる。core には電子音の加工をかける。"""
 import argparse, hashlib, json, subprocess, tempfile

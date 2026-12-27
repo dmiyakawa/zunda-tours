@@ -163,8 +163,43 @@ class Chart:
                 if j and rnd.random() > skip:
                     self.line((us[i], vs[j]), (us[i + 1], vs[j]))
 
-    def finish(self, wear=1.0, streak=1.0, flow=1):
+    def detail(self, dens=5.0):
+        """小さな点検口・ねじの列・注意書き・当て板をまばらに散らす（寄ったときの情報量）"""
+        U, V = self.w / self.pu, self.h / self.pv
+        for _ in range(int(U * V * dens)):
+            u, v, k = self.u[0] + rnd.random() * U, self.v[0] + rnd.random() * V, rnd.random()
+            a, b = rnd.uniform(0.05, 0.22), rnd.uniform(0.04, 0.12)
+            if k < 0.30:
+                self.line((u, v), (u + a, v), (u + a, v + b), (u, v + b), (u, v), w=0.004)
+                self.col *= 1 + rnd.uniform(-0.10, 0.08) * self.rect(u, v, u + a, v + b)[..., None]
+            elif k < 0.48:
+                self.rivets((u, v), (u + a * 1.8, v), 0.035)
+            elif k < 0.62:
+                self.line((u, v), (u + a * 2.4, v), w=0.004)
+            elif k < 0.74:                                        # 小さな丸いふた
+                x, y = self.p(u, v)
+                r = 0.028 * min(self.pu, self.pv)
+                self.gd.ellipse((x - r, y - r, x + r, y + r), outline=255, width=2)
+            elif k < 0.86:                                        # 読めない大きさの注意書き
+                for i in range(rnd.randint(2, 4)):
+                    self.paint(self.rect(u, v - i * 0.022, u + a * rnd.uniform(0.5, 1), v - i * 0.022 + 0.009) * 0.75, DARK)
+            elif k < 0.93:
+                self.paint(self.rect(u, v, u + a * 0.7, v + b * 0.5) * 0.8, ORANGE if rnd.random() < 0.35 else GREY, 0.5)
+            else:                                                 # 色の違う当て板
+                self.col *= 1 + rnd.uniform(-0.16, -0.05) * self.rect(u, v, u + a * 1.6, v + b * 2)[..., None]
+
+    def hazard(self, u0, v0, u1, v1, n=8):
+        """斜めの縞"""
+        m = self.rect(u0, v0, u1, v1)
+        uu = (np.arange(self.w) / self.pu + self.u[0] - u0)[None, :]
+        vv = ((self.h - np.arange(self.h)) / self.pv + self.v[0] - v0)[:, None]
+        s = (((uu + vv) / (max(u1 - u0, v1 - v0) / n)) % 1.0 < 0.5).astype(np.float32)
+        self.paint(m, (0.80, 0.62, 0.10), 0.5)
+        self.paint(m * s, DARK, 0.5)
+
+    def finish(self, wear=1.0, streak=1.0, flow=1, dens=5.0):
         """溝・リベットを凹凸にし、使用感を足して、全体の画像に書き込む"""
+        self.detail(dens)
         g = np.asarray(self.gr, np.float32) / 255
         rv = np.asarray(self.rv, np.float32) / 255
         near = np.clip(gaussian_filter(g, 5) * 3.0, 0, 1)
@@ -227,9 +262,7 @@ def fuselage():
         h(2.0, -0.42, 2.5, -0.18, tone=-0.06)
         a, b = q(2.75, -0.36), q(3.2, -0.2)
         c.vent(2.75, min(a[1], b[1]), 3.2, max(a[1], b[1]), 7)
-        c.text("ZND-01", *q(4.62, 0.145), 0.17, (0.92, 0.93, 0.88), rot=rot)
         c.text("RESCUE", *q(2.15, 0.07), 0.22, (0.92, 0.93, 0.88), rot=rot)
-        c.text("ずんだもん", *q(2.38, 0.47), 0.145, (0.05, 0.16, 0.06), FONT, rot, 1.0)
         c.text("枝豆燃料 注入口", *q(3.8, -0.42), 0.06, DARK, FONT, rot)
         c.emblem(*q(3.35, 0.10), 0.16, 0 if sgn > 0 else np.pi)
         tri = c.poly([q(1.72, 0.40), q(1.90, 0.40), q(1.81, 0.55)])
@@ -268,6 +301,10 @@ def wing(name, outer):
     for i in range(len(us) - 1):
         c.col *= 1 + rnd.uniform(-0.03, 0.03) * c.rect(us[i], -4, us[i + 1], 1)[..., None]
     c.hatch(0.65, -1.35, 1.0, -1.05, -0.08)
+    if outer:
+        c.hazard(3.90, -2.35, 4.20, -2.27, 7)
+        c.text("NO STEP", 0.75, -2.0, 0.07, DARK, rot=90)
+        c.text("RESCUE", 3.05, -1.95, 0.20, (0.92, 0.93, 0.88), rot=90)
     c.hatch(2.5, -1.6, 2.68, -1.35, -0.1) if not outer else None
     c.hatch(3.5, -2.1, 3.78, -1.9, 0.06)
     c.vent(0.12, -2.0, 0.48, -1.55, 6)
@@ -305,6 +342,8 @@ def nacelle():
     for v in np.arange(0.1, P, 0.2):
         c.line((-4.6, v), (-3.95, v), w=0.018)
     c.vent(-2.3, 1.68, -1.7, 1.94, 9)
+    c.hazard(0.90, 0.55, 1.00, 1.30, 7)
+    c.hazard(0.90, 1.95, 1.00, 2.65, 7)
     c.vent(-0.7, 0.86, -0.1, 1.12, 9)
     c.vent(-3.1, 0.86, -2.5, 1.12, 9)
     c.hatch(-1.5, 0.88, -1.0, 1.14, -0.08)
@@ -350,12 +389,12 @@ def plain():
     for n, col, r, m in (("p_white", WHITE, 0.42, 0), ("p_mech", MECH, 0.30, 1.0), ("p_green", GREEN, 0.4, 0), ("p_dark", DARK, 0.65, 0.1)):
         w, h = CHARTS[n][2] / PLAIN_PPM, CHARTS[n][3] / PLAIN_PPM
         c = Chart(n, (0, w), (0, h), base=col, rough=r, metal=m)
-        c.finish(wear=0.6 if n != "p_dark" else 0)
+        c.finish(wear=0.6 if n != "p_dark" else 0, dens=0)
 
 
 def save(a, name):
     im = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
-    im.resize((ATLAS, ATLAS), Image.LANCZOS).save(OUT / name)
+    (im.resize((ATLAS, ATLAS), Image.LANCZOS) if name.endswith("_rm.png") else im).save(OUT / name)   # 色と凹凸は 4096、粗さと金属は 2048
 
 
 if __name__ == "__main__":

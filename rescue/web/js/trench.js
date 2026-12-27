@@ -23,7 +23,7 @@ export class Trench {
         m.normalScale.set(1, 1);
       } else {
         m.vertexColors = false;
-        m.emissive.set(m.name === 'lamp' ? 0xffa050 : 0xff2a18); m.emissiveIntensity = m.name === 'lamp' ? 3.2 : 3.5; m.color.set(0);
+        m.emissive.set(m.name === 'lamp' ? 0x5cd6ff : 0xff2a78); m.emissiveIntensity = m.name === 'lamp' ? 3.2 : 3.5; m.color.set(0);
       }
       csm?.setupMaterial(m);
     }

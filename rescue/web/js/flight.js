@@ -21,8 +21,8 @@ export function pilot({ t0 = 0, t1 = 60, pos = V(), hdg = 0, pit = 0, v = 130, t
   fn.psi = (t) => Y[Math.min(n - 1, Math.max(0, Math.round((t - t0) * HZ)))];
   // 縦の動きの最中の「機体の上」。引き起こしは円の中心へ、下へ向けるときは先に背面へ返ってから引く
   if (loops.length || pit) fn.acro = (t) => {
-    const b = th(t), m = Math.abs(((b / RAD) % 360 + 360) % 360), on = loops.some(([s, d]) => t > s && t < s + d) ? 1 : Math.min(m, 360 - m) > 1 ? 1 : 0; let k = 0; for (const [s, , g = 360] of loops) if (g < 0) k += ease((t - s + 0.95) / 0.95);
-    if (!on && !k) return null; const a = psi(t), N = V(-Math.sin(b) * Math.sin(a), Math.cos(b), Math.sin(b) * Math.cos(a)); return [N, k * Math.PI];
+    const b = th(t), m = Math.abs(((b / RAD) % 360 + 360) % 360), on = loops.some(([s, d]) => t > s && t < s + d) ? 1 : Math.min(m, 360 - m) > 1 ? 1 : 0; let k = 0; for (const [s, , g = 360, back = 1e9] of loops) if (g < 0) k += ease((t - s + 0.95) / 0.95) - ease((t - back) / 1.15);   // back: 真下へ向いたあと、表へ戻り始める時刻
+    if (!on && k < 1e-4) return null; const a = psi(t), N = V(-Math.sin(b) * Math.sin(a), Math.cos(b), Math.sin(b) * Math.cos(a)); return [N, k * Math.PI];
   };
   if (goal) { const p = goal[1].clone().sub(fn(goal[0])); if (goal[2] === 'xz') p.y = pos.y; o.copy(p); } else o.copy(pos);
   return rig(fn);
@@ -58,4 +58,7 @@ export function attitude(fn, t, { g = 20, roll = 0 } = {}) {
   const q = new THREE.Quaternion().setFromRotationMatrix(M.lookAt(V(), d, up)); if (roll) q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), roll));
   q.speed = sp; q.pull = pull; return q;
 }
+// 行き先を変えながら、ふらつく値。間も幅も毎回ちがい、ときどき止まる（同じ周期で左右に揺れない）。T: 行き先を変える平均の間隔
+const hs = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7 + 0.7) * 43758.5453; return x - Math.floor(x); };
+export const weave = (seed, amp = 1, T = 2.4) => (u) => { const x = u / T, kn = (i) => i + 0.5 * (hs(i, seed) - 0.5); let i = Math.floor(x); if (x < kn(i)) i--; else if (x >= kn(i + 1)) i++; const a = kn(i), p = (x - a) / (kn(i + 1) - a), w = 0.32 * hs(i, seed + 9), v = (j) => { const q = hs(j, seed + 5) * 2 - 1; return Math.sign(q) * Math.abs(q) ** 0.7; }; return amp * (v(i) + (v(i + 1) - v(i)) * ease((p - w) / (1 - w))); };
 export { ease };

@@ -33,6 +33,10 @@ SUIT = K.mat("pilot_suit", (0.18, 0.32, 0.05), 0, 0.75)
 EYEW = K.mat("pilot_eyewhite", (0.95, 0.95, 0.93), 0, 0.4)
 EYE = K.mat("pilot_eye", (0.90, 0.42, 0.03), 0, 0.25)
 INK = K.mat("pilot_ink", (0.05, 0.025, 0.03), 0, 0.5)
+STRIP = K.mat("strip", (0, 0, 0), emit=(0.7, 1.0, 0.5))      # 編隊灯（面で光る帯）。色は機体ごとに変える
+NAV = K.mat("nav", (0, 0, 0), emit=(1.0, 1.0, 1.0))          # 点滅する灯り
+DECAL = K.mat("decal", (1, 1, 1), 0, 0.5, alpha=0.99)        # 名前と番号（画像は実行時に描く）
+GRID = {}                                                    # 曲面の点と展開図の座標。装甲板を同じ面から起こすのに使う
 
 
 def uvmap(chart, a, b):
@@ -72,7 +76,40 @@ def body(name, chart, ys, yr, sect, seg=64, rake=0.0, **kw):
         T.append(1.0)
         a = (y - yr[0]) / (yr[1] - yr[0])
         U.append([uvmap(chart, min(max(a, 0), 1), t) for t in T])
+    GRID[name] = (np.array(P), np.array(U))
     return K.grid(name, P, HULL, U, **kw)
+
+
+def plate(src, r0, r1, c0, c1, h=0.022, mat=None, uv=None, flip=False, wrap=True):
+    """もとの曲面の一部を h だけ持ち上げた板。縁は斜めに落とす。r, c は行・列（小数可）。塗りは元の面のまま続く"""
+    P, U = GRID[src]
+    m = P.shape[1]
+    if wrap:
+        P = np.concatenate([P, P, P], 1)
+        U = np.concatenate([U[:, :m]] * 3, 1)
+    def smp(A, r, c):
+        i, j = int(min(r, A.shape[0] - 1.001)), int(min(c, A.shape[1] - 1.001))
+        a, b = r - i, c - j
+        return (A[i, j] * (1 - b) + A[i, j + 1] * b) * (1 - a) + (A[i + 1, j] * (1 - b) + A[i + 1, j + 1] * b) * a
+    off = m if wrap else 0
+    e = 0.05 * min(r1 - r0, 3)
+    rs = [r0, r0 + e] + list(np.linspace(r0 + e, r1 - e, max(3, int((r1 - r0) * 1.2)))[1:-1]) + [r1 - e, r1]
+    f = 0.05 * min(c1 - c0, 3)
+    cs = [c0, c0 + f] + list(np.linspace(c0 + f, c1 - f, max(3, int((c1 - c0) * 1.2)))[1:-1]) + [c1 - f, c1]
+    Q, T = [], []
+    for a, r in enumerate(rs):
+        q, t = [], []
+        for b, c in enumerate(cs):
+            p = smp(P, r, c + off)
+            du, dv = smp(P, min(r + .2, P.shape[0] - 1.01), c + off) - smp(P, max(r - .2, 0), c + off), smp(P, r, min(c + off + .2, P.shape[1] - 1.01)) - smp(P, r, max(c + off - .2, 0))
+            n = np.cross(du, dv)
+            n /= max(np.linalg.norm(n), 1e-9)
+            edge = a in (0, len(rs) - 1) or b in (0, len(cs) - 1)
+            q.append(p + n * ((-0.004 if edge and uv is None else h) * (-1 if flip else 1)))
+            t.append(uv(a / (len(rs) - 1), b / (len(cs) - 1)) if uv else smp(U, r, c + off))
+        Q.append(q)
+        T.append(t)
+    return K.grid("plate", Q, mat or HULL, T, wrap=False, sharp=25, flip=not flip)
 
 
 def plain(ob, kind, seed=0):
@@ -176,6 +213,15 @@ for sx in (-1, 1):                                        # 縁のレール
     hull.append(plain(K.pipe("rail", pts, 0.026, HULL, 12), "mech"))
 
 roof = (plain(K.pipe("roof", [(0, y, can(y)[0] + can(y)[1 + 1] + 0.004) for y in np.linspace(-0.05, 1.97, 9)], 0.016, HULL, 10), "mech"))
+bars = [roof]
+for a in (0.62, math.pi - 0.62):
+    pts = []
+    for y in np.linspace(-0.05, 1.97, 9):
+        z, w, h = can(y, 0.004)
+        pts.append((w * math.cos(a), y, z + h * math.sin(a) ** 0.92))
+    bars.append(plain(K.pipe("mullion", pts, 0.017, HULL, 10), "mech"))
+bars.append(frame(0.90, 0.955, 0.022))
+roof = K.join(bars, "roof")
 # ------------------------------------------------------------------ 操縦席の中
 hull += [plain(K.box("seat", (0.52, 0.14, 0.86), (0, 0.30, 0.24), HULL, (-0.22, 0, 0), 0.05, 3), "dark"),
          plain(K.box("headrest", (0.34, 0.13, 0.24), (0, 0.14, 0.76), HULL, (-0.12, 0, 0), 0.05, 3), "mech"),
@@ -279,6 +325,7 @@ def surf(name, chart_out, chart_in, stations, u_of, uv_u, uv_v, tip=True, n=20):
             y = le + (te - le) * c
             P.append([u_of(s, side * prof[i] * th, y[i]) for i in range(n)])
             U.append([uvmap(chart, (s - uv_u[0]) / (uv_u[1] - uv_u[0]), (y[i] - uv_v[0]) / (uv_v[1] - uv_v[0])) for i in range(n)])
+        GRID[name + ('' if side > 0 else '_in')] = (np.array(P), np.array(U))
         obs.append(K.grid(name, P, HULL, U, wrap=False, flip=side < 0, sharp=50))
     ob = K.join(obs, name)
     K.fix_normals(ob)
@@ -327,6 +374,12 @@ for k in range(4):
     a = math.pi / 4 + k * math.pi / 2
     wing.append(plain(K.box("rod", (0.016, 0.95, 0.016), (PX + 0.062 * math.cos(a), 1.45, PZ + 0.062 * math.sin(a)), HULL, bevel=0.004, seg=1), "mech"))
 wing.append(plain(K.tube("podtail", [(-3.36, 0.115), (-3.5, 0.10), (-3.62, 0.055), (-3.62, 0.03), (-3.5, 0.03)], (PX, 0, PZ), HULL, 24), "mech"))
+# 翼の下（内側の面）の配管と、翼端の灯り
+for s0, y0, y1 in ((0.55, -2.2, -0.6), (0.72, -2.3, -0.8), (2.35, -2.4, -1.3)):
+    wing.append(plain(K.pipe("wpipe", [(WX + s0, y0, WZ + 0.02), (WX + s0, (y0 + y1) / 2, WZ - 0.085), (WX + s0 + 0.12, y1, WZ + 0.0)], 0.022, HULL, 8), "mech"))
+wing.append(plain(K.box("root", (0.34, 2.3, 0.17), (WX + 0.17, -1.35, WZ + 0.02), HULL, (0, 0.05, 0), 0.05, 3, (0.7, 0.92)), "white"))
+for k in range(5):
+    wing.append(plain(K.box("rootrib", (0.30, 0.05, 0.05), (WX + 0.19, -2.2 + 0.42 * k, WZ + 0.115), HULL, bevel=0.012), "mech"))
 wRU = K.join(wing, "wingmesh_RU")
 
 # ------------------------------------------------------------------ 胴体の細部
@@ -350,6 +403,70 @@ for sx in (-1, 1):
     for y in (-1.0, -2.2, -3.4):
         hull.append(plain(K.box("clamp", (0.13, 0.08, 0.10), (sx * 0.56, y, on_deck(sx * 0.56, y)), HULL, bevel=0.02), "dark"))
     hull.append(plain(K.box("cheek", (0.10, 0.75, 0.20), (sx * 0.52, 2.2, -0.33), HULL, (0, -sx * 0.5, sx * 0.08), 0.04, 3, (0.6, 0.85)), "white"))
+
+# 背中とエンジンのあいだの谷に、むき出しの機器を詰める
+import random
+rnd = random.Random(12)
+for sx in (-1, 1):
+    y = -4.1
+    while y < 0.1:
+        l = rnd.uniform(0.16, 0.42)
+        for x in (0.70, 0.84):
+            if rnd.random() < 0.78:
+                hull.append(plain(K.box("gre", (rnd.uniform(0.07, 0.15), l * rnd.uniform(0.6, 0.95), rnd.uniform(0.08, 0.22)), (sx * x, y + l / 2, 0.40), HULL, bevel=0.014, seg=1), rnd.choice(("mech", "mech", "dark", "white"))))
+        y += l + 0.04
+    hull.append(plain(K.pipe("hose", [(sx * 0.77, -4.0, 0.50), (sx * 0.70, -3.2, 0.56), (sx * 0.80, -2.3, 0.53), (sx * 0.72, -1.3, 0.56), (sx * 0.80, -0.4, 0.50)], 0.028, HULL, 10), "mech"))
+# 腹: 点検用の台、救助用の筒二本、着艦脚の扉
+hull.append(plain(K.box("belly", (0.52, 2.6, 0.14), (0, -1.6, -0.50), HULL, bevel=0.05, seg=3, taper=(1.25, 1.06)), "mech"))
+for k in range(7):
+    hull.append(plain(K.box("bellyrib", (0.42, 0.10, 0.07), (0, -2.7 + 0.36 * k, -0.58), HULL, bevel=0.02), "dark" if k % 2 else "white"))
+for sx in (-1, 1):
+    x = sx * 0.62
+    hull.append(plain(K.tube("can", [(-2.9, 0.02), (-2.86, 0.12), (-2.75, 0.17), (-1.05, 0.17), (-0.92, 0.12), (-0.86, 0.02)], (x, 0, -0.66), HULL, 24), "white"))
+    for y in (-2.45, -1.3):
+        hull.append(plain(K.tube("canband", [(y - 0.07, 0.165), (y - 0.06, 0.185), (y + 0.06, 0.185), (y + 0.07, 0.165)], (x, 0, -0.66), HULL, 24), "green"))
+        hull.append(plain(K.box("canarm", (0.07, 0.12, 0.22), (x, y, -0.48), HULL, bevel=0.015), "mech"))
+    hull.append(plain(K.box("chin", (0.05, 0.9, 0.09), (sx * 0.24, 3.5, -0.46), HULL, (0, 0, -sx * 0.05), 0.02, 2), "mech"))
+    # 姿勢制御の噴射口（機首）
+    for dz in (-0.05, 0.05):
+        hull.append(plain(K.tube("rcsn", [(0, 0.045), (sx * 0.035, 0.05), (sx * 0.035, 0.03), (0, 0.025)], (sx * float(fs(5.35)[0]) * 0.97, 5.35 + dz * 1.4, fs(5.35)[3] + dz), HULL, 12, "X"), "dark"))
+# ------------------------------------------------------------------ 光る帯と灯り
+lit, nav = [], []
+for sx in (-1, 1):
+    lit.append(K.box("st", (0.010, 0.42, 0.035), (sx * (float(fs(3.05)[0]) + 0.004), 3.05, fs(3.05)[3] + 0.13), STRIP, (0, 0, sx * 0.105), 0.004, 1))
+    lit.append(K.box("st", (0.012, 0.75, 0.06), (sx * (NX + 0.476), -2.95, 0.12), STRIP, (0, 0, 0), 0.004, 1))
+    lit.append(K.box("st", (0.045, 0.42, 0.012), (sx * (NX + 0.06 + 1.02 * math.sin(math.radians(24)) + 0.055), -4.1, 0.44 + 1.02 * math.cos(math.radians(24))), STRIP, (0, sx * (math.pi / 2 + math.radians(24)), 0), 0.004, 1))
+    nav.append(K.sphere("nv", 0.045, (sx * (NX + 0.06 + 1.36 * math.sin(math.radians(24))), -4.35, 0.44 + 1.36 * math.cos(math.radians(24))), NAV, (1, 1.6, 1), 12, 8))
+nav.append(K.sphere("nv", 0.05, (0, -2.9, on_deck(0, -2.9) + 0.01), NAV, (1, 1.5, 0.8), 12, 8))
+nav.append(K.sphere("nv", 0.05, (0, 0.6, -0.52), NAV, (1, 1.5, 0.8), 12, 8))
+# ------------------------------------------------------------------ 機体ごとの追加装備（opt_名前。ほかの機体では隠す）
+opt = {}
+# Z: 枝豆の耳のような二本の通信翼
+z = []
+for sx in (-1, 1):
+    z.append(plain(K.sphere("ear", 1, (sx * 0.40, -1.05, 1.32), HULL, (0.10, 0.17, 0.44), 24, 16, (0.55, sx * 0.62, 0)), "green"))
+    z.append(plain(K.pipe("earstem", [(sx * 0.18, -0.85, 0.95), (sx * 0.26, -0.93, 1.08), (sx * 0.32, -0.98, 1.18)], 0.035, HULL, 10), "mech"))
+opt["Z"] = z
+# T: 地図係。背中に測位の球と長いアンテナ
+t_ = [plain(K.tube("ped", [(1.02, 0.17), (1.22, 0.13), (1.30, 0.20), (1.36, 0.20)], (0, -1.45, 0), HULL, 24, "Z"), "mech"), plain(K.sphere("ball", 0.24, (0, -1.45, 1.50), HULL, (1, 1, 0.95), 28, 18), "white")]
+for sx in (-1, 1):
+    t_.append(plain(K.pipe("whip", [(sx * 0.32, -2.2, 0.85), (sx * 0.40, -2.6, 1.35), (sx * 0.52, -3.3, 1.95)], 0.012, HULL, 6), "mech"))
+opt["T"] = t_
+# K: 電子戦。背中に平たい円盤のレーダー
+opt["K"] = [plain(K.tube("dish", [(1.42, 0.02), (1.40, 0.45), (1.45, 0.74), (1.50, 0.78), (1.55, 0.72), (1.60, 0.40), (1.61, 0.02)], (0, -1.9, 0), HULL, 48, "Z"), "white"), plain(K.box("dishleg", (0.10, 0.50, 0.55), (0, -1.95, 1.17), HULL, (0.15, 0, 0), 0.03, 2), "mech"), plain(K.tube("dishring", [(1.485, 0.77), (1.49, 0.80), (1.51, 0.80), (1.515, 0.77)], (0, -1.9, 0), HULL, 48, "Z"), "green")]
+# I: 肩の大砲と増加装甲
+i_ = []
+for sx in (-1, 1):
+    x = sx * (NX + 0.02)
+    i_.append(plain(K.box("gunbox", (0.42, 1.5, 0.30), (x, -0.7, 0.66), HULL, bevel=0.06, seg=3, taper=(0.8, 0.9)), "white"))
+    i_.append(plain(K.tube("gunbar", [(0.0, 0.12), (0.5, 0.12), (0.55, 0.085), (2.3, 0.08), (2.32, 0.12), (2.7, 0.115), (2.7, 0.06), (2.4, 0.05)], (x, 0, 0.68), HULL, 20), "mech"))
+    i_.append(plain(K.box("armor", (0.10, 1.3, 0.42), (sx * (NX + 0.52), 0.55, 0.0), HULL, (0, 0, -sx * 0.06), 0.03, 2, (0.8, 0.8)), "green"))
+opt["I"] = i_
+# U: 機首の小翼と、背の高い一枚の尾翼
+u_ = [plain(K.box("tall", (0.055, 1.5, 1.35), (0, -3.75, 1.25), HULL, (-0.42, 0, 0), 0.02, 2, (0.8, 0.5)), "green")]
+for sx in (-1, 1):
+    u_.append(plain(K.box("canard", (1.15, 0.62, 0.045), (sx * 0.98, 3.05, -0.02), HULL, (0, -sx * 0.10, -sx * 0.42), 0.018, 2, (0.98, 0.9)), "green"))
+opt["U"] = u_
 
 # ------------------------------------------------------------------ 操縦士（ずんだもん）
 HY, HZ, HR = 0.72, 0.88, 0.225
@@ -453,8 +570,40 @@ for n in list(HULL.node_tree.nodes):
         HULL.node_tree.nodes.remove(n)
 K.pbr(HULL, img("color"), img("normal"), orm)
 
+# 装甲板: AO を焼いたあとで、同じ曲面から起こして重ねる
+fy = lambda y: float(np.interp(y, ys, np.arange(len(ys))))
+lateC, lateR, lateW = [], [], []
+for y0, y1, a, b in ((-4.35, -3.25, 23, 30), (-3.15, -1.9, 23, 30), (3.35, 4.35, 20.5, 25.5), (3.35, 4.35, 10, 16), (4.45, 5.45, 11, 16.5), (4.45, 5.3, 21.5, 25), (0.1, 1.25, 7, 13.5), (1.35, 3.2, 8, 13), (-4.4, -3.1, 3, 8), (0.0, 1.5, 1, 6)):
+    lateC += [plate("fus", fy(y0), fy(y1), a, b), plate("fus", fy(y0), fy(y1), 72 - b, 72 - a)]
+lateC += [plate("fus", fy(3.55), fy(4.6), 32, 40, 0.018), plate("fus", fy(4.7), fy(5.7), 32.5, 39.5, 0.016)]
+ny = lambda y: float(np.interp(y, np.linspace(-4.6, 1.5, 52), np.arange(52)))
+for y0, y1, a, b in ((-3.75, -2.75, 25, 39), (-2.65, -1.75, 25, 31.5), (-2.65, -1.75, 32.5, 39), (-1.65, -0.5, 25, 39), (-0.4, 0.85, 25, 39), (-3.75, -2.4, 11, 22), (-2.3, -1.2, 14, 22), (-1.1, 0.0, 14, 22), (0.1, 0.95, 10, 22), (-2.2, 0.2, 2, 9), (-3.7, -2.4, 2, 9)):
+    lateR.append(plate("nac", ny(y0), ny(y1), a, b, 0.02))
+wr = lambda s: float(np.interp(s, [q[0] for q in st], np.arange(len(st))))
+for s0, s1, a, b in ((0.38, 1.0, 5.5, 9.3), (1.15, 1.7, 4.2, 9.2), (1.3, 1.68, 10.2, 14), (2.45, 2.68, 4.2, 9.2), (3.45, 3.8, 4.2, 9.2), (2.1, 2.55, 10.2, 13.6), (3.42, 3.8, 10.2, 13.6), (0.6, 1.05, 10.2, 14)):
+    lateW.append(plate("wing", wr(s0), wr(s1), a, b, 0.014, flip=True, wrap=False))
+    lateW.append(plate("wing_in", wr(s0), wr(s1), a, b, 0.012, wrap=False))
+plateR = K.join(lateR, "plateR")
+plateL = K.copy_mirror(plateR, 0, "plateL")
+plateW = K.join(lateW, "plateW")
+pw = {"RU": plateW}
+pw["LU"] = K.copy_mirror(plateW, 0, "pLU")
+pw["RD"] = K.copy_mirror(plateW, 2, "pRD")
+pw["LD"] = K.copy_mirror(pw["LU"], 2, "pLD")
+wRU, wLU, wRD, wLD = (K.join([w, pw[n]], "wingmesh_" + n) for w, n in ((wRU, "RU"), (wLU, "LU"), (wRD, "RD"), (wLD, "LD")))
+# 名前と番号の札（胴体の面に沿わせる）。画像の上半分が名前、下半分が番号
+dec = []
+for y0, y1, d0, d1, v0, v1 in ((1.86, 2.92, 0.385, 0.555, 0.5, 1.0), (4.02, 5.02, 0.055, 0.235, 0.0, 0.5)):
+    c = lambda d: (1 + d) / 4 * 72
+    dec.append(plate("fus", fy(y0), fy(y1), c(d0), c(d1), 0.028, DECAL, lambda a, b, v0=v0, v1=v1: (a, v0 + (v1 - v0) * b)))
+    dec.append(plate("fus", fy(y0), fy(y1), 72 - c(d1), 72 - c(d0), 0.028, DECAL, lambda a, b, v0=v0, v1=v1: (1 - a, v0 + (v1 - v0) * (1 - b))))
+
 root = K.empty("zundafighter", (0, 0, 0))
-main = K.join([bodyC, bodyR, bodyL], "body")
+main = K.join([bodyC, bodyR, bodyL, plateR, plateL] + lateC, "body")
+for k, l in opt.items():
+    K.join(l, "opt_" + k).parent = root
+for l, n in ((lit, "strips"), (nav, "navs"), (dec, "decals")):
+    K.join(l, n).parent = root
 for o in (main, roof, glass, hud, pilotm, pilotb, K.join([glowR, glowL], "engine_glow"), K.join(screens, "screens")):
     o.parent = root
 for o, n, sx, sz in ((wRU, "RU", 1, 1), (wLU, "LU", -1, 1), (wRD, "RD", 1, -1), (wLD, "LD", -1, -1)):

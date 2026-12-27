@@ -15,7 +15,22 @@ void main(){
   gl_FragColor = vec4(c * a * 1.5, 1.);
 }`;
 
-export function setupFighter(gltf, { csm, anisotropy = 8 } = {}) {
+// 機体ごとの違い: 番号と名前、塗り分けの色（緑の部分を置き換える）、白い地の色味、光る帯の色
+export const CREW = {
+  Z: { no: '01', name: 'ずんだもん', paint: null, base: 0xffffff, strip: 0xb8ff7a },
+  T: { no: '02', name: 'つむぎ', paint: 0xf5ad14, base: 0xfff0c4, strip: 0xffd45a },
+  K: { no: '03', name: 'きりたん', paint: 0x6b3a2c, base: 0xf4dcc8, strip: 0xffb890 },
+  I: { no: '04', name: 'モブ岩', paint: 0xd8391f, base: 0xffd2c4, strip: 0xff7a50 },
+  U: { no: '05', name: 'モブ瀬', paint: 0x2f6fd8, base: 0xd2e4ff, strip: 0x7ab8ff },
+};
+function decalTexture({ no, name }) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 192; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#16241a'; g.font = '900 76px "BIZ UDPGothic","BIZ UDGothic","Yu Gothic",sans-serif'; g.fillText(name, 256, 50, 500); g.fillStyle = '#f2f3ea'; g.font = '700 84px Bahnschrift, Consolas, sans-serif'; g.fillText('ZND-' + no, 256, 146, 480);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t;
+}
+
+export function setupFighter(gltf, { csm, anisotropy = 8, who = 'Z' } = {}) {
+  const crew = CREW[who];
   const root = gltf.scene;
   const parts = {};
   const own = new Set();
@@ -25,21 +40,30 @@ export function setupFighter(gltf, { csm, anisotropy = 8 } = {}) {
     o.castShadow = o.receiveShadow = true;
     own.add(o.material);
   });
-  const glowMats = [];
+  const glowMats = [], navs = [];
+  for (const k of Object.keys(CREW)) if (parts['opt_' + k]) parts['opt_' + k].visible = k === who;
   for (const m of own) {
     if (m.name === 'hull') {
       for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = anisotropy;
       m.aoMapIntensity = 1.0;
       m.envMapIntensity = 1.0;
     }
-    if (m.name === 'glass') {
-      Object.assign(m, { transparent: true, opacity: 0.13, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, side: THREE.FrontSide, depthWrite: false });
-      m.color.set(0x6fae8c);
+    if (m.name === 'strip') { m.emissive.set(crew.strip); m.emissiveIntensity = 1.5; }
+    if (m.name === 'nav') navs.push(m);
+    if (m.name === 'decal') Object.assign(m, { map: decalTexture(crew), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
+    if (m.name === 'glass') {   // 色の濃い風防。中の顔は、うっすら見えるだけにする
+      Object.assign(m, { transparent: true, opacity: 0.40, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
+      m.color.set(0x0c1a16);
     }
     if (m.name === 'engine') { m.emissive.set(0xa8ff8a); m.emissiveIntensity = 3; glowMats.push(m); }
     if (m.name === 'screen') { m.emissive.set(0xffffff); m.emissiveMap = screenTexture(); m.emissiveIntensity = 1.1; m.color.set(0x020402); }
-    if (m.name.startsWith('pilot_')) { m.envMapIntensity = 0.9; m.emissive.copy(m.color); m.emissiveIntensity = m.name === 'pilot_skin' ? 0.10 : 0.04; }   // 計器の照り返しの代わり
+    if (m.name.startsWith('pilot_')) { m.envMapIntensity = 0.9; m.emissive.copy(m.color); m.emissiveIntensity = m.name === 'pilot_skin' ? 0.32 : 0.16; }   // 計器の照り返しの代わり
     csm?.setupMaterial(m);
+    if (m.name === 'hull' && crew.paint !== null) {   // 緑の塗りを、その機体の色へ置き換える（汚れや溝の濃淡は残す）
+      const prev = m.onBeforeCompile, pc = { value: new THREE.Color(crew.paint) }, bc = { value: new THREE.Color(crew.base) };
+      m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); sh.uniforms.pc_ = pc; sh.uniforms.bc_ = bc; sh.fragmentShader = 'uniform vec3 pc_, bc_;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 q_ = diffuseColor.rgb; float g_ = (q_.g - max(q_.r, q_.b))/max(q_.g, .001), k_ = smoothstep(.10, .30, g_); vec3 n_ = pc_*min(q_.g/.30, 1.9) + max(q_.g - .5, 0.)*.6; diffuseColor.rgb = mix(q_*bc_, n_, k_); }'); };
+      m.customProgramCacheKey = () => 'crew';
+    }
     if (m.name === 'glass') {                 // 映り込みは透けさせない（反射の明るさを不透明度に足す）
       const prev = m.onBeforeCompile;
       m.onBeforeCompile = (sh, r) => {
@@ -70,7 +94,7 @@ export function setupFighter(gltf, { csm, anisotropy = 8 } = {}) {
     root, parts, triangles: countTris(root),
     // 0=閉じる 1=開く
     setWings(k) { for (const [w, s] of wings) w.rotation.z = s * k * THREE.MathUtils.degToRad(14); },
-    setThrust(p, t) { for (const f of flames) { f.uniforms.power.value = p; f.uniforms.time.value = t; } for (const m of glowMats) m.emissiveIntensity = 1.6 + p * 2.2; },
+    setThrust(p, t) { for (const f of flames) { f.uniforms.power.value = p; f.uniforms.time.value = t; } for (const m of glowMats) m.emissiveIntensity = 1.6 + p * 2.2; const k = ((t ?? 0) * 0.9 + crew.no * 0.37) % 1; for (const m of navs) m.emissiveIntensity = k < 0.09 || (k > 0.16 && k < 0.22) ? 9 : 0.3; },
   };
 }
 
@@ -86,7 +110,7 @@ function screenTexture() {
   g.beginPath(); g.moveTo(306, 96); g.lineTo(462, 96); g.moveTo(384, 18); g.lineTo(384, 174); g.stroke();
   g.fillStyle = '#ff7a4a'; for (const [x, y] of [[402, 48], [360, 60], [430, 78]]) g.fillRect(x, y, 7, 7);
   g.fillStyle = '#d8ffc8'; for (const [x, y] of [[384, 96], [366, 116], [402, 116]]) g.fillRect(x - 3, y - 3, 6, 6);
-  g.fillStyle = '#8df08a'; g.fillText('PORT 04-A', 532, 34); g.font = '40px Bahnschrift, Consolas, monospace'; g.fillText('12.8', 532, 92); g.font = '18px Bahnschrift, Consolas, monospace'; g.fillText('km', 622, 92);
+  g.fillStyle = '#8df08a'; g.fillText('FUEL', 532, 34); g.font = '40px Bahnschrift, Consolas, monospace'; g.fillText('72', 532, 92); g.font = '18px Bahnschrift, Consolas, monospace'; g.fillText('%', 584, 92);
   g.beginPath(); for (let i = 0; i < 27; i++) g.lineTo(532 + i * 8, 145 + 18 * Math.sin(i * 0.9) * Math.cos(i * 0.31)); g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
   return t;

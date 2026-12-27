@@ -4,6 +4,7 @@ f = json.load(open('web/assets/gen/film.json')); L = [(s['t'] + l['t'], l['d'], 
 for p in sys.argv[1:]:
     d = json.load(open(p)); R = d['rows']; print('==', p.split('/')[-1], R[0]['t'], '→', R[-1]['t'], '行', len(R), 'エラー', d['errs'])
     stall = [(a['t'], b['ctx']) for a, b in zip(R, R[1:]) if b['t'] - a['t'] < 0.2]; print(' 止まり', len(stall), stall[:2])
+    ice = [b['t'] for a, b in zip(R, R[1:]) if a['all'] == b['all'] and a['voice'] == b['voice'] and b['all'] > -80]; print(' 音の処理が固まった', len(ice), ice[:1])   # 値がまったく同じなら、音の出口が止まっている
     prev = 0
     for r in R:
         if r['track'] != prev: print('  曲', r['t'], r['track'], r.get('pos'), r.get('want')); prev = r['track']

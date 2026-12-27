@@ -16,16 +16,16 @@ const TRACK = { depart: G + 'prev/depart.mp3', scenic: G + 'prev/scenic.mp3', da
 const sceneAt = (T) => film.scenes.findLast((s) => T >= s.t) ?? film.scenes[0];
 
 // ---- 通信の顔。cx, cy, size は立ち絵の中の顔の位置（高さに対する割合）
-const CROP = { zundamon: [0.47, 0.27, 0.46], metan: [0.45, 0.27, 0.46], kobako: [0.36, 0.33, 0.44], tsumugi: [0.45, 0.28, 0.46], ankomon: [0.42, 0.37, 0.46], kiritan: [0.42, 0.22, 0.46] };
+const CROP = { zundamon: [0.37, 0.27, 0.46], metan: [0.45, 0.27, 0.46], kobako: [0.36, 0.33, 0.44], tsumugi: [0.45, 0.28, 0.46], ankomon: [0.42, 0.37, 0.46], kiritan: [0.42, 0.22, 0.46] };
 const imgs = new Map(), im = (u) => { if (!imgs.has(u)) { const i = new Image(); i.src = u; imgs.set(u, i); } return imgs.get(u); };
-const AN = { a_koboreru: 'flee', a_nigasa: 'angry', a_jama: 'angry', a_watasanai: 'angry', a_nokori: 'smug', a_mitsuketa: 'smug' }, KI = { k_kazu: 'deadpan', k_kudoku: 'deadpan', k_ikki: 'serious', k_hiku: 'serious', k_hidan: 'troubled', k_maniai: 'happy', k_yuhan: 'happy' }, ME = { m_ad1: 'smile', m_ad2: 'smile', m_ad3: 'smile', m_chigau: 'troubled', m_shikkoku: 'troubled', m_yume: 'troubled', m_iranai: 'troubled', m_are: 'surprised', m_tobira: 'surprised', m_yuuran: 'surprised', m_yure: 'surprised', m_ugoite: 'troubled', m_wakare: 'surprised', m_shigoto: 'smile', m_yoru: 'smile', m_katte: 'smile' };
+const AN = { a_koboreru: 'flee', a_nigasa: 'angry', a_jama: 'angry', a_watasanai: 'angry', a_nokori: 'smug', a_mitsuketa: 'smug', a_osoi: 'smug' }, KI = { k_kazu: 'deadpan', k_kudoku: 'deadpan', k_ikki: 'serious', k_hiku: 'serious', k_hidan: 'troubled', k_maniai: 'happy', k_yuhan: 'happy' }, ME = { m_ad1: 'smile', m_ad2: 'smile', m_ad3: 'smile', m_chigau: 'troubled', m_shikkoku: 'troubled', m_yume: 'troubled', m_iranai: 'troubled', m_are: 'surprised', m_tobira: 'surprised', m_yuuran: 'surprised', m_yure: 'surprised', m_ugoite: 'troubled', m_wakare: 'surprised', m_shigoto: 'smile', m_yoru: 'smile', m_katte: 'smile' };
 const faceOf = (l) => ({ ankomon: AN, kiritan: KI, metan: ME }[l.who]?.[l.id] ?? (l.who === 'kobako' ? (l.id === 'b_anko' ? 'troubled' : 'smile') : l.face));
 const src = (l, m) => (['mobiwa', 'mobuse', 'taiman'].includes(l.who) ? `${G}faces/${l.who}.webp` : `${G}tachie/${l.who}_${faceOf(l)}${m === 'closed' ? '' : '_' + m}.webp`);
 const mkBox = (id) => { const box = $(id), wave = box.querySelector('canvas'); return { box, pic: box.querySelector('img'), wave, wg: wave.getContext('2d'), shown: null }; }, BOX = mkBox('#comm'), BOX2 = mkBox('#comm2');
 // 眠っているめたんの寝言は、前作の弱い通信と同じ乱れた映像で映す。最後の一言（m_katte）は、話すうちに乱れが引いていく
 const WEAK = { m_chigau: [1, 1], m_shikkoku: [1, 1], m_yume: [1, 1], m_iranai: [1, 1], m_katte: [0.9, 0.35] };
 // 撃たれた瞬間などに、顔の枠を揺らして乱す: [台詞の何割目から, 映像の乱れ, 揺れ]
-const JOLT = { ta_eei: [0, 0, 5], u_saki: [0.68, 0.55, 5], i_sumane: [0, 0.5, 6], k_hidan: [0, 0.35, 3] };
+const JOLT = { ta_eei: [0, 0, 5], u_yarareta: [0, 0.55, 5], i_hayai: [0.35, 0, 3],  i_sumane: [0, 0.5, 6], k_hidan: [0, 0.35, 3] };
 const snow = [0, 1, 2, 3].map((n) => { const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'), d = g.createImageData(240, 240); let x = 77 + n * 991; for (let i = 0; i < d.data.length; i += 4) { x = (x * 1103515245 + 12345) & 0x7fffffff; d.data[i] = d.data[i + 1] = d.data[i + 2] = (x >> 16) & 255; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c; });
 function drawWeak({ wave, wg }, T, img, c, k) {   // 乱れ方は時刻で決まるので、止めても頭出ししても同じ画になる
   const W = 240, f = Math.floor(T * 24), r = (n) => { const v = Math.sin(f * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -56,9 +56,14 @@ function face(B, l, u, T) {
     }
   }
 }
+// 字幕。「……」の後は、声がそこへ来てから出す。長い台詞は文の切れ目で折る
+function caption(l, u) {
+  const x = l.text; let k = -1; if (x.length > 24) for (const m of x.matchAll(/[。！？] ?/g)) { const e = m.index + m[0].length; if (e < x.length - 3 && Math.max(e, x.length - e) <= 27 && (k < 0 || Math.abs(e - x.length / 2) < Math.abs(k - x.length / 2))) k = e; }
+  const cut = l.split && u < l.split[1] - 0.05 ? l.split[0] : x.length; return k > 0 && k < cut ? `${x.slice(0, k).trimEnd()}\n${x.slice(k, cut)}` : x.slice(0, cut);
+}
 function overlay(T, s) {
   const l = LINES.findLast((x) => T >= x.t - 0.05 && T < x.t + x.d + 0.35), u = l ? T - l.t : 0;
-  $('#sub').textContent !== (l?.text ?? '') && ($('#sub').textContent = l?.text ?? '');
+  const say = l ? caption(l, u) : ''; if ($('#sub').textContent !== say) $('#sub').textContent = say;
   const two = l?.duet ? LINES.find((x) => x.id === l.duet) : null; face(BOX, two ?? l, u, T); face(BOX2, two ? l : null, u, T);   // 二人で言う台詞は、左右に顔を出す
   const m = MUSIC.findLast((x) => T >= x.t); $('#title').innerHTML = `<b>${film.scenes.indexOf(s)}</b>${s.title}` + (m?.note && s.id === 's10' ? `<span>${m.note}</span>` : '');
   for (const k of ['red', 'white', 'black']) $('#' + k).style.opacity = K.st[k];

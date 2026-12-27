@@ -21,6 +21,7 @@ def tn(cell):
 
 tone = np.ones((N, N), np.float32)
 hue = np.zeros((N, N), np.float32)
+kind = np.full((N, N), -1, np.int8)
 ht = np.zeros((N, N), np.float32)
 rough = np.full((N, N), 0.55, np.float32)
 groove = Image.new("L", (N, N), 0)
@@ -32,8 +33,9 @@ def split(x, y, w, h, d):
         t = r.gauss(0, 0.07)
         tone[y:y + h, x:x + w] += t
         rough[y:y + h, x:x + w] += r.uniform(-0.12, 0.12)
-        if r.random() < 0.12:
-            hue[y:y + h, x:x + w] = r.uniform(0.3, 1)
+        if r.random() < 0.20:
+            hue[y:y + h, x:x + w] = r.uniform(0.5, 1)
+            kind[y:y + h, x:x + w] = r.randrange(5)
         k = r.random()
         if k < 0.22 and min(w, h) > 60:                       # 一段下がった板
             m = 9
@@ -68,9 +70,12 @@ n1, n2 = tn(60), tn(9)
 near = np.clip(gaussian_filter(g, 6, mode="wrap") * 2.5, 0, 1)
 tone *= (0.82 + 0.36 * n1) * (1 - 0.25 * near * n1) * (1 - 0.6 * g)
 chip = np.clip((near * 0.5 + n2 * 0.9 - 1.0) * 8, 0, 1) * (1 - g)
-base = np.array([0.40, 0.275, 0.315], np.float32)             # 小豆色がかった灰
-alt = np.array([0.36, 0.15, 0.20], np.float32)
-col = base + (alt - base) * hue[..., None] * 0.8
+base = np.array([0.36, 0.335, 0.47], np.float32)              # 青紫がかった灰
+ALT = np.array([[0.52, 0.14, 0.28], [0.13, 0.40, 0.48], [0.62, 0.44, 0.16], [0.70, 0.60, 0.58], [0.26, 0.18, 0.46]], np.float32)   # 紅・青緑・金・餅の白・紫
+col = np.broadcast_to(base, (N, N, 3)).copy()
+for i, a in enumerate(ALT):
+    m = (kind == i)[..., None] * hue[..., None]
+    col += (a - col) * m * 0.85
 col = col * tone[..., None] * (1 - chip[..., None] * 0.6) + chip[..., None] * 0.6 * np.array([0.6, 0.56, 0.55])
 ht += -0.03 * gaussian_filter(g, 0.8, mode="wrap") + (n2 - 0.5) * 0.004
 ht = gaussian_filter(ht, 0.7, mode="wrap")

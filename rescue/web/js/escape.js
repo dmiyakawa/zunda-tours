@@ -48,7 +48,7 @@ export const escape = ({ star, dust }) => ({
   },
   outside(u, D, K) {   // 排熱口から飛び出し、あんこスターを背に遠ざかる
     K.st.white = 1 - ss(0, 0.6, u); K.st.shake = 0.6 * (1 - u / D);
-    if (u < 3.4) { K.vent.visible = true; K.fog(0x3a1c26, 0.0009, 1); const y = -30 + u * 95, q = Q().setFromEuler(E(Math.PI / 2, 0, 0.3)); K.place(K.ships.Z, V(-6, y, 4), { q, t: u, thrust: 1 }); K.F.tour.put(V(8, y - 30, -4), q);
+    if (u < 3.4) { K.vent.visible = true; K.fog(0x0a0814, 0.0003, 0); const y = -30 + u * 95, q = Q().setFromEuler(E(Math.PI / 2, 0, 0.3)); K.place(K.ships.Z, V(-6, y, 4), { q, t: u, thrust: 1 }); K.F.tour.put(V(8, y - 30, -4), q);
       for (let i = 0; i < 70; i++) { const ph = (u * 0.9 + hash(i, 1)) % 1, a = hash(i, 2) * 6.28, r = hash(i, 3) * 44 * (1 + ph * 0.6); K.fx.puff(V(Math.cos(a) * r, -90 + ph * (90 + u * 60), Math.sin(a) * r), 14 + ph * 14, i % 3 ? 0 : 1, 0.9 * (1 - ph), i, 1 - ph); } K.lamp.position.set(0, 10, 0); K.lamp.color.set(0xff7a30); K.lamp.intensity = 2500;
       K.cam.at(V(lerp(74, 40, u / 3.4), y + lerp(26, 8, u / 3.4), lerp(64, 52, u / 3.4)), V(0, y - 12, 0), 54); return; }
     const v = u - 3.4; star(K, V(300, -200, 4200), 1500, 0.25 + 0.05 * v, 0.6); const f = V(-6, 0, 0), m = V(12, 3, 26); K.place(K.ships.Z, f.add(V(wob(u), 0, 0)), { e: E(0.05, 0, 0.1 * wob(u)), t: u, thrust: 0.9 }); K.F.tour.put(m, Q()); dust(K, u, 260, 60, 0.4);

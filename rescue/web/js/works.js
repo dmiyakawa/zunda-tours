@@ -58,6 +58,7 @@ export class Works {
 }
 
 // あんこスターの表面: 近くは溝の部品の地表 3 種を敷き、遠くは板。塔は道筋を避けて立てる
+const TINT = [[1.35, 0.72, 0.98], [0.68, 1.12, 1.25], [1.45, 1.12, 0.66], [0.98, 0.82, 1.45], [1.45, 1.28, 1.24]].map((c) => new THREE.Color(...c));   // 街区ごとの地面の色味
 export class Field {
   constructor(trench, reg) {
     this.t = trench; this.key = null; this.N = 15; this.ims = [0, 1, 2].map((i) => trench.inst['top' + i].map((m) => { const im = reg(new THREE.InstancedMesh(m.geometry, m.material, this.N * this.N)); im.frustumCulled = false; im.castShadow = m.material.name === 'anko'; im.receiveShadow = true; return im; }));
@@ -65,17 +66,42 @@ export class Field {
   // c: カメラの場所, dir: 見ている向き, x0,z0: 敷き方のずれ, skip: 溝のあるとき、その両脇を空ける
   update(c, dir, x0 = 0, z0 = 0, skip = false) {
     const L = 40, N = this.N, h = (i, j, k) => { const x = Math.sin(i * 127.1 + j * 269.5 + k * 311.7) * 43758.5453; return x - Math.floor(x); }, ci = Math.round((c.x + dir.x * 170 - x0) / L), cj = Math.round((c.z + dir.z * 170 - z0) / L), key = [ci, cj, x0, z0, skip].join(); for (const a of this.ims) for (const im of a) im.visible = true; if (key === this.key) return; this.key = key;
-    const n = [0, 0, 0], M = new THREE.Matrix4(); for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const i = ci + a - (N >> 1), j = cj + b - (N >> 1); if (skip && Math.abs(i) <= 1) continue; const k = Math.floor(h(i, j, 1) * 3); M.makeRotationY(Math.floor(h(i, j, 2) * 4) * Math.PI / 2).setPosition(x0 + i * L, 0, z0 + j * L); for (const im of this.ims[k]) im.setMatrixAt(n[k], M); n[k]++; }
-    this.ims.forEach((a, k) => a.forEach((im) => { im.count = n[k]; im.instanceMatrix.needsUpdate = true; }));
+    const n = [0, 0, 0], M = new THREE.Matrix4(); for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const i = ci + a - (N >> 1), j = cj + b - (N >> 1); if (skip && Math.abs(i) <= 1) continue; const k = Math.floor(h(i, j, 1) * 3); M.makeRotationY(Math.floor(h(i, j, 2) * 4) * Math.PI / 2).setPosition(x0 + i * L, 0, z0 + j * L); const tint = TINT[district(x0 + i * L, z0 + j * L)]; for (const im of this.ims[k]) { im.setMatrixAt(n[k], M); im.setColorAt(n[k], tint); } n[k]++; }
+    this.ims.forEach((a, k) => a.forEach((im) => { im.count = n[k]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }));
   }
 }
 // 塔の並び。paths: [{fn,t0,t1,clear}] から clear 以内（かつ機体より高い）には立てない。fixed: [[x,z,幅,高さ]] 必ず立てる
-export function towers({ paths, mats, seed = 5, cell = 78, reach = 420, fixed = [], avoid = null }) {
-  const h = (i, j, k) => { const x = Math.sin(i * 91.3 + j * 47.9 + k * 13.7 + seed) * 24634.63; return x - Math.floor(x); }, seen = new Map(), pts = [];
-  for (const p of paths) for (let t = p.t0; t <= p.t1; t += 0.12) { const q = p.fn(t); pts.push([q, p.clear ?? 26]); if (p === paths[0]) { const a = Math.round(q.x / cell), b = Math.round(q.z / cell), r = Math.ceil(reach / cell); for (let i = a - r; i <= a + r; i++) for (let j = b - r; j <= b + r; j++) seen.set(i + ',' + j, [i, j]); } }
-  const box = [], lamp = [], M = new THREE.Matrix4(), put = (l, x, y, z, w, hh, d, a) => l.push(new THREE.Matrix4().makeRotationY(a).scale(V(w, hh, d)).setPosition(x, y, z));
-  const tower = (x, z, w, H, a, s) => { put(box, x, H * 0.31, z, w, H * 0.62, w * (0.7 + s * 0.5), a); put(box, x, H * 0.5, z, w * 0.62, H, w * 0.55, a); put(box, x + w * 0.1, H * 0.62, z, w * 0.2, H * 1.24, w * 0.2, a); put(box, x, H * 0.62, z, w * 1.12, 2.4, w * 1.0, a); put(lamp, x, H * 1.25, z, 1.2, 1.2, 1.2, a); for (let i = 0; i < 4; i++) put(lamp, x, H * (0.68 + i * 0.07), z, w * 0.64, 0.5, w * 0.57, a); };
-  for (const [i, j] of seen.values()) { if (h(i, j, 1) < 0.42) continue; const x = (i + (h(i, j, 2) - 0.5) * 0.7) * cell, z = (j + (h(i, j, 3) - 0.5) * 0.7) * cell, w = 9 + h(i, j, 4) * 20, H = 18 + h(i, j, 5) ** 2 * 120; if (avoid?.(x, z, w)) continue; if (pts.some(([p, c]) => H * 1.25 > p.y - 9 && (p.x - x) ** 2 + (p.z - z) ** 2 < (c + w * 0.75) ** 2)) continue; tower(x, z, w, H, h(i, j, 6) * 0.5, h(i, j, 7)); }
-  for (const [x, z, w, H] of fixed) tower(x, z, w, H, 0.4, 0.8);
-  const g = new THREE.Group(), geo = new THREE.BoxGeometry(1, 1, 1), im = (l, m, s) => { const o = new THREE.InstancedMesh(geo, m, l.length); l.forEach((x, i) => o.setMatrixAt(i, x)); o.frustumCulled = false; o.castShadow = s; o.receiveShadow = s; g.add(o); }; im(box, mats.box, true); im(lamp, mats.lamp, false); g.n = box.length; return g;
+// あんこスターの街: 街区ごとに色と建物の種類を変える。塔・串だんご・まんじゅうの丸屋根・羊羹の箱・輪の門
+// paths: 飛ぶ道筋（clear: 空けておく半径）。遠くには大きな目印の建物を立て、地平線を平らにしない
+const TOWN = [
+  { box: [0x8c2450, 0xb8386a, 0x5a2a6a], orb: [0xf2b8c6, 0xf6ead8, 0x6f8a4a], lamp: 0xff3a86, kinds: ['tower', 'dango', 'tower', 'dome'] },
+  { box: [0x1f6c84, 0x2f94a8, 0x27406e], orb: [0xe6f2f4, 0x3aa6bc, 0xe6f2f4], lamp: 0x58e0ff, kinds: ['tower', 'slab', 'gate', 'tower'] },
+  { box: [0xb88428, 0x8a5a2a, 0xe0b250], orb: [0xe8b64a, 0xf6ead8, 0xc8702a], lamp: 0xffb83a, kinds: ['tower', 'dome', 'dango', 'slab'] },
+  { box: [0x4a3a8c, 0x6a4ab8, 0x2c2a58], orb: [0x9a78e0, 0xf2e6ff, 0xd86ab0], lamp: 0xb07aff, kinds: ['tower', 'gate', 'slab', 'dome'] },
+  { box: [0xd8c4c0, 0xb89aa4, 0x6a5a78], orb: [0xf4e6e0, 0xf0a8bc, 0xf4e6e0], lamp: 0xff8a3a, kinds: ['dango', 'dome', 'tower', 'tower'] },
+];
+export const district = (x, z, seed = 0) => { const v = Math.sin(Math.floor(x / 390) * 91.3 + Math.floor(z / 390) * 47.9 + 71 * 13.7 + seed) * 24634.63; return Math.floor((v - Math.floor(v)) * 5) % 5; };   // 390 m 四方の街区の番号
+export function towers({ paths, mats, seed = 5, cell = 78, reach = 860, fixed = [], avoid = null }) {
+  const h = (i, j, k) => { const x = Math.sin(i * 91.3 + j * 47.9 + k * 13.7 + seed) * 24634.63; return x - Math.floor(x); }, seen = new Map(), pts = [], near = new Set();
+  for (const p of paths) for (let t = p.t0; t <= p.t1; t += 0.12) { const q = p.fn(t); pts.push([q, p.clear ?? 26]); if (p === paths[0] || p.city) { const a = Math.round(q.x / cell), b = Math.round(q.z / cell), r = Math.ceil(reach / cell); for (let i = a - r; i <= a + r; i++) for (let j = b - r; j <= b + r; j++) { seen.set(i + ',' + j, [i, j]); if (Math.hypot(i - a, j - b) * cell < 330) near.add(i + ',' + j); } } }
+  // 近いもの（影を落とす）と遠いものを分けて積む
+  const L = () => ({ box: [], orb: [], cyl: [], ring: [], lamp: [], glo: [] }), S = [L(), L()]; let o = S[0]; const Qy = new THREE.Quaternion(), E = new THREE.Euler();
+  const put = (l, c, x, y, z, w, hh, d, a = 0, rx = 0) => l.push([new THREE.Matrix4().compose(V(x, y, z), Qy.setFromEuler(E.set(rx, a, 0, 'YXZ')), V(w, hh, d)), c]);
+  const KIND = {
+    tower(x, z, w, H, a, s, T, c) { put(o.box, c, x, H * 0.31, z, w, H * 0.62, w * (0.7 + s * 0.5), a); put(o.box, T.box[1], x, H * 0.5, z, w * 0.62, H, w * 0.55, a); put(o.box, c, x + w * 0.1, H * 0.62, z, w * 0.2, H * 1.24, w * 0.2, a); put(o.box, T.box[2], x, H * 0.62, z, w * 1.12, 2.4, w, a); put(o.lamp, T.lamp, x, H * 1.25, z, 1.3, 1.3, 1.3, a); for (let i = 0; i < 4; i++) put(o.lamp, T.lamp, x, H * (0.68 + i * 0.07), z, w * 0.64, 0.6, w * 0.57, a); },
+    dango(x, z, w, H, a, s, T) { const r = Math.min(w * 0.62, H * 0.2); put(o.cyl, 0xe0b878, x, H * 0.6, z, r * 0.16, H * 1.2, r * 0.16); put(o.box, T.box[2], x, r * 0.35, z, r * 2, r * 0.7, r * 2, a); for (let i = 0; i < 3; i++) put(o.orb, T.orb[i], x, H * 1.02 - r - i * r * 1.86, z, r, r * 0.94, r); put(o.lamp, T.lamp, x, H * 1.22, z, r * 0.24, r * 0.24, r * 0.24); put(o.ring, T.lamp, x, r * 0.75, z, r * 1.25, r * 1.25, r * 1.25, 0, Math.PI / 2); },
+    dome(x, z, w, H, a, s, T) { const r = w * 0.95, k = Math.min(1, H * 0.8 / r); put(o.orb, T.orb[s > 0.5 ? 0 : 1], x, 0, z, r, r * k, r); put(o.ring, T.lamp, x, r * k * 0.3, z, r * 0.99, r * 0.99, r * 0.99, 0, Math.PI / 2); put(o.ring, T.lamp, x, r * k * 0.8, z, r * 0.62, r * 0.62, r * 0.62, 0, Math.PI / 2); put(o.cyl, T.box[1], x, r * k, z, r * 0.1, r * 0.5, r * 0.1); put(o.lamp, T.lamp, x, r * k + r * 0.28, z, r * 0.12, r * 0.12, r * 0.12); },
+    slab(x, z, w, H, a, s, T, c) { const y = Math.min(H * 0.62, 30); for (let i = 0; i < 3; i++) { const l = w * (0.72 - i * 0.05); put(o.box, i === 1 ? T.box[2] : c, x + Math.sin(a) * (i - 1) * w * 0.7, y / 2, z + Math.cos(a) * (i - 1) * w * 0.7, w * 1.5, y * (1 + 0.24 * i), l * 0.86, a); put(o.lamp, T.lamp, x + Math.sin(a) * (i - 1) * w * 0.7, y * (0.5 + 0.62 * (1 + 0.24 * i) - 0.1), z + Math.cos(a) * (i - 1) * w * 0.7, w * 1.52, 0.7, l * 0.88, a); } },
+    gate(x, z, w, H, a, s, T, c) { const r = Math.min(H * 0.5, w * 1.05); put(o.glo, c, x, r * 0.86, z, r, r, r, a); put(o.ring, T.lamp, x, r * 0.86, z, r * 0.86, r * 0.86, r * 0.86, a); put(o.box, T.box[2], x, r * 0.12, z, r * 1.3, r * 0.24, r * 0.7, a); },
+  };
+  const hit = (x, z, w, H) => pts.some(([p, c]) => H * 1.25 > p.y - 9 && (p.x - x) ** 2 + (p.z - z) ** 2 < (c + w) ** 2), town = (x, z) => TOWN[district(x, z)], blocks = new Map();
+  for (const [key, [i, j]] of seen) { o = S[near.has(key) ? 0 : 1]; const x = (i + (h(i, j, 2) - 0.5) * 0.7) * cell, z = (j + (h(i, j, 3) - 0.5) * 0.7) * cell, T = town(x, z); blocks.set(Math.floor(x / 390) + ',' + Math.floor(z / 390), [Math.floor(x / 390), Math.floor(z / 390), T]);
+    // 遠い目印。道筋の近くには立てない
+    if (h(i, j, 11) < 0.022) { const w = 46 + h(i, j, 12) * 44, H = 170 + h(i, j, 13) * 190; if (!avoid?.(x, z, w * 1.6) && !pts.some(([p]) => (p.x - x) ** 2 + (p.z - z) ** 2 < 230 ** 2)) { KIND[['tower', 'dango', 'gate', 'tower', 'dome'][Math.floor(h(i, j, 14) * 5)]](x, z, w, H, h(i, j, 6), h(i, j, 7), T, T.box[0]); continue; } }
+    if (h(i, j, 1) < 0.42) continue; const w = 9 + h(i, j, 4) * 20, H = 18 + h(i, j, 5) ** 2 * 120, k = T.kinds[Math.floor(h(i, j, 8) * 4)], W = k === 'gate' || k === 'slab' ? w * 1.2 : w; if (avoid?.(x, z, W) || hit(x, z, W, H)) continue; KIND[k](x, z, w, H, h(i, j, 6) * (k === 'gate' ? 3 : 0.5), h(i, j, 7), T, T.box[h(i, j, 9) > 0.5 ? 0 : 1]); }
+  // 街区の境に、光の走る高架を通す（溝の上は渡さない）
+  o = S[1]; for (const [a, b, T] of blocks.values()) for (let k = 0; k < 10; k++) for (const [x, z, r] of [[a * 390, (b + (k + 0.5) / 10) * 390, 0], [(a + (k + 0.5) / 10) * 390, b * 390, 1]]) { if (avoid?.(x, z, 26)) continue; put(o.box, 0x3a3658, x, 11, z, r ? 39.5 : 9, 2.2, r ? 9 : 39.5); for (const s of [-1, 1]) put(o.lamp, T.lamp, x + (r ? 0 : s * 4.6), 12.4, z + (r ? s * 4.6 : 0), r ? 39.5 : 0.7, 0.7, r ? 0.7 : 39.5); if (k % 5 === 0) put(o.box, 0x3a3658, x, 5, z, 4, 10, 4); }
+  o = S[0]; for (const [x, z, w, H] of fixed) KIND.tower(x, z, w, H, 0.4, 0.8, TOWN[2], TOWN[2].box[0]);
+  const g = new THREE.Group(), C = new THREE.Color(), GEO = { box: [new THREE.BoxGeometry(1, 1, 1), mats.box], lamp: [new THREE.BoxGeometry(1, 1, 1), mats.lamp, 2.6], orb: [new THREE.SphereGeometry(1, 28, 18), mats.orb], cyl: [new THREE.CylinderGeometry(1, 1, 1, 10), mats.orb], glo: [new THREE.TorusGeometry(1, 0.13, 10, 40), mats.orb], ring: [new THREE.TorusGeometry(1, 0.02, 6, 40), mats.lamp, 2.6] };
+  g.n = 0; S.forEach((l, near) => { for (const [k, a] of Object.entries(l)) { if (!a.length) continue; const [geo, m, e] = GEO[k], q = new THREE.InstancedMesh(geo, m, a.length); a.forEach(([x, c], i) => { q.setMatrixAt(i, x); q.setColorAt(i, e ? C.set(c).multiplyScalar(e) : C.set(c)); }); q.frustumCulled = false; q.castShadow = !near && !e; q.receiveShadow = !e; g.add(q); g.n += a.length; } }); return g;
 }

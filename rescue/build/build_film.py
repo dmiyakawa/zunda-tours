@@ -14,8 +14,19 @@ def gain(i):
     return round(10 ** (min(12, -20 - float(re.findall(r"I:\s+(-?[\d.]+) LUFS", r)[-1])) / 20), 3)
 
 
+def split(i, text):
+    """「……」の後の言葉を、声がそこに来てから出すための時刻。声の中のいちばん長い間を「……」とみなす"""
+    k = text.find("……", 3)
+    if k < 0 or not text[k + 2:].strip("……。！？ "): return None
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", G / f"voice/{i}.mp3", "-af", "silencedetect=-38dB:0.18", "-f", "null", "-"], capture_output=True, text=True).stderr
+    d = meta[i]["duration"]; q = [(float(n), float(e)) for e, n in re.findall(r"silence_end: ([\d.]+) \| silence_duration: ([\d.]+)", r) if d * .1 < float(e) < d * .92]
+    k += 2
+    while text[k] in "。！？": k += 1
+    return [k, round(max(q)[1], 2)] if q else None
+
+
 ids = [l[0] for s in c["scenes"] for l in s["lines"]]
-with ThreadPoolExecutor(8) as ex: GAIN = dict(zip(ids, ex.map(gain, ids)))
+with ThreadPoolExecutor(8) as ex: GAIN = dict(zip(ids, ex.map(gain, ids))); SPLIT = dict(zip(ids, ex.map(lambda l: split(l[0], l[2]), [l for s in c["scenes"] for l in s["lines"]])))
 t = 0.0; out = []
 for s in c["scenes"]:
     k = tm[s["id"]]; bf = k.get("before", {}); u = k["lead"]; ls = []
@@ -26,6 +37,8 @@ for s in c["scenes"]:
             q = next(x for x in ls if x["id"] == w); ls.append(dict(q, id=l[0], who=l[1], text=l[2], face=o.get("face", "normal"), d=m["duration"], mouth=m["mouth"], key=m["key"], gain=GAIN[l[0]], duet=w)); u = max(u, q["t"] + m["duration"]); continue
         u += bf.get(l[0], 0 if i == 0 else k.get("gap", 0.3))
         ls.append(dict(id=l[0], who=l[1], text=l[2], face=o.get("face", "normal"), t=round(u, 3), d=m["duration"], mouth=m["mouth"], key=m["key"], gain=GAIN[l[0]])); u += m["duration"]
+    for l in ls:
+        if SPLIT[l["id"]]: l["split"] = SPLIT[l["id"]]
     out.append(dict(id=s["id"], title=s["title"], t=round(t, 3), d=round(u + k["tail"], 3), lines=ls)); t += u + k["tail"]
 sp = {k: {x: v.get(x, "") for x in ("name", "title", "color", "engine")} for k, v in c["speakers"].items()}
 (G / "film.json").write_text(json.dumps(dict(duration=round(t, 3), speakers=sp, scenes=out), ensure_ascii=False))
