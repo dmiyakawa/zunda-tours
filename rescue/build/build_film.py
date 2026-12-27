@@ -22,6 +22,8 @@ for s in c["scenes"]:
     if bad := set(bf) - {l[0] for l in s["lines"]}: raise SystemExit(f"{s['id']}: 台本にない id {bad}")
     for i, l in enumerate(s["lines"]):
         o = l[3] if len(l) > 3 else {}; m = meta[l[0]]
+        if w := o.get("with"):   # 二人で同時に言う: 相手と同じ時刻に始める
+            q = next(x for x in ls if x["id"] == w); ls.append(dict(q, id=l[0], who=l[1], text=l[2], face=o.get("face", "normal"), d=m["duration"], mouth=m["mouth"], key=m["key"], gain=GAIN[l[0]], duet=w)); u = max(u, q["t"] + m["duration"]); continue
         u += bf.get(l[0], 0 if i == 0 else k.get("gap", 0.3))
         ls.append(dict(id=l[0], who=l[1], text=l[2], face=o.get("face", "normal"), t=round(u, 3), d=m["duration"], mouth=m["mouth"], key=m["key"], gain=GAIN[l[0]])); u += m["duration"]
     out.append(dict(id=s["id"], title=s["title"], t=round(t, 3), d=round(u + k["tail"], 3), lines=ls)); t += u + k["tail"]

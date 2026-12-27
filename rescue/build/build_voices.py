@@ -35,6 +35,7 @@ def main():
         if sp["engine"] == "voicevox":
             p = dict(speaker=sp["styles"][o.get("style", sp["style"])],
                      **{k: o.get(k, sp.get(k, d)) for k, d in (("speed", 1.0), ("pitch", 0.0), ("intonation", 1.0), ("volume", 1.0), ("post", 0.15))})
+            if o.get("with"): p["sync"] = meta[o["with"]]["key"]   # 二人で同時に言う行。相手の長さに話す速さを合わせる
         else:
             ref = APP / f"build/voices/{sp['voice']}.wav"
             p = dict(ref=hashlib.sha1(ref.read_bytes()).hexdigest(), seed=o.get("seed", 1), fx=CORE_FX if who == "core" else None)
@@ -44,7 +45,9 @@ def main():
             if sp["engine"] == "voicevox":
                 from ttsx.voicevox import SAMPLE_RATE, VoicevoxClient
                 from ttsx.render import MOUTH_BY_VOWEL
-                vv = vv or VoicevoxClient(); q = dict(p); s = vv.synthesize(say, q.pop("speaker"), pre=0.05, post=q.pop("post"), **q)
+                vv = vv or VoicevoxClient(); q = dict(p); sync = q.pop("sync", None); spk, post = q.pop("speaker"), q.pop("post"); s = vv.synthesize(say, spk, pre=0.05, post=post, **q)
+                if sync:
+                    for _ in range(2): q["speed"] *= (len(s.audio) / SAMPLE_RATE - 0.05 - post) / (meta[o["with"]]["duration"] - 0.05 - post); s = vv.synthesize(say, spk, pre=0.05, post=post, **q)
                 w = Path(td) / "a.wav"
                 with wave.open(str(w), "wb") as f:
                     f.setnchannels(1); f.setsampwidth(2); f.setframerate(SAMPLE_RATE)

@@ -88,6 +88,16 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
     const f = setupFighter({ scene: s }, { csm }); reg(f.root); return f;
   };
   const ships = { Z: mkShip(null), T: mkShip(0xffc84a, 0xe6cf9c), K: mkShip(0xb98a72, 0x4a3230), I: mkShip(0xff6a4a, 0x7a1c22), U: mkShip(0x6fa8ff, 0xe4decf) };
+  // ずんだもん機の計器に、つむぎの地図を出す。mode: 1 地図、0〜1 の間は乱れ、0 で真っ暗。turn: 次に曲がる向き（-1 左, 1 右, 0 まっすぐ）
+  const navC = document.createElement('canvas'); navC.width = 768; navC.height = 192; const navG = navC.getContext('2d'), navT = new THREE.CanvasTexture(navC); navT.colorSpace = THREE.SRGBColorSpace; navT.flipY = false; navT.anisotropy = 8;
+  const scrM = ships.Z.parts.screens.material, scrT = scrM.emissiveMap; let navOn = false;
+  const nav = (t, mode, turn = 0) => { navOn = true; const g = navG; g.globalAlpha = 1; g.fillStyle = '#020a04'; g.fillRect(0, 0, 768, 192); const f = Math.floor(t * 20), r = (n) => hash(f, n);
+    if (mode > 0.02 && r(1) < mode * 1.3) { g.save(); if (mode < 1) g.translate((r(2) - 0.5) * 60 * (1 - mode), 0); g.drawImage(scrT.image, 0, 0); g.fillStyle = '#031006'; g.fillRect(258, 8, 240, 176); g.strokeStyle = '#4fd45a'; g.lineWidth = 2; g.strokeRect(258, 8, 240, 176); g.beginPath(); g.rect(258, 8, 240, 176); g.clip();
+      const s = (t * 26) % 60; g.globalAlpha = 0.5; g.lineWidth = 7; g.strokeStyle = '#2f7a38'; for (let i = -1; i < 5; i++) { const y = 20 + i * 60 + s; g.beginPath(); g.moveTo(268, y); g.lineTo(488, y - 14); g.stroke(); } g.beginPath(); g.moveTo(320, 0); g.lineTo(310, 200); g.moveTo(440, 0); g.lineTo(452, 200); g.stroke();
+      g.globalAlpha = 1; g.strokeStyle = '#ffe45a'; g.lineWidth = 9; g.beginPath(); g.moveTo(378, 150); g.lineTo(378, turn ? 78 : 26); if (turn) g.lineTo(378 + turn * 82, 70); g.stroke(); g.fillStyle = '#ffe45a'; g.beginPath(); if (turn) { g.moveTo(378 + turn * 106, 70); g.lineTo(378 + turn * 78, 52); g.lineTo(378 + turn * 78, 88); } else { g.moveTo(378, 10); g.lineTo(360, 36); g.lineTo(396, 36); } g.fill(); g.fillStyle = '#e8ffe0'; g.beginPath(); g.arc(378, 152, 9, 0, 7); g.fill(); g.font = '17px Bahnschrift, Consolas, monospace'; g.fillStyle = '#ffe45a'; g.fillText('TSUMUGI MAP', 268, 178); g.restore(); }
+    if (mode < 1) { g.globalAlpha = 0.75 * Math.min(1, mode * 4); for (let i = 0; i < 60; i++) { g.fillStyle = r(i + 9) > 0.5 ? '#9affa0' : '#123018'; g.fillRect(r(i + 80) * 768, r(i + 150) * 192, 20 + r(i + 220) * 140, 2 + r(i + 290) * 6); } g.globalAlpha = 1; }
+    if (mode < 0.02 && Math.sin(t * 6) > -0.2) { g.fillStyle = '#ff6a4a'; g.font = '30px Bahnschrift, Consolas, monospace'; g.fillText('NO SIGNAL', 306, 106); }
+    navT.needsUpdate = true; };
   // 脱出の小さな艇
   const pods = [0, 1].map(() => { const g = reg(new THREE.Group()), b = new THREE.Mesh(new THREE.CapsuleGeometry(1.5, 2.6, 6, 16), mat({ color: 0xf2f0e6, roughness: 0.5 })), w = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.3, 8, 24).rotateX(Math.PI / 2), glow(0x7dff6a, 3)); g.add(b, w); return g; });
   const eject = (i, fn, te, t) => { const u = t - te; if (u < 0 || u > 5) return; const f = fn(te).sub(fn(te - 0.1)).normalize(), at = (s) => fn(te).addScaledVector(f, 85 * s).add(V(0, 5 + 30 * s - 3 * s * s, 0)), g = pods[i]; g.visible = true; g.position.copy(at(u)); g.rotation.set(0.4, 0, 0.5 * Math.sin(u * 2)); fx.puff(g.position, 7 + 2 * Math.sin(u * 14), 2, 0.9, 1, 0.2); fx.trail((s) => at(Math.max(0, s - te)), t, { n: Math.min(24, Math.ceil(u / 0.04)), dt: 0.04, size: 0.8, drift: V(), fire: 0.3 }); };
@@ -273,11 +283,12 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
   const lights = (sun = 4, amb = 0.75, env = 1) => { for (const l of csm.lights) l.intensity = sun; hemi.intensity = amb; scene.environmentIntensity = env; };
   const fog = (col, d, hz = 0) => { scene.fog.color.set(col); scene.fog.density = d; sky.material.uniforms.haze.value.set(col); sky.material.uniforms.hz.value = hz; };
   const kit = {
-    THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, VR: R, doors, surface, field, made, eject, Works, towers, WM, air, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
+    THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, VR: R, doors, surface, field, made, eject, nav, Works, towers, WM, air, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
     begin() { for (const o of actors) o.visible = false; for (const f of Object.values(F)) f.reset(); nb = np = 0; inCock = null; Object.assign(st, { blur: 0, shake: 0, flash: 0, red: 0, black: 0, white: 0 }); lamp.intensity = 0; lights(); fog(0, 0, 0); crack.material.uniforms.k.value = 0; camera.near = 0.3; camera.far = 9000;
       for (const s of Object.values(ships)) for (const n of ['canopy', 'roof', 'hud', 'pilot_head']) s.parts[n].visible = true; },
     end(t) {
       for (const f of Object.values(F)) f.end(); bolts.count = nb; bolts.visible = nb > 0; bolts.instanceMatrix.needsUpdate = true; bolts.instanceColor.needsUpdate = true; pg.instanceCount = np; puffs.visible = np > 0; pA.needsUpdate = pB.needsUpdate = true;
+      const em = navOn ? navT : scrT; if (scrM.emissiveMap !== em) scrM.emissiveMap = em; navOn = false;
       if (inCock) for (const n of ['canopy', 'roof', 'hud', 'pilot_head']) inCock.parts[n].visible = false;
       camera.rotateY(look.yaw); camera.rotateX(look.pitch); const s = 0.0012 + st.shake * 0.02; camera.rotateX(wob(t * 13, 1) * s); camera.rotateY(wob(t * 11, 5) * s); camera.rotateZ(wob(t * 9, 3) * s);
       sky.position.copy(camera.position); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); csm.updateFrustums(); csm.update();

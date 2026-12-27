@@ -102,12 +102,13 @@ scenes:
     stage: 排熱口の底は、管と鉄骨がむき出しの広い空間。光の筋の中を、機体を傾けてすり抜ける。追うあんこもんたち。先で道が一機分のすき間になっている
     lines:
       - [z_kudaz, zundamon, なか、管だらけなのだ！ ぶつかるのだー！, {say: なか、くだだらけなのだ！ ぶつかるのだー！, face: surprised}]
+      - [t_navi, tsumugi, 地図はあーしが見てる！ 先輩、次、左！, {say: ちずは、あーしが見てる！ 先輩、次、ひだり！, note: ここでは、つむぎが道案内}]
       - [a_nigasa, ankomon, 逃がさないもん！, {note: 付いてきた一機が管にぶつかって消える}]
       - [t_tate, tsumugi, 先輩、柱！ 翼、立てて！, {say: 先輩、はしら！ つばさ、立てて！, face: troubled}]
       - [z_tateru, zundamon, た、立てるのだっ！, {face: surprised, note: 機体を真横に傾けて、柱のあいだを抜ける}]
       - [t_hosoi, tsumugi, この先、一機ずつしか通れないっぽい。……先輩、お先にどうぞ。]
       - [z_tsumugi, zundamon, つむぎは？, {face: question}]
-      - [t_you, tsumugi, あーしは、あの子とちょっと話があるから。, {face: happy}]
+      - [t_you, tsumugi, あーしは、あの子とちょっと話があるから。……地図、送っとくね。, {say: あーしは、あの子とちょっと話があるから。ちず、おくっとくね。, face: happy}]
       - [a_jama, ankomon, じゃまだもん！ どくもん！]
       - [t_yada, tsumugi, やーだよ！, {note: 宙返りであんこもんの正面へ回り、撃ち合う。両機に命中}]
       - [a_koboreru, ankomon, わわわ、あんこが、こぼれるもーん！, {style: yowayowa}]
@@ -159,7 +160,7 @@ scenes:
       - [m_yure, metan, ねえ。ここ、揺れてない？, {note: 低い地鳴り。テーマ曲の前奏が始まる}]
   - id: s10
     title: 脱出
-    stage: テーマ曲。崩れる配管の森、天井の下がってくる広間、外へ続く吹き抜けを、ずんだもん機が先導し遊覧船が続く。閉じる隔壁、追ってくる炎。外からの視点と機内を往復。台詞は歌の切れ目だけ
+    stage: テーマ曲。崩れる配管の森、天井の下がってくる広間を、つむぎの地図を頼りにずんだもん機が先導する。地図が消え、分かれ道で勢いが落ちる。遊覧船が横に並び、そこからは二機並んで吹き抜けを昇る。台詞は歌の切れ目だけ
     lines:
       - [z_engine, zundamon, めたん、その船、飛べるのだ！？, {face: surprised}]
       - [m_yuuran, metan, 飛べるけど、遊覧船よ！？ 景色を見る速さしか出ないわ！]
@@ -168,8 +169,16 @@ scenes:
       - [z_utsu, zundamon, 開けるのだ！, {face: convinced, note: 隔壁を撃ち抜く}]
       - [z_hi, zundamon, 後ろから火が来てるのだー！, {face: surprised}]
       - [m_iwanai, metan, いちいち言わなくていいわよ！]
-      - [z_migi, zundamon, めたん、右なのだ！, {face: surprised}]
+      - [z_migi, zundamon, つむぎの地図だと……次、右なのだ！, {say: つむぎの、ちずだと、つぎ、みぎなのだ！, face: convinced}]
       - [m_migi, metan, この私に指図するなんて……右ね！, {note: 漆黒の口調がまじる}]
+      - [z_kieta, zundamon, あっ……地図が、消えたのだ！？, {say: あっ、ちずが、消えたのだ！？, face: gasp, note: 爆風で計器が死ぬ。曲も引いて、静かになる}]
+      - [m_wakare, metan, 前、二つに分かれてるわよ。どっち！？, {say: 前、ふたつに、わかれてるわよ。どっち！？}]
+      - [z_dame, zundamon, わからないのだ……。つむぎ……どっちなのだ……。, {face: despair, style: namidame, speed: 1.0, note: 呼んでも返事がない。機体の勢いが落ちる}]
+      - [z_moudame, zundamon, ……もう、だめなのだ……。, {say: もう、だめなのだ。, face: despair, style: namidame, speed: 0.95}]
+      - [m_akirame, metan, 決してあきらめるな……。, {say: けっして、あきらめるな。, speed: 0.86, intonation: 0.8, pitch: -0.03, note: 落ち着いた声。遊覧船が横に並ぶ}]
+      - [z_ha, zundamon, は！, {say: はっ！, face: gasp}]
+      - [z_shinjiro, zundamon, 自分の感覚を信じろ, {say: 自分の感覚を、信じろ。, face: convinced, speed: 1.0, intonation: 1.0}]
+      - [m_shinjiro, metan, 自分の感覚を信じろ, {say: 自分の感覚を、信じろ。, with: z_shinjiro, note: 二人同時。言い終わりに、二機そろって分かれ道の手前で真上へ}]
       - [m_deguchi, metan, 出口！]
       - [z_ike, zundamon, いっけーーなのだーっ！, {face: convinced, note: サビの頭で外へ抜ける}]
   - id: s11

@@ -18,17 +18,16 @@ const sceneAt = (T) => film.scenes.findLast((s) => T >= s.t) ?? film.scenes[0];
 // ---- 通信の顔。cx, cy, size は立ち絵の中の顔の位置（高さに対する割合）
 const CROP = { zundamon: [0.47, 0.27, 0.46], metan: [0.45, 0.27, 0.46], kobako: [0.36, 0.33, 0.44], tsumugi: [0.45, 0.28, 0.46], ankomon: [0.42, 0.37, 0.46], kiritan: [0.42, 0.22, 0.46] };
 const imgs = new Map(), im = (u) => { if (!imgs.has(u)) { const i = new Image(); i.src = u; imgs.set(u, i); } return imgs.get(u); };
-const AN = { a_koboreru: 'flee', a_nigasa: 'angry', a_jama: 'angry', a_watasanai: 'angry', a_nokori: 'smug', a_mitsuketa: 'smug' }, KI = { k_kazu: 'deadpan', k_kudoku: 'deadpan', k_ikki: 'serious', k_hiku: 'serious', k_hidan: 'troubled', k_maniai: 'happy', k_yuhan: 'happy' }, ME = { m_ad1: 'smile', m_ad2: 'smile', m_ad3: 'smile', m_chigau: 'troubled', m_shikkoku: 'troubled', m_yume: 'troubled', m_iranai: 'troubled', m_are: 'surprised', m_tobira: 'surprised', m_yuuran: 'surprised', m_yure: 'surprised', m_shigoto: 'smile', m_yoru: 'smile', m_katte: 'smile' };
+const AN = { a_koboreru: 'flee', a_nigasa: 'angry', a_jama: 'angry', a_watasanai: 'angry', a_nokori: 'smug', a_mitsuketa: 'smug' }, KI = { k_kazu: 'deadpan', k_kudoku: 'deadpan', k_ikki: 'serious', k_hiku: 'serious', k_hidan: 'troubled', k_maniai: 'happy', k_yuhan: 'happy' }, ME = { m_ad1: 'smile', m_ad2: 'smile', m_ad3: 'smile', m_chigau: 'troubled', m_shikkoku: 'troubled', m_yume: 'troubled', m_iranai: 'troubled', m_are: 'surprised', m_tobira: 'surprised', m_yuuran: 'surprised', m_yure: 'surprised', m_wakare: 'surprised', m_shigoto: 'smile', m_yoru: 'smile', m_katte: 'smile' };
 const faceOf = (l) => ({ ankomon: AN, kiritan: KI, metan: ME }[l.who]?.[l.id] ?? (l.who === 'kobako' ? (l.id === 'b_anko' ? 'troubled' : 'smile') : l.face));
 const src = (l, m) => (['mobiwa', 'mobuse', 'taiman'].includes(l.who) ? `${G}faces/${l.who}.webp` : `${G}tachie/${l.who}_${faceOf(l)}${m === 'closed' ? '' : '_' + m}.webp`);
-const box = $('#comm'), pic = box.querySelector('img'), wave = box.querySelector('canvas'), wg = wave.getContext('2d');
-let shown = null;
+const mkBox = (id) => { const box = $(id), wave = box.querySelector('canvas'); return { box, pic: box.querySelector('img'), wave, wg: wave.getContext('2d'), shown: null }; }, BOX = mkBox('#comm'), BOX2 = mkBox('#comm2');
 // 眠っているめたんの寝言は、前作の弱い通信と同じ乱れた映像で映す。最後の一言（m_katte）は、話すうちに乱れが引いていく
 const WEAK = { m_chigau: [1, 1], m_shikkoku: [1, 1], m_yume: [1, 1], m_iranai: [1, 1], m_katte: [0.9, 0.35] };
 // 撃たれた瞬間などに、顔の枠を揺らして乱す: [台詞の何割目から, 映像の乱れ, 揺れ]
 const JOLT = { ta_eei: [0, 0, 5], u_saki: [0.68, 0.55, 5], i_sumane: [0, 0.5, 6], k_hidan: [0, 0.35, 3] };
 const snow = [0, 1, 2, 3].map((n) => { const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'), d = g.createImageData(240, 240); let x = 77 + n * 991; for (let i = 0; i < d.data.length; i += 4) { x = (x * 1103515245 + 12345) & 0x7fffffff; d.data[i] = d.data[i + 1] = d.data[i + 2] = (x >> 16) & 255; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c; });
-function drawWeak(T, img, c, k) {   // 乱れ方は時刻で決まるので、止めても頭出ししても同じ画になる
+function drawWeak({ wave, wg }, T, img, c, k) {   // 乱れ方は時刻で決まるので、止めても頭出ししても同じ画になる
   const W = 240, f = Math.floor(T * 24), r = (n) => { const v = Math.sin(f * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
   wg.globalAlpha = 1; wg.fillStyle = '#050508'; wg.fillRect(0, 0, W, W); const drop = r(0) < 0.14 * k, h = c[2] * img.naturalHeight;
   if (!drop) {
@@ -42,21 +41,25 @@ function drawWeak(T, img, c, k) {   // 乱れ方は時刻で決まるので、�
 }
 const pre = []; for (const l of LINES) if (l.who !== 'core') for (const m of l.mouth ? ['closed', 'half', 'open'] : ['closed']) { const i = im(src(l, m)); if (!pre.includes(i)) pre.push(i); }
 await Promise.all(pre.map((i) => i.decode().catch(() => console.warn('画像がない', i.src))));
-function overlay(T, s) {
-  const l = LINES.findLast((x) => T >= x.t - 0.05 && T < x.t + x.d + 0.35), u = l ? T - l.t : 0;
-  $('#sub').textContent !== (l?.text ?? '') && ($('#sub').textContent = l?.text ?? '');
+function face(B, l, u, T) {
+  const { box, pic, wave, wg } = B;
   const hide = !l || l.id === 'c_ijou' || l.id.startsWith('m_ad'); box.style.display = hide ? 'none' : 'block';
   if (!hide) {
     const sp = film.speakers[l.who];
-    if (shown !== l.id) { box.style.setProperty('--c', sp.color); box.querySelector('b').textContent = sp.name; box.querySelector('small').textContent = sp.title; shown = l.id; }
+    if (B.shown !== l.id) { box.style.setProperty('--c', sp.color); box.querySelector('b').textContent = sp.name; box.querySelector('small').textContent = sp.title; B.shown = l.id; }
     if (l.who === 'core') { pic.style.display = 'none'; wave.style.display = 'block'; wg.fillStyle = '#120a1e'; wg.fillRect(0, 0, 240, 240); wg.strokeStyle = '#c8a0ff'; wg.lineWidth = 3; wg.beginPath(); for (let x = 0; x <= 240; x += 4) wg.lineTo(x, 120 + (u < l.d ? 1 : 0.05) * Math.sin(x * 0.09 + T * 9) * Math.sin(x * 0.023 + T * 3) * 60 * Math.sin(x / 240 * Math.PI)); wg.stroke(); }
     else {
       let m = 'closed'; if (l.mouth && u < l.d - 0.1) for (const [a, b] of l.mouth) { if (a <= u) m = b; else break; }
-      const i = im(src(l, m)), W = box.clientWidth, c = CROP[l.who]; const jo = JOLT[l.id], on = jo && u < l.d + 0.1 && u / l.d >= jo[0], cc = c ?? [0.5, 0.4, 0.766], wk = WEAK[l.id] ?? (on && jo[1] ? [jo[1], jo[1]] : null); box.style.transform = on ? `translate(${(Math.sin(T * 71) * jo[2]).toFixed(1)}px,${(Math.sin(T * 93) * jo[2]).toFixed(1)}px)` : ''; pic.style.display = wk ? 'none' : 'block'; wave.style.display = wk ? 'block' : 'none'; if (wk) drawWeak(T, i, cc, lerp(wk[0], wk[1], clamp(u / l.d, 0, 1))); else if (pic.src !== i.src) pic.src = i.src;
+      const i = im(src(l, m)), W = box.clientWidth, c = CROP[l.who]; const jo = JOLT[l.id], on = jo && u < l.d + 0.1 && u / l.d >= jo[0], cc = c ?? [0.5, 0.4, 0.766], wk = WEAK[l.id] ?? (on && jo[1] ? [jo[1], jo[1]] : null); box.style.transform = on ? `translate(${(Math.sin(T * 71) * jo[2]).toFixed(1)}px,${(Math.sin(T * 93) * jo[2]).toFixed(1)}px)` : ''; pic.style.display = wk ? 'none' : 'block'; wave.style.display = wk ? 'block' : 'none'; if (wk) drawWeak(B, T, i, cc, lerp(wk[0], wk[1], clamp(u / l.d, 0, 1))); else if (pic.src !== i.src) pic.src = i.src;
       if (c) { const h = W / c[2], w = h * i.naturalWidth / i.naturalHeight; Object.assign(pic.style, { height: h + 'px', width: w + 'px', left: W / 2 - c[0] * w + 'px', top: W / 2 - c[1] * h + 'px' }); }
       else { const b = u < l.d ? Math.abs(Math.sin(u * 13)) * 2.5 : 0; Object.assign(pic.style, { width: W * 1.06 + 'px', height: W * 1.06 * 512 / 416 + 'px', left: -W * 0.03 + 'px', top: -W * 0.02 - b + 'px' }); }
     }
   }
+}
+function overlay(T, s) {
+  const l = LINES.findLast((x) => T >= x.t - 0.05 && T < x.t + x.d + 0.35), u = l ? T - l.t : 0;
+  $('#sub').textContent !== (l?.text ?? '') && ($('#sub').textContent = l?.text ?? '');
+  const two = l?.duet ? LINES.find((x) => x.id === l.duet) : null; face(BOX, two ?? l, u, T); face(BOX2, two ? l : null, u, T);   // 二人で言う台詞は、左右に顔を出す
   const m = MUSIC.findLast((x) => T >= x.t); $('#title').innerHTML = `<b>${film.scenes.indexOf(s)}</b>${s.title}` + (m?.note && s.id === 's10' ? `<span>${m.note}</span>` : '');
   for (const k of ['red', 'white', 'black']) $('#' + k).style.opacity = K.st[k];
 }
