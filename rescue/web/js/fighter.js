@@ -1,0 +1,99 @@
+// ずんだもん機: glb を読み、材質の仕上げ・翼の開閉・噴射炎を付ける
+import * as THREE from 'three';
+
+const FLAME_VS = 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 m = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix*m; }';
+const FLAME_FS = `
+uniform float time, power; uniform vec3 inner, outer; varying vec2 vUv; varying vec3 vN, vV;
+void main(){
+  float x = 1. - vUv.y;                       // 0=噴射口 1=先
+  float len = x / max(power, .05);
+  float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
+  float disk = .5 + .5 * cos(len * 26. - 1.2); // 衝撃波の節
+  float flick = .92 + .08 * sin(time * 71. + x * 9.) * sin(time * 47.);
+  float a = edge * pow(max(0., 1. - len), 1.7) * flick * smoothstep(0., .05, x + .012);
+  vec3 c = mix(outer, inner, a) * (1. + 1.4 * disk * (1. - len) * step(len, 1.));
+  gl_FragColor = vec4(c * a * 1.5, 1.);
+}`;
+
+export function setupFighter(gltf, { csm, anisotropy = 8 } = {}) {
+  const root = gltf.scene;
+  const parts = {};
+  const own = new Set();
+  root.traverse((o) => {
+    parts[o.name] = o;
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    own.add(o.material);
+  });
+  const glowMats = [];
+  for (const m of own) {
+    if (m.name === 'hull') {
+      for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = anisotropy;
+      m.aoMapIntensity = 1.0;
+      m.envMapIntensity = 1.0;
+    }
+    if (m.name === 'glass') {
+      Object.assign(m, { transparent: true, opacity: 0.13, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, side: THREE.FrontSide, depthWrite: false });
+      m.color.set(0x6fae8c);
+    }
+    if (m.name === 'engine') { m.emissive.set(0xa8ff8a); m.emissiveIntensity = 3; glowMats.push(m); }
+    if (m.name === 'screen') { m.emissive.set(0xffffff); m.emissiveMap = screenTexture(); m.emissiveIntensity = 1.1; m.color.set(0x020402); }
+    if (m.name.startsWith('pilot_')) { m.envMapIntensity = 0.9; m.emissive.copy(m.color); m.emissiveIntensity = m.name === 'pilot_skin' ? 0.10 : 0.04; }   // 計器の照り返しの代わり
+    csm?.setupMaterial(m);
+    if (m.name === 'glass') {                 // 映り込みは透けさせない（反射の明るさを不透明度に足す）
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (sh, r) => {
+        prev?.call(m, sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
+          'float lum_ = dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(.3,.59,.11));\ndiffuseColor.a = clamp(opacity + lum_ * .9 + .5 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.), 0., 1.);\n#include <opaque_fragment>');
+      };
+      m.customProgramCacheKey = () => 'canopy';
+    }
+  }
+  root.traverse((o) => { if (o.isMesh && o.material.name === 'glass') { o.castShadow = false; o.renderOrder = 5; } });
+
+  const flames = [];
+  for (const k of ['engine_L', 'engine_R']) {
+    const mk = (r0, r1, len, inner, outer) => {
+      const g = new THREE.CylinderGeometry(r0, r1, len, 40, 1, true);
+      g.rotateX(-Math.PI / 2); g.translate(0, 0, len / 2);
+      const m = new THREE.ShaderMaterial({ vertexShader: FLAME_VS, fragmentShader: FLAME_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        uniforms: { time: { value: 0 }, power: { value: 0.6 }, inner: { value: new THREE.Color(inner) }, outer: { value: new THREE.Color(outer) } } });
+      const f = new THREE.Mesh(g, m); f.renderOrder = 6;
+      parts[k].add(f); flames.push(m);
+    };
+    mk(0.03, 0.25, 3.6, 0xf2ffe6, 0x7dff5a);
+    mk(0.08, 0.30, 5.0, 0x7dff5a, 0x1f8f3a);
+  }
+  const wings = [['RU', 1], ['LU', -1], ['RD', -1], ['LD', 1]].map(([n, s]) => [parts['wing_' + n], s]);
+  return {
+    root, parts, triangles: countTris(root),
+    // 0=閉じる 1=開く
+    setWings(k) { for (const [w, s] of wings) w.rotation.z = s * k * THREE.MathUtils.degToRad(14); },
+    setThrust(p, t) { for (const f of flames) { f.uniforms.power.value = p; f.uniforms.time.value = t; } for (const m of glowMats) m.emissiveIntensity = 1.6 + p * 2.2; },
+  };
+}
+
+// 計器盤の 3 画面: 左=機体の状態, 中=レーダー, 右=目標の情報
+function screenTexture() {
+  const c = document.createElement('canvas'); c.width = 768; c.height = 192;
+  const g = c.getContext('2d');
+  g.fillStyle = '#020a04'; g.fillRect(0, 0, 768, 192);
+  g.strokeStyle = '#4fd45a'; g.fillStyle = '#8df08a'; g.lineWidth = 2; g.font = '18px Bahnschrift, Consolas, monospace';
+  for (let i = 0; i < 3; i++) { g.globalAlpha = 0.6; g.strokeRect(i * 256 + 8, 8, 240, 176); g.globalAlpha = 1; }
+  g.fillText('SHIELD', 20, 34); for (let i = 0; i < 4; i++) { g.globalAlpha = 0.8; g.fillRect(20, 50 + i * 30, 90 + ((i * 53) % 100), 16); g.globalAlpha = 0.25; g.fillRect(20, 50 + i * 30, 216, 16); } g.globalAlpha = 1;
+  for (const r of [26, 52, 78]) { g.beginPath(); g.arc(384, 96, r, 0, 7); g.stroke(); }
+  g.beginPath(); g.moveTo(306, 96); g.lineTo(462, 96); g.moveTo(384, 18); g.lineTo(384, 174); g.stroke();
+  g.fillStyle = '#ff7a4a'; for (const [x, y] of [[402, 48], [360, 60], [430, 78]]) g.fillRect(x, y, 7, 7);
+  g.fillStyle = '#d8ffc8'; for (const [x, y] of [[384, 96], [366, 116], [402, 116]]) g.fillRect(x - 3, y - 3, 6, 6);
+  g.fillStyle = '#8df08a'; g.fillText('PORT 04-A', 532, 34); g.font = '40px Bahnschrift, Consolas, monospace'; g.fillText('12.8', 532, 92); g.font = '18px Bahnschrift, Consolas, monospace'; g.fillText('km', 622, 92);
+  g.beginPath(); for (let i = 0; i < 27; i++) g.lineTo(532 + i * 8, 145 + 18 * Math.sin(i * 0.9) * Math.cos(i * 0.31)); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
+  return t;
+}
+
+export function countTris(o) {
+  let n = 0;
+  o.traverse((m) => { if (m.isMesh) n += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3 * (m.count ?? 1); });
+  return Math.round(n);
+}

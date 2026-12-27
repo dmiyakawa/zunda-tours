@@ -1,0 +1,35 @@
+# ずんだレスキュー
+
+[ずんだツアーズ](https://github.com/dmiyakawa/zunda-tours)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
+
+今あるのは試作 A（ずんだもん機と、あんこスターの溝の短い区間）だけ。
+
+## 動かし方
+
+```sh
+build/fetch_vendor.sh                                   # three.js（web/vendor/、git 管理外）
+uv run build/paint_fighter.py                           # 機体のテクスチャ → .local/tex/
+uv run build/paint_surface.py                           # あんこスター表面のテクスチャ → .local/tex/
+blender -b --factory-startup -P build/blender/zundafighter.py   # → web/assets/gen/models/（git 管理外）
+blender -b --factory-startup -P build/blender/trench.py
+python3 -m http.server 8766 --bind 127.0.0.1 -d web     # http://127.0.0.1:8766/
+```
+
+Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字入れに Windows のフォント（BIZ UDゴシック、Bahnschrift）を使う。
+
+## 構成
+
+| パス | 中身 |
+|---|---|
+| `build/charts.py` | 機体のテクスチャ展開図の割り付け。塗る側と形を作る側で共用 |
+| `build/paint_fighter.py` | 色・法線・粗さ/金属を、展開図に実寸（m）で描く |
+| `build/paint_surface.py` | あんこスター表面の、20m で繰り返すテクスチャ |
+| `build/blender/kit.py` | 形づくりの共通部品（断面を並べた曲面、面取りした箱、管、AO の焼き込み、書き出し） |
+| `build/blender/zundafighter.py` | ずんだもん機。翼 4 枚は `wing_*` を Y 軸まわりに回して開閉する |
+| `build/blender/trench.py` | 溝の部品 12 種（床 3・壁 4・地表 3・橋・砲塔）。AO は頂点色 |
+| `web/js/` | `proto.js` 試作ページ、`fighter.js` 機体の仕上げ、`trench.js` 溝の並べ方、`env.js` 映り込み |
+| `build/check/shots.mjs` | 実 GPU のヘッドレス Chrome で撮影（`node build/check/shots.mjs 出力先 all`）と速度の計測（`… perf`）。Playwright の場所は環境変数 `PLAYWRIGHT` |
+
+## 確認用の URL パラメータ
+
+`?view=chase|side|front|low|cockpit|orbit`、`&t=秒`（時刻を止める）、`&wings=0|1`、`&pr=描画倍率`、`&msaa=0|4`、`&sm=影の解像度`、`&clean`（操作と数値を隠す）
