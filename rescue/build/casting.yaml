@@ -1,0 +1,10 @@
+# 声と顔の候補（build_casting.py が確認ページにする）。pick は仮採用
+voices:
+  mobiwa: {text: がっはっは！ でけえ的だ、外しようがねえ！ どけどけえ！ 道は俺が空ける！, pick: c1, cands: {a: 豪快な軍人, b: しゃがれた荒くれ者, c: 低く太い、余裕のある大男, d: ドスの利いた歴戦の男}}
+  mobuse: {text: レディを半年も待たせたんだ。急ごうか。背中は任せて。君は前だけ見ていればいい。, pick: b1, cands: {a: 甘く爽やか, b: 低めで艶のある貴公子}}
+  taiman: {text: こちらタイマン、異常ないっすよ。, pick: b2, cands: {a: だるそう、投げやり, b: 眠そう、間延び}}
+  core: {text: そのとおり。お前たちは、操られている。すべての人類が、操られているのだ。, pick: a3, cands: {a: 低く冷たい（電子音の加工後）, b: 中性的で淡々（電子音の加工後）}}
+faces:
+  mobiwa: {pick: e1, show: [e1, e2, b1, a1, c1]}
+  mobuse: {pick: e1, show: [e1, e2, e3, c1, d1]}
+  taiman: {pick: a3, show: [a3, b1, c2, d3, e3]}

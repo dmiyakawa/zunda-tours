@@ -1,0 +1,186 @@
+# ずんだレスキューの台本。1 行 = [id, 話者, 台詞, 追加の指定]
+#   say    読み上げ用（省略時は台詞のまま）   face  立ち絵の表情   style  声のスタイル
+#   note   演出の覚え書き                      speed / pitch / intonation / volume / post  前作と同じ
+# speakers の engine: voicevox（styles は ID）/ irodori（voice は build/voices/ の見本）
+speakers:
+  zundamon: {name: ずんだもん, title: ずんだ1, color: "#5fb83a", engine: voicevox, styles: {normal: 3, namidame: 76, herohero: 75, sasayaki: 22}, style: normal, speed: 1.12, intonation: 1.2}
+  tsumugi:  {name: 春日部つむぎ, title: ずんだ2, color: "#f0a020", engine: voicevox, styles: {normal: 8}, style: normal, speed: 1.12, intonation: 1.15}
+  kiritan:  {name: 東北きりたん, title: ずんだ3, color: "#8a5a3c", engine: voicevox, styles: {normal: 108}, style: normal, speed: 1.1, intonation: 1.05}
+  mobiwa:   {name: モブ岩, title: ずんだ4, color: "#b5533a", engine: irodori, voice: mobiwa}
+  mobuse:   {name: モブ瀬, title: ずんだ5, color: "#4f86c0", engine: irodori, voice: mobuse}
+  taiman:   {name: タイマン, title: パトロール隊, color: "#7a7f8c", engine: irodori, voice: taiman}
+  ankomon:  {name: あんこもん, color: "#c0503c", engine: voicevox, styles: {normal: 113, tsuyotsuyo: 114, yowayowa: 115}, style: tsuyotsuyo, speed: 1.1, intonation: 1.2}
+  metan:    {name: 四国めたん, color: "#d0508a", engine: voicevox, styles: {normal: 2, amaama: 0, sexy: 4, sasayaki: 36, hisohiso: 37}, style: normal, speed: 1.05, intonation: 1.1}
+  core:     {name: ？？？, color: "#9a7bd0", engine: irodori, voice: core}
+  kobako:   {name: ブイブイ・コバコ, title: 配送船 コバコ号, color: "#e0862a", engine: voicevox, styles: {normal: 127}, style: normal, speed: 1.08, intonation: 1.1}
+
+scenes:
+  - id: s00
+    title: 異常なし
+    stage: 静かな宇宙。パトロール機が五機、ゆるい編隊で横切る。画面外から緑の光が走り、ずんだ隊が突っ込んでくる。カメラは先頭のずんだもん機へ寄り、そのまま機内へ
+    lines:
+      - [ta_ok, taiman, こちらタイマン、異常ないっすよ, {note: 言い終わった直後に背後で一機爆発する}]
+      - [z_go, zundamon, ずんだ隊、突撃なのだー！, {face: happy}]
+      - [t_thru, tsumugi, よし、見張りは抜けた！ ……うわ。ねえ、あれ？, {face: troubled, note: 前方にあんこスターが姿を現す}]
+      - [z_big, zundamon, でっかいのだ……, {face: surprised}]
+      - [k_sig, kiritan, あんこスター。発信源は、あの中心です。半年前の、めたんさんの「助けて」と、同じ周波数。, {say: あんこスター。発信源は、あの中心です。半年前の、めたんさんの、たすけて、と、同じ周波数。}]
+      - [i_mato, mobiwa, がっはっは！ でけえ的だ、外しようがねえ！, {say: がっはっは！ でけえマトだ、外しようがねえ！}]
+      - [u_lady, mobuse, レディを半年も待たせたんだ。急ごうか。]
+      - [z_mukae, zundamon, めたん、いま迎えに行くのだ！, {face: convinced}]
+  - id: s01
+    title: 防衛線
+    stage: 砲台衛星と防衛艦の弾幕。機内視点で縫うように抜ける。最後は二隻の戦艦のすき間へ
+    lines:
+      - [k_kazu, kiritan, 敵艦隊、来ます。数は……数えるのをやめました。]
+      - [z_yamenai, zundamon, やめないでほしいのだ！, {face: surprised}]
+      - [t_shita, tsumugi, 右の砲台、こっち向いた！ 先輩、下！, {face: troubled}]
+      - [z_kuguru, zundamon, くぐるのだ！ わ、わわわっ！, {face: surprised}]
+      - [i_doke, mobiwa, どけどけえ！ 道は俺が空ける！]
+      - [u_senaka, mobuse, 背中は任せて。君は前だけ見ていればいい。]
+      - [z_kakko, zundamon, か、かっこいいのだ……, {face: happy}]
+      - [k_kudoku, kiritan, 戦闘中に口説かないでください。]
+      - [t_senkan, tsumugi, 正面、でっかいの二隻！ 道ふさがれた！, {face: troubled}]
+      - [z_sukima, zundamon, 真ん中に、すき間があるのだ。, {face: convinced}]
+      - [k_muri, kiritan, 計算では、通れません。]
+      - [z_tooru, zundamon, 通るのだーっ！, {note: 翼を閉じて、すり抜ける}]
+      - [k_tootta, kiritan, ……通れましたね。]
+  - id: s02
+    title: 降下
+    stage: 視界いっぱいに小豆色の地平線。外からの視点で五機が並んで降りていく。溝の入り口が開ける
+    lines:
+      - [k_sakusen, kiritan, 溝の中を低く飛んで、熱を逃がす穴、排熱口へ。そこから中心まで、一本道です。, {say: 溝のなかを低く飛んで、熱を逃がす穴、はいねつこうへ。そこから中心まで、一本道です。}]
+      - [z_ue, zundamon, 上を飛んだほうが、広くて楽なのだ。, {face: question}]
+      - [k_houdai, kiritan, 上は砲台だらけです。溝の中なら、その半分。]
+      - [z_hanbun, zundamon, 半分はあるのだ……, {face: troubled}]
+      - [t_ikou, tsumugi, ほら先輩、行くよ！, {face: happy}]
+  - id: s03
+    title: 溝
+    stage: 試作の溝。橋をくぐり、壁の砲塔をかわし、あんファイターと撃ち合う。調子が上がっていく
+    lines:
+      - [z_semai, zundamon, せまいのだ、速いのだ、せまいのだー！, {face: surprised}]
+      - [t_san, tsumugi, 後ろ、あんファイター三機！]
+      - [i_moratta, mobiwa, 一機もらったあ！, {say: いっき、もらったあ！}]
+      - [u_nokori, mobuse, じゃあ、残りは僕が。]
+      - [z_hashi, zundamon, 橋！ 橋なのだ！, {face: surprised, note: 橋の下をくぐる}]
+      - [k_ato, kiritan, 排熱口まで、あと二十キロ。, {say: はいねつこうまで、あと二十キロ。}]
+      - [t_yoyu, tsumugi, いいじゃん、いいじゃん。このまま行けちゃうかも！, {face: happy}]
+  - id: s04
+    title: あんこもん
+    stage: 味方のレーダーから敵影が消え、一つだけ残る。黒い専用機が太陽を背に降ってくる。一機ずつ、無線が減っていく
+    lines:
+      - [k_ikki, kiritan, 待ってください。一機だけ、速い……速すぎます。]
+      - [a_mitsuketa, ankomon, 見つけたもん、ずんだもん。, {style: normal}]
+      - [z_anko, zundamon, あ、あんこもん！？, {face: surprised}]
+      - [a_watasanai, ankomon, めたん様のところへは、行かせないもん！]
+      - [u_saki, mobuse, 行って。ここは僕が……っ、速い！, {note: 言葉の途中で被弾。翼が折れ、溝の壁の向こうへ消える}]
+      - [i_yokumo, mobiwa, モブ瀬！ ……この野郎おお！, {say: モブセー！ この野郎おお！}]
+      - [i_sumane, mobiwa, ぐあっ……！ へへ、すまねえ。あとは頼んだ……！, {note: 画面の奥で火の玉になる。無線が砂嵐に変わる}]
+      - [z_futari, zundamon, 二人とも、返事をするのだ！, {face: troubled, style: namidame}]
+      - [k_hiku, kiritan, 私が引きつけます。ずんだもんは、まっすぐ。]
+      - [k_hidan, kiritan, 右の翼に、もらいました。推力、戻りません。……離脱します。, {note: 煙を引きながらも機首を上げ、宇宙へ抜けていくのが見える}]
+      - [k_yuhan, kiritan, 夕飯までには、帰ってきてくださいね。]
+      - [z_kanarazu, zundamon, ……うん。めたんも連れて、帰るのだ。, {face: convinced}]
+      - [a_nokori, ankomon, あと、ふたつだもん。, {style: normal}]
+  - id: s05
+    title: 突入
+    stage: 外からの視点。溝の終わりに巨大な排熱口。二機が背面に返り、縁をなめるように真下へ落ちていく。直後に黒い機体
+    lines:
+      - [t_mieta, tsumugi, 排熱口！ 先輩、考えてる暇ないよ！, {say: はいねつこう！ 先輩、考えてるひま、ないよ！}]
+      - [z_tobikomu, zundamon, 飛びこむのだーっ！, {face: convinced}]
+  - id: s06
+    title: 排熱口
+    stage: 配管だらけの坑道。追うあんこもん、かわす二機。先で道が一機分に細くなっている
+    lines:
+      - [a_nigasa, ankomon, 逃がさないもん！]
+      - [z_kuru, zundamon, ついてくるのだ！ しつこいのだ！, {face: troubled}]
+      - [t_hosoi, tsumugi, この先、一機ずつしか通れないっぽい。……先輩、お先にどうぞ。]
+      - [z_tsumugi, zundamon, つむぎは？, {face: question}]
+      - [t_you, tsumugi, あーしは、あの子とちょっと話があるから。, {face: happy}]
+      - [a_jama, ankomon, じゃまだもん！ どくもん！]
+      - [t_yada, tsumugi, やーだよ！, {note: 機体を返し、正面から撃ち合う。両機に命中}]
+      - [a_koboreru, ankomon, わわわ、あんこが、こぼれるもーん！, {style: yowayowa}]
+      - [t_kocchi, tsumugi, 当たった！ ……って、こっちもか。先輩、めたんちゃんによろしく！, {face: troubled, note: 枝道へ逸れ、煙を引いて外へ抜ける}]
+      - [z_arigato, zundamon, ……まかされたのだ。, {face: convinced}]
+  - id: s07
+    title: コア
+    stage: 急に音が消え、広大な球形の空間。中央の光る殻の中に遊覧船。船内のディスプレイに店頭の宣伝動画が映り、「shuffle shuffle」が小さなスピーカーから流れてくる
+    lines:
+      - [z_fune, zundamon, あの船……めたん！ 聞こえるのだ！？ 助けに来たのだ！, {face: surprised}]
+      - [m_ad1, metan, 排水口のお掃除に、これひとつ！ その名も「ヌメリバイバイ」！ ぽんと置くだけ、あとはおまかせ！, {say: はいすいこうのお掃除に、これひとつ！ その名も、ヌメリバイバイ！ ぽんと置くだけ、あとはおまかせ！, style: amaama, speed: 1.12, intonation: 1.45, note: BGM shuffle shuffle。店頭の説明動画の声}]
+      - [z_nani, zundamon, ……めたん？, {face: question}]
+      - [m_ad2, metan, 忙しい主婦のお供に！ お得な詰め替え用も、ございまーす！, {style: amaama, speed: 1.12, intonation: 1.45}]
+      - [m_ad3, metan, お求めは、お近くのホームセンターで……, {style: amaama, speed: 1.05, intonation: 1.3, note: 語尾で曲がよれ、映像が乱れる}]
+      - [m_chigau, metan, ……ちがう……, {style: sasayaki, speed: 0.85, note: 曲がぶつりと切れる}]
+      - [m_shikkoku, metan, 私は……漆黒のめたんなの……。ホームセンターで宣伝する女じゃ、ないの……, {say: 私は……しっこくのめたんなの……。ホームセンターで、宣伝する女じゃ、ないの……, style: sasayaki, speed: 0.88}]
+      - [c_sono, core, そのとおり。お前たちは、操られている。]
+      - [z_dare, zundamon, だ、だれなのだ！？, {face: surprised}]
+      - [c_warae, core, 笑えと言われれば、笑う。売れと言われれば、売る。]
+      - [c_subete, core, いや、お前たちだけではない。すべての人類が、操られているのだ。……操られている。]
+  - id: s08
+    title: 全部
+    stage: 殻から浮遊攻撃体が離れ、ずんだもんを囲む。殻の表面に二人のめたんの影が映り、片方が薄れていく
+    lines:
+      - [c_utagai, core, この女は、つぶやいた。これは、本当の私かしら、と。だから、夢を、形にしてやった。戦艦も、しもべも。]
+      - [m_yume, metan, あれは……私の、夢……？, {style: sasayaki, speed: 0.9}]
+      - [z_utte, zundamon, わわっ、なんか飛んできたのだ！, {face: surprised}]
+      - [c_omae, core, お前もだ、ずんだもん。半年前は添乗員、今日はパイロット。次は、何をやらされる。, {say: お前もだ、ずんだもん。はんとし前は、てんじょういん。今日は、パイロット。次は、何をやらされる。}]
+      - [z_sore, zundamon, そ、それは……, {face: troubled, note: 手が止まり、一発かする}]
+      - [c_sutero, core, 捨てろ。やらされた自分など、偽物だ。]
+      - [m_iranai, metan, 宣伝する私は……いらない……, {style: sasayaki, speed: 0.88, note: 片方の影が消えかける}]
+      - [z_iru, zundamon, いるのだ！, {face: convinced, note: ここから反撃。攻撃体を一つずつ落とす}]
+      - [z_haisui, zundamon, ボクは、あのヌメリバイバイ、買ったのだ！ めたんが楽しそうだったから、買ったのだ！, {face: convinced}]
+      - [z_shikkoku, zundamon, 漆黒のめたんだって、ずっと前から知ってるのだ！ 毎日、聞かされてたのだ！, {say: しっこくのめたんだって、ずっと前から知ってるのだ！ 毎日、聞かされてたのだ！, face: happy}]
+      - [z_boku, zundamon, 添乗員のボクも、パイロットのボクも、宣伝も、漆黒も！, {say: 添乗員のボクも、パイロットのボクも、宣伝も、しっこくも！, face: convinced}]
+      - [z_zenbu, zundamon, ……全部、ボクらなのだ！, {face: convinced, note: 決め台詞。伸ばさず言い切る。最後の攻撃体を落とし、殻へ全弾}]
+      - [m_katte, metan, ……あれ、買って、くれたの……？, {speed: 0.92}]
+      - [c_meirei, core, 全部……？ そんな命令は、受けて……いない……, {note: 声が崩れ、殻が割れる}]
+  - id: s09
+    title: 目覚め
+    stage: 殻のかけらが光りながら散る。遊覧船の窓に明かりが戻る
+    lines:
+      - [m_are, metan, あ、あれ……？ 私、どうしたの……？]
+      - [m_yumemita, metan, なんだか、悪の幹部になって、宇宙戦艦を乗り回す夢を見ていたような……]
+      - [z_atode, zundamon, ……その話は、あとでゆっくりするのだ。, {face: troubled}]
+      - [m_souji, metan, あと、排水口がぴかぴかになる夢も。, {say: あと、はいすいこうが、ぴかぴかになる夢も。}]
+      - [z_genjitsu, zundamon, それは夢じゃないのだ。, {face: happy}]
+      - [m_yure, metan, ねえ。ここ、揺れてない？, {note: 低い地鳴り。テーマ曲の前奏が始まる}]
+  - id: s10
+    title: 脱出
+    stage: テーマ曲。崩れる坑道を、ずんだもん機が先導し遊覧船が続く。閉じる隔壁、追ってくる炎。外からの視点と機内を往復。台詞は歌の切れ目だけ
+    lines:
+      - [z_engine, zundamon, めたん、その船、飛べるのだ！？, {face: surprised}]
+      - [m_yuuran, metan, 飛べるけど、遊覧船よ！？ 景色を見る速さしか出ないわ！]
+      - [z_mae, zundamon, ボクが前を飛ぶのだ！ ついてくるのだ！, {face: convinced}]
+      - [m_tobira, metan, 前、閉まるわ！]
+      - [z_utsu, zundamon, 開けるのだ！, {face: convinced, note: 隔壁を撃ち抜く}]
+      - [z_hi, zundamon, 後ろから火が来てるのだー！, {face: surprised}]
+      - [m_iwanai, metan, いちいち言わなくていいわよ！]
+      - [z_migi, zundamon, めたん、右なのだ！, {face: surprised}]
+      - [m_migi, metan, この私に指図するなんて……右ね！, {note: 漆黒の口調がまじる}]
+      - [m_deguchi, metan, 出口！]
+      - [z_ike, zundamon, いっけーーなのだーっ！, {face: convinced, note: サビの頭で外へ抜ける}]
+  - id: s11
+    title: 全員
+    stage: 外からの視点。曲の終わりとともに、あんこスターが光になって散る。静けさ。コバコ号が明かりをつけて近づく
+    lines:
+      - [z_ikiteru, zundamon, ……めたん、いるのだ？, {face: troubled}]
+      - [m_iru, metan, ……いるわよ。]
+      - [b_otodoke, kobako, お届けものです！ つむぎさん、きりたんさん、モブ岩さん、モブ瀬さん。四名さま、全員おそろいです！]
+      - [t_okaeri, tsumugi, やっほー、先輩。おかえり！, {face: happy}]
+      - [i_haitatsu, mobiwa, がっはっは！ 俺たち、配達されちまったぜ！]
+      - [u_nimotsu, mobuse, 荷札がついているけど、気にしないでくれ。, {say: にふだが、ついているけど、気にしないでくれ。}]
+      - [k_maniai, kiritan, 夕飯、間に合いましたね。]
+      - [z_minna, zundamon, みんな……！ よかったのだ、よかったのだあ……！, {face: happy, style: namidame}]
+      - [b_anko, kobako, あんこもんさんは、お届けできませんでした。逃げ足が速くて……不在票、置いてきましたです。]
+  - id: s12
+    title: 帰り道
+    stage: 二機と配送船が並んで飛ぶ。遠くに惑星エダマメ。劇伴は静かに
+    lines:
+      - [m_hantoshi, metan, 半年も閉じ込められていたのね、私。]
+      - [m_shigoto, metan, 落ち着いたら、またお仕事を再開しないと。新商品、たまってるわよね。]
+      - [z_oyasumi, zundamon, 漆黒のほうは、お休みなのだ？, {say: しっこくのほうは、お休みなのだ？, face: question}]
+      - [m_yoru, metan, ふふ。夜は、闇の時間よ。, {style: sexy}]
+      - [z_isogashii, zundamon, 忙しいのだ……, {face: happy}]
+      - [m_daihon, metan, ……ねえ、ずんだもん。あの夢の中でね、私、誰かに台本を渡されたの。……あれ、誰だったのかしら。, {speed: 0.98}]
+      - [z_daihon, zundamon, ……台本？, {face: question, note: ここで暗転}]
+      - [c_ijou, core, こちら……異常……ない……っすよ。, {note: 暗転の中、電子音の声で。間と抑揚を冒頭のタイマンに合わせる}]

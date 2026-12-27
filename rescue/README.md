@@ -33,3 +33,9 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 ## 確認用の URL パラメータ
 
 `?view=chase|side|front|low|cockpit|orbit`、`&t=秒`（時刻を止める）、`&wings=0|1`、`&pr=描画倍率`、`&msaa=0|4`、`&sm=影の解像度`、`&clean`（操作と数値を隠す）
+
+## 台本と配役（段階 B）
+
+- 台本は `build/lines.yaml`。人が読む形は `build/build_script_md.py`、声・顔・台本の確認ページは `build/build_casting.py`（`web/assets/gen/casting/`）
+- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。変わった行だけ作り直す）。モブの声は `build/voices/*.wav` を参照音声にしてそろえる
+- 候補作り: `build/voice_try.py`（Irodori-TTS）、`build/face_try.py`（ComfyUI、ポート 8199）。立ち絵は `build/build_tachie.py`
