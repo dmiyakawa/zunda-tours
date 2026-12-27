@@ -51,13 +51,18 @@ uv run build/build_film.py          # 台詞の音声の長さと build/timing.y
 `http://127.0.0.1:8766/film.html` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面、下の帯をクリックで頭出し。
 
 - 尺を変えるときは `build/timing.yaml` の間だけを直して `build_film.py` を回す。動きもカメラも台詞の始まり・終わりを基準にしているので、一緒にずれる
-- テーマ曲: `build/song/build.sh` で `web/assets/gen/song/theme.mp3` を作る（約 25 秒）。譜面は `build/song/score.py`、伴奏（仮）とミックスは `build_song.py`、点検は `check_song.py`
+- テーマ曲: `build/song/build.sh` で `web/assets/gen/song/theme.mp3` を作る（約 25 秒）。歌と和音の譜面は `build/song/score.py`、伴奏の譜面は `arrange.py`（骨組みは `build_song.py` の `TR`）、ミックスは `build_song.py`、点検は `check_song.py`
   - 歌は Synthesizer V Studio 2 Pro で書き出し、`.local/song/synthv/{mai,teto}.wav` に置く。譜面を変えたときの手順:
     1. `make_svp.py 書き出し先/pass1.svp 書き出し先 --plain` → `open_svp.sh pass1.svp` で開き、「ファイルを出力」
     2. `fit_pitch.py mai=pass1_mai.wav teto=pass1_teto.wav`（速い音で高さが届かない分の補正を `vocal_pitch.json` に書く）
     3. `make_svp.py 書き出し先/vocal.svp 書き出し先` → 開いて書き出す → `check_vocal.py mai=… teto=…` で高さを確かめる
   - 節ごとの歌い方は `make_svp.py` の `EXPR` と `MODES`。歌声がない環境では `build.sh --voicevox` で代役の声になる
-  - 伴奏の音源は GeneralUser GS 2.0.3（S. Christian Collins）、歌声は Synthesizer V の Mai 2 と 重音テト AI（代役は VOICEVOX:冥鳴ひまり、VOICEVOX:波音リツ）
+  - 伴奏は Ableton Live 12 の標準音源（Core Library のみ）。譜面や音色を変えたときの手順:
+    1. `make_live_set.py ひな形.als 出力.als` で Live のセットを作る（ひな形は Live 12 で保存した、MIDI トラックとクリップのあるセット。読むだけ）。音色とアンプのつまみは `make_live_set.py` の `SOUND` と `FIX`
+    2. Live で開き、名前を `theme.wav` として「個別のトラックすべて」、1.1.1 から 66 小節、32 ビット、ノーマライズなしで書き出す
+    3. できた `theme <楽器>.wav` を `.local/song/live/` に置き、`check_stems.py .local/song/live` で高さと時刻を確かめてから `build.sh`
+    - Live が無いときは `build.sh --gs` で仮の音源（GeneralUser GS 2.0.3、S. Christian Collins）の伴奏になる
+  - 歌声は Synthesizer V の Mai 2 と 重音テト AI 2（代役は VOICEVOX:冥鳴ひまり、VOICEVOX:波音リツ）
 - 二人で同時に言う台詞は、二人目の行に `with: 一人目の id` を付ける。声の長さと始まりがそろい、顔が左右に出る（場面 10 の `m_shinjiro`）
 - `web/js/film.js` 再生・字幕・通信の顔（眠るめたんの乱れた通信も）、`web/js/kit.js` 描画の土台・機体・舞台・弾と爆発・カメラ、`web/js/audio.js` 音（前作のものに頭出しと振り切れ止めを足した）
 - 場面: `web/js/battle.js` 0〜6、`web/js/core.js` 7・8、`web/js/escape.js` 10、`web/js/scenes.js` 9・11・12 と結線

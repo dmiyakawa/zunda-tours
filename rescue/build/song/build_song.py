@@ -1,4 +1,4 @@
-"""テーマ曲を作る: 仮の伴奏（GeneralUser GS）+ 歌（Synthesizer V で書き出したもの。--voicevox なら VOICEVOX の代役）→ web/assets/gen/song/theme.mp3
+"""テーマ曲を作る: 伴奏（Ableton Live で書き出した楽器ごとの音。--gs なら仮の音源 GeneralUser GS）+ 歌（Synthesizer V で書き出したもの。--voicevox なら VOICEVOX の代役）→ web/assets/gen/song/theme.mp3
 使い方: build/song/build.sh [--voicevox]。楽器ごとの音と MIDI は .local/song/ に出す"""
 import json, sys, types, subprocess, urllib.request
 from pathlib import Path
@@ -151,29 +151,43 @@ def synthv(who):
     """Synthesizer V で書き出した歌（.local/song/synthv/）。曲の頭から始まる"""
     x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", OUT / f"synthv/{who}.wav", "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"], capture_output=True, check=True).stdout, np.float32)[:T]; return np.pad(x, (0, T - len(x)))
 
+def stem(k):
+    """Ableton Live で書き出した楽器ごとの音（.local/song/live/）"""
+    x = wavfile.read(OUT / f"live/theme {k}.wav")[1].astype(np.float32).T[:, :T]; return np.pad(x, ((0, 0), (0, T - x.shape[1])))
 db = lambda x: 10 ** (x / 20)
-rms = lambda x: np.sqrt(np.mean(x[np.abs(x) > 1e-4] ** 2) + 1e-12)
+def rms(x): y = x[np.abs(x) > 1e-4]; return np.sqrt(np.mean(y ** 2) + 1e-12) if y.size else 1.0      # 無音はそのまま
 def to(x, d): return x * (db(d) / rms(x))
 def pan(x, p): l, r = np.cos((p + 1) * np.pi / 4), np.sin((p + 1) * np.pi / 4); m = x.mean(0) if x.ndim > 1 else x; return np.stack([m * l, m * r]) * 1.414
 
 if __name__ == "__main__":
-    midi_file(); VV = "--voicevox" in sys.argv
+    midi_file(); VV = "--voicevox" in sys.argv; GS = "--gs" in sys.argv      # --gs: 伴奏も仮の音源（GeneralUser GS）で鳴らす
     vo = {w: sing(w, sid) if VV else synthv(w) for w, sid in SINGER.items()}   # 先に読み終える（並列処理と重ねると互いを待って止まる）
-    with ProcessPoolExecutor(5) as ex: st = dict(zip(TR, ex.map(render, TR)))
+    if GS:
+        with ProcessPoolExecutor(5) as ex: st = dict(zip(TR, ex.map(render, TR)))
+    else: st = {k: stem(k) for k in ("kit", "rock", "bass", "gtr_l", "gtr_r", "mute_l", "mute_r", "clean", "lead", "synth", "arp", "pad", "strings", "strhi", "piano")}
     FX = {"drums": [Compressor(-16, 3, 8, 120), PeakFilter(3500, 2, 0.8)], "bass": [HighpassFilter(35), Compressor(-18, 4, 10, 120), Distortion(6), LowpassFilter(3200)], "gl": [Distortion(12), HighpassFilter(100), LowpassFilter(6500), PeakFilter(2600, -6, 0.8)], "gr": [Distortion(14), HighpassFilter(110), LowpassFilter(6000), PeakFilter(2300, -6, 0.8)],
           "mute": [Distortion(20), HighpassFilter(90), LowpassFilter(5000)], "lead": [LowpassFilter(5500), Chorus(), Delay(0.281, 0.25, 0.18)], "arp": [HighpassFilter(300), LowpassFilter(4500), Delay(0.1875, 0.3, 0.25)], "pad": [HighpassFilter(120), Reverb(0.7, wet_level=0.3)], "str": [HighpassFilter(200), Reverb(0.6, wet_level=0.25)], "piano": [Reverb(0.85, wet_level=0.45)]}
     LV = {"drums": (-19, 0), "bass": (-22, 0), "gl": (-26, -0.75), "gr": (-26, 0.75), "mute": (-28, 0.15), "lead": (-28, -0.2), "arp": (-34, 0.4), "pad": (-33, 0), "str": (-31, 0), "piano": (-27, 0)}
+    if not GS:      # 音作りは Live で済んでいる。ここでは住み分け（歌の 1〜4kHz を空ける）と響きだけ
+        FX = {"kit": [HighpassFilter(30), Compressor(-18, 3, 10, 120), PeakFilter(300, -2.5, 1), PeakFilter(4500, 3, 0.7), Reverb(0.25, wet_level=0.08, dry_level=0.95)], "rock": [HighpassFilter(40), Compressor(-20, 4, 6, 100), PeakFilter(5000, 3, 0.7), Reverb(0.35, wet_level=0.1, dry_level=0.95)],
+              "bass": [HighpassFilter(38), Compressor(-20, 4, 12, 120), PeakFilter(800, 2, 0.8)], "gtr_l": [HighpassFilter(95), PeakFilter(200, -2, 0.8), PeakFilter(2400, -1.5, 0.8), LowpassFilter(8000)], "gtr_r": [HighpassFilter(105), PeakFilter(200, -2, 0.8), PeakFilter(2000, -1.5, 0.8), LowpassFilter(8000)],
+              "mute_l": [HighpassFilter(95), PeakFilter(2400, -3, 0.8)], "mute_r": [HighpassFilter(105), PeakFilter(2000, -3, 0.8)], "clean": [HighpassFilter(180), Chorus(), Delay(0.1875, 0.25, 0.18), Reverb(0.45, wet_level=0.15)], "lead": [HighpassFilter(200), LowpassFilter(6500), Delay(0.281, 0.25, 0.18), Reverb(0.4, wet_level=0.12)],
+              "synth": [HighpassFilter(200), Delay(0.1875, 0.2, 0.12)], "arp": [HighpassFilter(300), LowpassFilter(7000), Delay(0.1875, 0.3, 0.2)], "pad": [HighpassFilter(130), LowpassFilter(5000), Reverb(0.7, wet_level=0.25)], "strings": [HighpassFilter(180), Reverb(0.6, wet_level=0.22)], "strhi": [HighpassFilter(250), Reverb(0.6, wet_level=0.22)], "piano": [HighpassFilter(60), Compressor(-30, 2.5, 10, 200), Reverb(0.8, wet_level=0.35)]}
+        LV = {"kit": (-19, 0), "rock": (-23, 0), "bass": (-21.5, 0), "gtr_l": (-23, -0.8), "gtr_r": (-23, 0.8), "mute_l": (-28, -0.7), "mute_r": (-28.5, 0.7), "clean": (-29, 0.35), "lead": (-28, -0.15), "synth": (-31, 0.2), "arp": (-35, 0.4), "pad": (-33, 0), "strings": (-32, 0), "strhi": (-30, 0), "piano": (-28, 0)}
     mix = np.zeros((2, T), np.float32)
     for k, x in st.items():
-        x = Pedalboard(FX[k])(x, SR); lv, p = LV[k]; x = to(x, lv); st[k] = pan(x, p) if p else x; mix += st[k]
+        x = Pedalboard(FX[k])(x, SR); lv, p = LV[k]; x = to(x, lv)
+        if k == "piano" and not GS: i = int(50 * 16 * S16 * SR); x = np.concatenate([x[:, :i] * db(8), x[:, i:] * db(-4.5)], 1)       # 落ちの「きみが呼んだら」を前へ、最後の和音は後ろへ
+        if k in ("strings", "strhi"): m = x.mean(0); x = m + (x - m) * 0.6      # モノラルで痩せないよう広がりを狭める
+        st[k] = pan(x, p) if p else x; mix += st[k]
     # 節ごとの大きさ: 盛り上げの小節はサビより小さく、外へ抜けた後をいちばん大きく
     g = np.zeros(T)
-    for a, b, d in [(0, 4, -2), (10, 12, -2), (18, 21, -2), (23, 27, -2), (27, 28, -4), (49, 50, -4), (54, 56, -1.5), (56, 66, 1.2)]: g[int(a * 16 * S16 * SR):int(b * 16 * S16 * SR)] = d
+    for a, b, d in [(0, 4, -2), (10, 12, -2), (18, 21, -2), (23, 27, -2), (27, 28, -4), (49, 50, -4), (54, 56, -1.5), (56, 66, 1.2)] + ([] if GS else [(4, 10, -1.5), (12, 18, -2), (28, 32, -0.5), (48, 49, -2), (49, 50, -1), (50, 54, -0.5), (56, 66, 0.2)]): g[int(a * 16 * S16 * SR):int(b * 16 * S16 * SR)] = d
     mix *= db(g); st = {k: x * db(g) for k, x in st.items()}
     # 計器が死ぬ瞬間（32 小節）に伴奏も歌も断ち切り、短い響きだけ残す。ブレイクの最後の 1 拍も切る
     def gate(x, a, b, tail): i, j = int(a * 16 * S16 * SR), int(b * 16 * S16 * SR); e = np.ones(T, np.float32); n = j - i; e[i:j] = np.exp(-np.arange(n) / (tail * SR)); return x * e
     cut = mix.copy(); wet = Pedalboard([Reverb(0.9, wet_level=1, dry_level=0)])(gate(mix, 32, 50, 0.01), SR)
-    late = sum(st[k] for k in ("pad", "str", "piano")) + gate(st["bass"] + st["drums"], 32, 46.9, 0.01); i32, i33, i50 = (int(b * 16 * S16 * SR) for b in (32, 32.02, 50))
+    late = sum(st[k] for k in ("pad", "str", "strings", "strhi", "piano") if k in st) + gate(sum(st[k] for k in ("bass", "drums", "kit", "rock") if k in st), 32, 46.9, 0.01); i32, i33, i50 = (int(b * 16 * S16 * SR) for b in (32, 32.02, 50))
     mix[:, i32:i50] = late[:, i32:i50] * np.where(np.arange(i50 - i32) < (i33 - i32), 0, 1); mix[:, i32:i50] += 0.13 * wet[:, i32:i50]; mix = gate(mix, 55.75, 56, 0.02)
     vm = np.zeros((2, T), np.float32)
     for w, x in vo.items():
@@ -185,6 +199,6 @@ if __name__ == "__main__":
         fx = Pedalboard([Reverb(0.55, wet_level=0.22, dry_level=0.9), Delay(0.1875, 0.2, 0.1)]) if w == "mai" else Pedalboard([Reverb(0.25, wet_level=0.1, dry_level=0.95)]); x = fx(np.stack([x, x]), SR); vm += pan(x, 0) * 0 + x * np.array([[1.06], [0.94]] if w == "mai" else [[0.94], [1.06]], np.float32) * db(0.5 if w == "mai" else -0.5)
     vm = gate(vm, 32, 34, 0.012); vm = gate(vm, 64.75, 66, 0.12); mix = gate(mix, 64.45, 66, 0.18)
     np.savez_compressed(OUT / "stems.npz", band=mix.astype(np.float16), vocal=vm.astype(np.float16))
-    full = Pedalboard([Compressor(-14, 1.8, 20, 200), Limiter(-1.5, 100)])((mix + vm) * db(-7), SR); wavfile.write(OUT / "theme.wav", SR, full.T)
+    full = Pedalboard([Compressor(-14, 1.8, 20, 200), Limiter(-1.5, 100)])((mix + vm) * db(-9), SR); assert np.isfinite(full).all(), "音が壊れている"; wavfile.write(OUT / "theme.wav", SR, full.T)
     I = float([l for l in subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", OUT / "theme.wav", "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr.splitlines() if "I:" in l][-1].split()[1])
     g = min(-17.5 - I, 1.3 - 20 * np.log10(np.abs(full).max()) - 1.5 - 0.5); subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", OUT / "theme.wav", "-af", f"volume={g}dB,alimiter=limit=0.84:level=false", "-b:a", "192k", GEN / "theme.mp3"], check=True); print("音量", I, "→ 調整", round(g, 1), "長さ", round(T / SR, 2))

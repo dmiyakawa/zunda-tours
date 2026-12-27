@@ -4,7 +4,7 @@ import json, sys, uuid
 from pathlib import Path
 from score import *
 Q = 705600000; U = Q // 4; H = Path(__file__).parent          # 4 分音符 = 705600000
-DB = {"teto": ("Kasane Teto", "105", "SVR2AI", "ffd05050"), "mai": ("Mai 2", "205", "SVR3", "ff7db235")}
+DB = {"teto": ("Kasane Teto AI 2", "205", "SVR3", "ffd05050"), "mai": ("Mai 2", "205", "SVR3", "ff7db235")}
 # [始まりの小節, 終わりの小節, 値]。節の強弱
 EXPR = {
     "mai": {"tension": [(4, 10, .1), (28, 32, .15), (50, 54, .2), (56, 65, .3)], "breathiness": [(4, 10, .05), (21, 22, .2)], "loudness": [(28, 32, 1), (50, 54, 1), (56, 65, 2)]},
