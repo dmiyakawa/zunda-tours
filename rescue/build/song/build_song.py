@@ -192,8 +192,8 @@ if __name__ == "__main__":
     vm = np.zeros((2, T), np.float32)
     for w, x in vo.items():
         solo = np.zeros(T)                                       # 節ごとの歌の持ち上げ（dB）。最後の数行はテトのハモりが痩せる「い」段と「ん」
-        for a, b, d in {"mai": [(4, 10, 2), (28, 29, 4.5), (51, 52, 4), (52, 54, 1.5), (56, 65, 2.5)],
-                        "teto": [(12, 18, 2.5), (22, 23, 2.5), (29, 30, 2.5), (50, 51, 2.5), (52, 54, 1.5), (56, 65, 2.5), (30.5, 30.625, 4), (56.25, 56.5, 6.5), (60, 60.125, 6.5), (61.5, 61.75, 6.5)]}[w]: solo[int(a * 16 * S16 * SR):int(b * 16 * S16 * SR)] = d
+        for a, b, d in {"mai": [(4, 10, 2), (21, 22, 1.5), (28, 29, 4.5), (51, 52, 4), (52, 54, 1.5), (56, 65, 2.5)],
+                        "teto": [(12, 18, 2.5), (22, 23, 4), (29, 30, 2.5), (50, 51, 2.5), (52, 54, 1.5), (56, 65, 2.5), (30.5, 30.625, 4), (56.25, 56.5, 6.5), (60, 60.125, 6.5), (61.5, 61.75, 6.5)]}[w]: solo[int(a * 16 * S16 * SR):int(b * 16 * S16 * SR)] = d
         solo = np.convolve(np.r_[solo[::441], 0], np.hanning(7)[1:-1] / np.hanning(7).sum(), "same").repeat(441)[:T]
         x = to(x, -20); x = Pedalboard([HighpassFilter(130), Compressor(-22, 3.5, 4, 90), PeakFilter(3200, 2.5, 0.9), PeakFilter(4500, 2 if w == "mai" else 0, 0.8), Gain(2)])(x[None], SR)[0] * db(solo).astype(np.float32); wavfile.write(OUT / f"vocal_{w}.wav", SR, x)
         fx = Pedalboard([Reverb(0.55, wet_level=0.22, dry_level=0.9), Delay(0.1875, 0.2, 0.1)]) if w == "mai" else Pedalboard([Reverb(0.25, wet_level=0.1, dry_level=0.95)]); x = fx(np.stack([x, x]), SR); vm += pan(x, 0) * 0 + x * np.array([[1.06], [0.94]] if w == "mai" else [[0.94], [1.06]], np.float32) * db(0.5 if w == "mai" else -0.5)
