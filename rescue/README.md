@@ -51,8 +51,11 @@ uv run build/build_film.py          # 台詞の音声の長さと build/timing.y
 `http://127.0.0.1:8766/film.html` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面、下の帯をクリックで頭出し。
 
 - 尺を変えるときは `build/timing.yaml` の間だけを直して `build_film.py` を回す。動きもカメラも台詞の始まり・終わりを基準にしているので、一緒にずれる
-- `web/js/kit.js` 描画の土台・機体・仮の舞台・弾と爆発、`web/js/scenes.js` 13 場面の動き・カメラ・曲・効果音、`web/js/film.js` 再生・字幕・通信の顔、`web/js/audio.js` 音（前作のものに頭出しと振り切れ止めを足した）
-- 仮のもの: 敵機・戦艦・遊覧船・コバコの船は前作のモデル、曲は前作の曲、坑道とコアは単純な形、モブの顔は動かない
+- `web/js/film.js` 再生・字幕・通信の顔（眠るめたんの乱れた通信も）、`web/js/kit.js` 描画の土台・機体・舞台・弾と爆発・カメラ、`web/js/audio.js` 音（前作のものに頭出しと振り切れ止めを足した）
+- 場面: `web/js/battle.js` 0〜6、`web/js/core.js` 7・8、`web/js/escape.js` 10、`web/js/scenes.js` 9・11・12 と結線
+- `web/js/flight.js` 飛び方。道筋を「速さ・旋回・宙返り・高さ」で決め（`pilot`）、機首の向きと傾きは道筋から計算する（`attitude`）。向きを手で決めない。`web/js/works.js` 配管の森と表面の塔。道筋を渡すと、その周りを空けて並べる
+- 仮のもの: 敵機・戦艦・遊覧船・コバコの船は前作のモデル、曲は前作の曲、配管の森・塔・コアは単純な形の組み合わせ、モブの顔は動かない
 - 宣伝の曲 `web/assets/gen/local/shuffle_shuffle.mp3` は OpenTracks の「shuffle shuffle」。音源のままの配布は禁止なので、このリポジトリにも公開先にも置かない。公開するときは、台詞と混ぜて加工した 1 本の音声にする
 - 点検: `node build/check/film.mjs 出力先 sheet s04,s05 3`（3 秒ごとに撮影）、`… at 12.5,40`、`… run 開始秒 秒数`（1080p のコマ時間）。`build/check/tile.sh フォルダ 出力.jpg 4` で一覧に並べる
-- 音の点検: `node build/check/film_audio.mjs 記録.json 開始秒 秒数` で実時間に鳴らし、`python3 build/check/film_audio_report.py 記録.json` で曲の切り替え・頭出し・音量を見る。同時に走らせるのは 3 本まで（6 本では音の時計が止まる）
+- 飛び方の点検: `node build/check/film.mjs 出力先 flight s03,s04`（画面に映っている間の、機首と進む向きのずれ・旋回半径・傾く速さ・速さ・高さ）。場面を分けて 4 本まで同時に走らせてよい
+- 音の点検: `node build/check/film_audio.mjs 記録.json 開始秒 秒数` で実時間に鳴らし、`python3 build/check/film_audio_report.py 記録.json` で曲の切り替え・頭出し・音量を見る。WSL では音声出力が時々止まり、曲と声が固まって映像だけ進む（発振器だけのページも同じ時刻に止まるので、この作品の不具合ではない。`build/check/audio_stall.mjs` で見分ける）。「頭出しずれ」が多い区間は測り直す

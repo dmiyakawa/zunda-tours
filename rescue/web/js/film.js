@@ -1,5 +1,5 @@
 // 動く絵コンテの再生: 時計、字幕と通信の顔、声・音楽・効果音。時間割は build/build_film.py が作る film.json
-import { makeKit, clamp } from './kit.js';
+import { makeKit, clamp, lerp } from './kit.js';
 import { SCENES } from './scenes.js';
 import { Audio as Sfx } from './audio.js';
 
@@ -8,7 +8,7 @@ if (SHOT) document.body.classList.add('shot');
 const film = await fetch('assets/gen/film.json', { cache: 'no-cache' }).then((r) => r.json());
 const K = await makeKit(Q.has('pr') ? { pr: Number(Q.get('pr')) } : {});
 const G = 'assets/gen/';
-for (const s of film.scenes) { const by = Object.fromEntries(s.lines.map((l) => [l.id, l])); const get = (id) => by[id] ?? (() => { throw new Error(`${s.id}: ${id} がない`); })(); s.c = Object.assign((id) => get(id).t, { e: (id) => get(id).t + get(id).d, D: s.d }); s.fn = SCENES[s.id]; }
+for (const s of film.scenes) { const by = Object.fromEntries(s.lines.map((l) => [l.id, l])); const get = (id) => by[id] ?? (() => { throw new Error(`${s.id}: ${id} がない`); })(); s.c = Object.assign((id) => get(id).t, { e: (id) => get(id).t + get(id).d, D: s.d }); s.fn = SCENES[s.id]; s.fn.c = s.c; }
 const EV = film.scenes.flatMap((s) => (s.fn.events?.(s.c) ?? []).map(([t, f]) => ({ t: s.t + t, f }))).sort((a, b) => a.t - b.t);
 const LINES = film.scenes.flatMap((s) => s.lines.map((l) => ({ ...l, t: s.t + l.t, scene: s.id })));
 const MUSIC = film.scenes.flatMap((s) => (s.fn.music?.(s.c) ?? []).map(([t, name, o = {}]) => ({ t: s.t + t, name, ...o }))).sort((a, b) => a.t - b.t);
@@ -23,6 +23,23 @@ const faceOf = (l) => ({ ankomon: AN, kiritan: KI, metan: ME }[l.who]?.[l.id] ??
 const src = (l, m) => (['mobiwa', 'mobuse', 'taiman'].includes(l.who) ? `${G}faces/${l.who}.webp` : `${G}tachie/${l.who}_${faceOf(l)}${m === 'closed' ? '' : '_' + m}.webp`);
 const box = $('#comm'), pic = box.querySelector('img'), wave = box.querySelector('canvas'), wg = wave.getContext('2d');
 let shown = null;
+// 眠っているめたんの寝言は、前作の弱い通信と同じ乱れた映像で映す。最後の一言（m_katte）は、話すうちに乱れが引いていく
+const WEAK = { m_chigau: [1, 1], m_shikkoku: [1, 1], m_yume: [1, 1], m_iranai: [1, 1], m_katte: [0.9, 0.35] };
+// 撃たれた瞬間などに、顔の枠を揺らして乱す: [台詞の何割目から, 映像の乱れ, 揺れ]
+const JOLT = { ta_eei: [0, 0, 5], u_saki: [0.68, 0.55, 5], i_sumane: [0, 0.5, 6], k_hidan: [0, 0.35, 3] };
+const snow = [0, 1, 2, 3].map((n) => { const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'), d = g.createImageData(240, 240); let x = 77 + n * 991; for (let i = 0; i < d.data.length; i += 4) { x = (x * 1103515245 + 12345) & 0x7fffffff; d.data[i] = d.data[i + 1] = d.data[i + 2] = (x >> 16) & 255; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c; });
+function drawWeak(T, img, c, k) {   // 乱れ方は時刻で決まるので、止めても頭出ししても同じ画になる
+  const W = 240, f = Math.floor(T * 24), r = (n) => { const v = Math.sin(f * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+  wg.globalAlpha = 1; wg.fillStyle = '#050508'; wg.fillRect(0, 0, W, W); const drop = r(0) < 0.14 * k, h = c[2] * img.naturalHeight;
+  if (!drop) {
+    wg.globalAlpha = 1 - k * (0.5 + 0.15 * r(1)); wg.filter = `grayscale(${0.6 * k}) brightness(${1 - 0.15 * k}) contrast(${1 + 0.2 * k})`;
+    wg.drawImage(img, c[0] * img.naturalWidth - h / 2, c[1] * img.naturalHeight - h / 2, h, h, (r(2) - 0.5) * 6 * k, 0, W, W); wg.filter = 'none'; wg.globalAlpha = 1;
+    for (let i = 0; i < 3; i++) { const y = Math.floor(r(3 + i) * 224), b = 3 + Math.floor(r(6 + i) * 14); wg.drawImage(wave, 0, y, W, b, (r(9 + i) - 0.5) * 40 * k, y, W, b); }
+  }
+  const ox = Math.floor(r(12) * W), oy = Math.floor(r(13) * W); wg.globalAlpha = (drop ? 0.5 : 0.24) * k;
+  for (const [x, y] of [[-ox, -oy], [W - ox, -oy], [-ox, W - oy], [W - ox, W - oy]]) wg.drawImage(snow[f & 3], x, y); wg.globalAlpha = 1;
+  if (k > 0.5 && Math.sin(T * 5) > -0.3) { wg.fillStyle = 'rgba(255,255,255,.55)'; wg.font = 'bold 15px sans-serif'; wg.fillText('SIGNAL WEAK', 12, W - 14); }
+}
 const pre = []; for (const l of LINES) if (l.who !== 'core') for (const m of l.mouth ? ['closed', 'half', 'open'] : ['closed']) { const i = im(src(l, m)); if (!pre.includes(i)) pre.push(i); }
 await Promise.all(pre.map((i) => i.decode().catch(() => console.warn('画像がない', i.src))));
 function overlay(T, s) {
@@ -35,7 +52,7 @@ function overlay(T, s) {
     if (l.who === 'core') { pic.style.display = 'none'; wave.style.display = 'block'; wg.fillStyle = '#120a1e'; wg.fillRect(0, 0, 240, 240); wg.strokeStyle = '#c8a0ff'; wg.lineWidth = 3; wg.beginPath(); for (let x = 0; x <= 240; x += 4) wg.lineTo(x, 120 + (u < l.d ? 1 : 0.05) * Math.sin(x * 0.09 + T * 9) * Math.sin(x * 0.023 + T * 3) * 60 * Math.sin(x / 240 * Math.PI)); wg.stroke(); }
     else {
       let m = 'closed'; if (l.mouth && u < l.d - 0.1) for (const [a, b] of l.mouth) { if (a <= u) m = b; else break; }
-      const i = im(src(l, m)), W = box.clientWidth, c = CROP[l.who]; pic.style.display = 'block'; wave.style.display = 'none'; if (pic.src !== i.src) pic.src = i.src;
+      const i = im(src(l, m)), W = box.clientWidth, c = CROP[l.who]; const jo = JOLT[l.id], on = jo && u < l.d + 0.1 && u / l.d >= jo[0], cc = c ?? [0.5, 0.4, 0.766], wk = WEAK[l.id] ?? (on && jo[1] ? [jo[1], jo[1]] : null); box.style.transform = on ? `translate(${(Math.sin(T * 71) * jo[2]).toFixed(1)}px,${(Math.sin(T * 93) * jo[2]).toFixed(1)}px)` : ''; pic.style.display = wk ? 'none' : 'block'; wave.style.display = wk ? 'block' : 'none'; if (wk) drawWeak(T, i, cc, lerp(wk[0], wk[1], clamp(u / l.d, 0, 1))); else if (pic.src !== i.src) pic.src = i.src;
       if (c) { const h = W / c[2], w = h * i.naturalWidth / i.naturalHeight; Object.assign(pic.style, { height: h + 'px', width: w + 'px', left: W / 2 - c[0] * w + 'px', top: W / 2 - c[1] * h + 'px' }); }
       else { const b = u < l.d ? Math.abs(Math.sin(u * 13)) * 2.5 : 0; Object.assign(pic.style, { width: W * 1.06 + 'px', height: W * 1.06 * 512 / 416 + 'px', left: -W * 0.03 + 'px', top: -W * 0.02 - b + 'px' }); }
     }
