@@ -4,7 +4,7 @@ import { pilot, rig, wing, blend, join, ease } from './flight.js';
 import { Q, E, bump, cuts, memo } from './battle.js';
 
 function room(K, t, { warm = 0, power = 1 } = {}) { K.core.visible = true; K.lights(1.5, 0.45, 0.6); K.fog(0x140a20, 0.0004, 1); K.lamp.position.set(30, 150, 130); K.lamp.color.set(0xa070ff).lerp(new THREE.Color(0xff7030), warm); K.lamp.intensity = 2600 * power; K.core.rings.forEach((r, i) => { r.rotation.set(Math.PI / 2 + 0.22 * Math.sin(t * 0.7 + i), 0.22 * Math.cos(t * 0.6 + i * 2), 0); r.material.color.set(0xb07aff).multiplyScalar(0.4 + 1.6 * power); }); }
-const tour = (K, p, e = E(0, 0.5, 0)) => K.F.tour.put(p, Q().setFromEuler(e));
+const tour = (K, p, e = E(0, 0.5, 0), jet = 0.02) => { K.F.tour.jet(jet); K.F.tour.put(p, Q().setFromEuler(e)); };   // 眠っているあいだは噴射口も消えている
 const adAt = (K) => { K.ad.visible = true; K.ad.position.set(-56, 16, 40); K.ad.lookAt(-10, 0, 190); };
 export const chaseCore = { room, tour };
 

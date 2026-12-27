@@ -104,15 +104,15 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
 
   // ---- 前作の機体を材質ごとにまとめ、数を並べられるようにする
   function flock(gltf, max, { scale = 1, recolor = {} } = {}) {
-    gltf.scene.updateMatrixWorld(true); const by = new Map();
+    gltf.scene.updateMatrixWorld(true); const by = new Map(), jets = []; let jet = 1;
     gltf.scene.traverse((o) => { if (!o.isMesh) return; let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); if (!by.has(o.material.name)) by.set(o.material.name, [o.material, []]); by.get(o.material.name)[1].push(g); });
     const ims = [...by].map(([n, [m, gs]]) => {
       let q = m.clone(); q.map = null; if (recolor[n] !== undefined) q.color?.set(recolor[n]);
       if (/glow|core|light/.test(n)) q = glow(recolor[n] ?? q.emissive?.getHex() ?? 0xffaa66, 2.2); else { if (q.emissive) q.emissiveIntensity = Math.min(q.emissiveIntensity, 1); csm.setupMaterial(q); }
-      const im = reg(new THREE.InstancedMesh(mergeGeometries(gs), q, max)); im.frustumCulled = false; im.castShadow = max < 30 && scale < 0.5 ? false : max < 30; im.receiveShadow = true; return im;
+      if (/engine|blue|thrust/.test(n)) jets.push([q, q.color.clone()]); const im = reg(new THREE.InstancedMesh(mergeGeometries(gs), q, max)); im.frustumCulled = false; im.castShadow = max < 30 && scale < 0.5 ? false : max < 30; im.receiveShadow = true; return im;
     });
     const S = new THREE.Matrix4().makeScale(scale, scale, scale), M = new THREE.Matrix4(); let n = 0;
-    return { reset() { n = 0; }, end() { for (const im of ims) { im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; } },
+    return { reset() { n = 0; }, jet(k) { jet = k; }, end() { for (const [q, c] of jets) q.color.copy(c).multiplyScalar(jet); jet = 1; for (const im of ims) { im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; } },
       put(p, q, k = 1) { if (n >= max) return; M.compose(p, q ?? new THREE.Quaternion(), V(k, k, k)).multiply(S); for (const im of ims) im.setMatrixAt(n, M); n++; } };
   }
   const F = {
