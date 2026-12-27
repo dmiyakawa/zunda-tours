@@ -1,8 +1,8 @@
-"""テーマ曲（仮）を作る: 伴奏（GeneralUser GS）+ 歌（VOICEVOX の歌唱）→ web/assets/gen/song/theme.mp3
-使い方: build/song/build.sh。楽器ごとの音・MIDI・Synthesizer V 用の譜面は .local/song/ に出す"""
-import json, sys, types, uuid, subprocess, urllib.request
+"""テーマ曲を作る: 仮の伴奏（GeneralUser GS）+ 歌（Synthesizer V で書き出したもの。--voicevox なら VOICEVOX の代役）→ web/assets/gen/song/theme.mp3
+使い方: build/song/build.sh [--voicevox]。楽器ごとの音と MIDI は .local/song/ に出す"""
+import json, sys, types, subprocess, urllib.request
 from pathlib import Path
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np, mido
 from scipy.signal import resample_poly
 from scipy.io import wavfile
@@ -13,7 +13,7 @@ from score import *
 
 A = Path(__file__).resolve().parents[2]; OUT = A / ".local/song"; OUT.mkdir(parents=True, exist_ok=True); GEN = A / "web/assets/gen/song"; GEN.mkdir(parents=True, exist_ok=True)
 SF = Path.home() / ".cache/zunda-song/gu.sf2"; SR = 44100; LEN = END_BAR * 16 * S16; T = int((LEN + 1.5) * SR)
-SINGER = {"mai": 3014, "teto": 3009}   # 仮の歌声: 冥鳴ひまり、波音リツ。本番は Synthesizer V の Mai とテト
+SINGER = {"mai": 3014, "teto": 3009}   # --voicevox のときの代役: 冥鳴ひまり、波音リツ
 
 # ---------------------------------------------------------------- 伴奏の譜面。TR[楽器] = [(16 分, 長さ, 高さ, 強さ)]
 TR = {k: [] for k in ("drums", "bass", "gl", "gr", "mute", "lead", "arp", "pad", "str", "piano")}
@@ -147,15 +147,9 @@ def midi_file():
         for a, on, p, v in ev: t.append(mido.Message("note_on" if on else "note_off", channel=ch_, note=p, velocity=v, time=a - at)); at = a
     f.save(OUT / "theme.mid")
 
-def svp():
-    Q = 705600000; tk = lambda: {"activeTakeId": 0, "takes": [{"id": 0, "seedDuration": 0, "seedPitch": 0, "seedTimbre": 0, "liked": False}]}; tracks = []
-    for i, (w, db, ver) in enumerate([("mai", "Mai 2", "201"), ("teto", "Kasane Teto AI 2", "105")]):
-        g = str(uuid.uuid4()); ns = [{"musicalType": "singing", "onset": a * Q // 4, "duration": d * Q // 4, "lyrics": k, "phonemes": "", "accent": "", "pitch": m, "detune": 0, "attributes": {"evenSyllableDuration": True, "muted": False}, "takes": tk()} for a, d, m, k in parts()[w]]
-        tracks.append({"name": w, "dispColor": ["ff7db235", "ffd05050"][i], "dispOrder": i, "renderEnabled": True, "mixer": {"gainDecibel": 0.0, "pan": 0.0, "mute": False, "solo": False, "display": True},
-            "mainGroup": {"name": "main", "uuid": g, "parameters": {k: {"mode": "cubic", "points": []} for k in ("pitchDelta", "vibratoEnv", "loudness", "tension", "breathiness", "voicing", "gender", "toneShift", "mouthOpening")}, "vocalModes": {}, "pitchControls": [], "notes": ns},
-            "mainRef": {"groupID": g, "blickAbsoluteBegin": 0, "blickAbsoluteEnd": -1, "blickOffset": 0, "pitchOffset": 0, "mute": False, "isInstrumental": False, "database": {"name": db, "language": "japanese", "phoneset": "romaji", "languageOverride": "", "phonesetOverride": "", "backendType": "SVR3", "version": ver}, "dictionary": "", "voice": {"vocalModeInherited": True, "vocalModePreset": "", "vocalModeParams": {}}, "voicePresetName": "", "takes": tk()}, "groups": []})
-    (OUT / "theme_vocal.svp").write_text(json.dumps({"version": 186, "time": {"meter": [{"index": 0, "numerator": 4, "denominator": 4}], "tempo": [{"position": 0, "bpm": float(BPM)}], "startTimeSeconds": 0.0}, "library": [], "tracks": tracks,
-        "renderConfig": {"destination": "", "filename": "vocal", "numChannels": 1, "aspirationFormat": "noAspiration", "bitDepth": 24, "sampleRate": 44100, "exportMixDown": False, "exportPitch": False}}, ensure_ascii=False))
+def synthv(who):
+    """Synthesizer V で書き出した歌（.local/song/synthv/）。曲の頭から始まる"""
+    x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", OUT / f"synthv/{who}.wav", "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"], capture_output=True, check=True).stdout, np.float32)[:T]; return np.pad(x, (0, T - len(x)))
 
 db = lambda x: 10 ** (x / 20)
 rms = lambda x: np.sqrt(np.mean(x[np.abs(x) > 1e-4] ** 2) + 1e-12)
@@ -163,8 +157,9 @@ def to(x, d): return x * (db(d) / rms(x))
 def pan(x, p): l, r = np.cos((p + 1) * np.pi / 4), np.sin((p + 1) * np.pi / 4); m = x.mean(0) if x.ndim > 1 else x; return np.stack([m * l, m * r]) * 1.414
 
 if __name__ == "__main__":
-    midi_file(); svp()
-    with ProcessPoolExecutor(5) as ex, ThreadPoolExecutor(2) as th: raw = {w: th.submit(sing, w, sid) for w, sid in SINGER.items()}; st = dict(zip(TR, ex.map(render, TR))); vo = {w: f.result() for w, f in raw.items()}
+    midi_file(); VV = "--voicevox" in sys.argv
+    vo = {w: sing(w, sid) if VV else synthv(w) for w, sid in SINGER.items()}   # 先に読み終える（並列処理と重ねると互いを待って止まる）
+    with ProcessPoolExecutor(5) as ex: st = dict(zip(TR, ex.map(render, TR)))
     FX = {"drums": [Compressor(-16, 3, 8, 120), PeakFilter(3500, 2, 0.8)], "bass": [HighpassFilter(35), Compressor(-18, 4, 10, 120), Distortion(6), LowpassFilter(3200)], "gl": [Distortion(12), HighpassFilter(100), LowpassFilter(6500), PeakFilter(2600, -6, 0.8)], "gr": [Distortion(14), HighpassFilter(110), LowpassFilter(6000), PeakFilter(2300, -6, 0.8)],
           "mute": [Distortion(20), HighpassFilter(90), LowpassFilter(5000)], "lead": [LowpassFilter(5500), Chorus(), Delay(0.281, 0.25, 0.18)], "arp": [HighpassFilter(300), LowpassFilter(4500), Delay(0.1875, 0.3, 0.25)], "pad": [HighpassFilter(120), Reverb(0.7, wet_level=0.3)], "str": [HighpassFilter(200), Reverb(0.6, wet_level=0.25)], "piano": [Reverb(0.85, wet_level=0.45)]}
     LV = {"drums": (-19, 0), "bass": (-22, 0), "gl": (-26, -0.75), "gr": (-26, 0.75), "mute": (-28, 0.15), "lead": (-28, -0.2), "arp": (-34, 0.4), "pad": (-33, 0), "str": (-31, 0), "piano": (-27, 0)}
@@ -182,9 +177,11 @@ if __name__ == "__main__":
     mix[:, i32:i50] = late[:, i32:i50] * np.where(np.arange(i50 - i32) < (i33 - i32), 0, 1); mix[:, i32:i50] += 0.13 * wet[:, i32:i50]; mix = gate(mix, 55.75, 56, 0.02)
     vm = np.zeros((2, T), np.float32)
     for w, x in vo.items():
-        solo = np.zeros(T)
-        for a in (28, 50): solo[int(a * 16 * S16 * SR):int((a + 2) * 16 * S16 * SR)] = 2.5   # サビの独唱は埋もれやすい
-        x = to(x, -20); x = Pedalboard([HighpassFilter(130), Compressor(-22, 3.5, 4, 90), PeakFilter(3200, 2.5, 0.9), Gain(2)])(x[None], SR)[0] * db(solo).astype(np.float32); wavfile.write(OUT / f"vocal_{w}.wav", SR, x)
+        solo = np.zeros(T)                                       # 節ごとの歌の持ち上げ（dB）。最後の数行はテトのハモりが痩せる「い」段と「ん」
+        for a, b, d in {"mai": [(4, 10, 2), (28, 29, 4.5), (51, 52, 4), (52, 54, 1.5), (56, 65, 2.5)],
+                        "teto": [(12, 18, 2.5), (22, 23, 2.5), (29, 30, 2.5), (50, 51, 2.5), (52, 54, 1.5), (56, 65, 2.5), (30.5, 30.625, 4), (56.25, 56.5, 6.5), (60, 60.125, 6.5), (61.5, 61.75, 6.5)]}[w]: solo[int(a * 16 * S16 * SR):int(b * 16 * S16 * SR)] = d
+        solo = np.convolve(np.r_[solo[::441], 0], np.hanning(7)[1:-1] / np.hanning(7).sum(), "same").repeat(441)[:T]
+        x = to(x, -20); x = Pedalboard([HighpassFilter(130), Compressor(-22, 3.5, 4, 90), PeakFilter(3200, 2.5, 0.9), PeakFilter(4500, 2 if w == "mai" else 0, 0.8), Gain(2)])(x[None], SR)[0] * db(solo).astype(np.float32); wavfile.write(OUT / f"vocal_{w}.wav", SR, x)
         fx = Pedalboard([Reverb(0.55, wet_level=0.22, dry_level=0.9), Delay(0.1875, 0.2, 0.1)]) if w == "mai" else Pedalboard([Reverb(0.25, wet_level=0.1, dry_level=0.95)]); x = fx(np.stack([x, x]), SR); vm += pan(x, 0) * 0 + x * np.array([[1.06], [0.94]] if w == "mai" else [[0.94], [1.06]], np.float32) * db(0.5 if w == "mai" else -0.5)
     vm = gate(vm, 32, 34, 0.012); vm = gate(vm, 64.75, 66, 0.12); mix = gate(mix, 64.45, 66, 0.18)
     np.savez_compressed(OUT / "stems.npz", band=mix.astype(np.float16), vocal=vm.astype(np.float16))

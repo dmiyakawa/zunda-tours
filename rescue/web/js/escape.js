@@ -4,8 +4,8 @@ import { pilot, rig, wing } from './flight.js';
 import { Q, E, bump, cuts, memo, jink, inWorks } from './battle.js';
 
 export const escape = ({ star, dust }) => ({
-  // テーマ曲（仮）。小節の頭と画の出来事を合わせてあるので、場面の頭から最後まで 1 本で流す（build/song/、割り付けは work-misc の song.yaml）
-  music: () => [[0, 'theme', { fade: 0.02, sharp: true, note: 'テーマ曲（仮の伴奏と歌声）' }]],
+  // テーマ曲（歌は Synthesizer V、伴奏は仮）。小節の頭と画の出来事を合わせてあるので、場面の頭から最後まで 1 本で流す（build/song/、割り付けは work-misc の song.yaml）
+  music: () => [[0, 'theme', { fade: 0.02, sharp: true, note: 'テーマ曲（伴奏は仮）' }]],
   build(c) {
     const out = c('z_ike') + 1.5, dm = c('z_dame') + 0.5, go = c('z_shinjiro') + 0.2, slow = (u) => ss(dm, dm + 3.5, u) * (1 - ss(go, go + 2.2, u)), v = (u) => 150 - 92 * slow(u), ut = c('z_utsu') + 1.1, pass = ut + 0.75, right = c('m_migi') + 2, hall = [pass + 1.6, right + 2], up = c.e('m_shinjiro') + 0.15, zap = c('z_kieta') - 0.7;
     const P = pilot({ t0: -3, t1: out + 3, v, turns: [...jink(0.6, pass - 2.4, { A: 32, T: 2.8, seed: 12 }), ...jink(hall[0] + 0.8, right - 2, { A: 13, T: 3, seed: 3 }), [right - 1.35, 1.1, 24], [right - 0.2, 1.4, -24], ...jink(hall[1] + 0.8, c('m_wakare'), { A: 24, T: 2.6, seed: 5 })], loops: [[up, 2.4, 78]], H: (u) => 8 * Math.sin(u * 0.75) * (1 - ss(pass - 2.5, pass - 1, u)), goal: [0, V()] });
