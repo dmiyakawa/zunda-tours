@@ -2,7 +2,7 @@
 
 [ずんだツアーズ](https://github.com/dmiyakawa/zunda-tours)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
 
-今あるのは試作 A（ずんだもん機と、あんこスターの溝の短い区間）だけ。
+今あるのは、試作 A（機体と溝）、全台詞の音声、全場面をつないだ動く絵コンテ（段階 C、約 11 分半）。
 
 ## 動かし方
 
@@ -39,3 +39,20 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 - 台本は `build/lines.yaml`。人が読む形は `build/build_script_md.py`、声・顔・台本の確認ページは `build/build_casting.py`（`web/assets/gen/casting/`）
 - 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。変わった行だけ作り直す）。モブの声は `build/voices/*.wav` を参照音声にしてそろえる
 - 候補作り: `build/voice_try.py`（Irodori-TTS）、`build/face_try.py`（ComfyUI、ポート 8199）。立ち絵は `build/build_tachie.py`
+
+## 動く絵コンテ（段階 C）
+
+```sh
+build/fetch_prev.sh                 # 前作 zunda-tours のモデルと曲を web/assets/gen/prev/ へ（隣の ~/src/zunda-tours から）
+uv run build/build_faces.py         # 仮採用のモブの顔
+uv run build/build_film.py          # 台詞の音声の長さと build/timing.yaml の間 → web/assets/gen/film.json
+```
+
+`http://127.0.0.1:8766/film.html` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面、下の帯をクリックで頭出し。
+
+- 尺を変えるときは `build/timing.yaml` の間だけを直して `build_film.py` を回す。動きもカメラも台詞の始まり・終わりを基準にしているので、一緒にずれる
+- `web/js/kit.js` 描画の土台・機体・仮の舞台・弾と爆発、`web/js/scenes.js` 13 場面の動き・カメラ・曲・効果音、`web/js/film.js` 再生・字幕・通信の顔、`web/js/audio.js` 音（前作のものに頭出しと振り切れ止めを足した）
+- 仮のもの: 敵機・戦艦・遊覧船・コバコの船は前作のモデル、曲は前作の曲、坑道とコアは単純な形、モブの顔は動かない
+- 宣伝の曲 `web/assets/gen/local/shuffle_shuffle.mp3` は OpenTracks の「shuffle shuffle」。音源のままの配布は禁止なので、このリポジトリにも公開先にも置かない。公開するときは、台詞と混ぜて加工した 1 本の音声にする
+- 点検: `node build/check/film.mjs 出力先 sheet s04,s05 3`（3 秒ごとに撮影）、`… at 12.5,40`、`… run 開始秒 秒数`（1080p のコマ時間）。`build/check/tile.sh フォルダ 出力.jpg 4` で一覧に並べる
+- 音の点検: `node build/check/film_audio.mjs 記録.json 開始秒 秒数` で実時間に鳴らし、`python3 build/check/film_audio_report.py 記録.json` で曲の切り替え・頭出し・音量を見る。同時に走らせるのは 3 本まで（6 本では音の時計が止まる）

@@ -1,4 +1,4 @@
-"""役の立ち絵（表情ごとに 1 枚、口は閉じ）を書き出す。 uv run --project ~/src/tts-base python build/build_tachie.py"""
+"""役の立ち絵を書き出す（<役>_<表情>.webp が口を閉じた絵、_half _open が口の形）。 uv run --project ~/src/tts-base python build/build_tachie.py"""
 from pathlib import Path
 from PIL import Image
 from ttsx.config import CACHE_ROOT, Profile
@@ -11,9 +11,10 @@ cache = RigCache(CACHE_ROOT / "rendered")
 for who, (pid, faces) in CAST.items():
     p = Profile.load(pid); t = p.tachie
     for f in faces.split():
-        sel = dict(p.expression(f, gaze="camera" if "gaze" in t else None)); sel[t["mouth"]["group"]] = t["mouth"]["closed"]
-        im = cache.render(p.psd_path, sel)
-        if t.get("crop"): im = im.crop(tuple(t["crop"]))
-        else: im = im.crop(im.getbbox())
-        im = im.resize((round(im.width * 720 / im.height), 720), Image.LANCZOS); im.save(OUT / f"{who}_{f}.webp", quality=88)
+        box = t.get("crop")
+        for mouth in ("closed", "half", "open"):
+            sel = dict(p.expression(f, gaze="camera" if "gaze" in t else None)); sel[t["mouth"]["group"]] = t["mouth"][mouth]
+            im = cache.render(p.psd_path, sel); box = box or im.getbbox(); im = im.crop(tuple(box))
+            im = im.resize((round(im.width * 720 / im.height), 720), Image.LANCZOS)
+            im.save(OUT / (f"{who}_{f}.webp" if mouth == "closed" else f"{who}_{f}_{mouth}.webp"), quality=88)
     print(who, im.size)

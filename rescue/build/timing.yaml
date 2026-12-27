@@ -1,0 +1,16 @@
+# 動く絵コンテの時間割。台詞の間（秒）だけをここで決め、長さは音声から取る。
+#   lead / tail: 場面の頭と終わりの台詞のない時間、gap: 既定の間、before: その台詞の前だけ変える間
+s00: {lead: 6, tail: 2.5, before: {z_go: 4.5, t_thru: 5, z_mukae: 0.6}}
+s01: {lead: 2.5, tail: 2, before: {t_shita: 3.5, z_kuguru: 0.1, i_doke: 4.5, u_senaka: 3, z_kakko: 0.6, t_senkan: 5, z_sukima: 0.8, z_tooru: 0.6, k_tootta: 4}}
+s02: {lead: 5, tail: 7, before: {z_hanbun: 0.6, t_ikou: 0.8}}
+s03: {lead: 4, tail: 5, before: {t_san: 5, i_moratta: 1.8, u_nokori: 1.8, z_hashi: 5, k_ato: 3.5}}
+s04: {lead: 3, tail: 1.5, before: {a_mitsuketa: 1.8, a_watasanai: 0.8, u_saki: 2, i_yokumo: 1.8, i_sumane: 2.5, z_futari: 2, k_hiku: 1, k_hidan: 4, k_yuhan: 0.8, z_kanarazu: 1.2, a_nokori: 2}}
+s05: {lead: 4.5, tail: 7}
+s06: {lead: 3, tail: 5, before: {z_kuru: 1.2, t_hosoi: 6, z_tsumugi: 0.5, t_you: 0.5, a_jama: 1, t_yada: 0.3, a_koboreru: 3, t_kocchi: 0.5, z_arigato: 2}}
+s07: {lead: 10, tail: 0.8, before: {m_ad1: 1.2, z_nani: 0.7, m_ad2: 0.6, m_chigau: 1.5, m_shikkoku: 1.4, c_sono: 2.2, c_warae: 0.6, c_subete: 0.8}}
+s08: {lead: 0.8, tail: 6, before: {m_yume: 0.6, z_utte: 1, c_omae: 1.8, z_sore: 0.7, c_sutero: 0.8, m_iranai: 0.8, z_iru: 1, z_haisui: 1.6, z_shikkoku: 2, z_boku: 2, z_zenbu: 1.2, m_katte: 5, c_meirei: 1.2}}
+s09: {lead: 4, tail: 1.5, before: {m_yumemita: 0.8, z_atode: 0.9, m_souji: 0.7, m_yure: 2.2}}
+# 脱出はテーマ曲の長さに合わせる。いまは仮の曲で約 95 秒
+s10: {lead: 4, tail: 9, before: {z_mae: 0.3, m_tobira: 9, z_utsu: 0.2, z_hi: 9, m_iwanai: 0.3, z_migi: 9, m_migi: 0.2, m_deguchi: 12, z_ike: 0.4}}
+s11: {lead: 11, tail: 2.5, before: {m_iru: 2.2, b_otodoke: 4, t_okaeri: 0.6, z_minna: 0.8, b_anko: 1.2}}
+s12: {lead: 6, tail: 5, before: {m_shigoto: 0.8, m_yoru: 0.9, m_daihon: 4, z_daihon: 1, c_ijou: 4}}

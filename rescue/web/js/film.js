@@ -1,0 +1,104 @@
+// 動く絵コンテの再生: 時計、字幕と通信の顔、声・音楽・効果音。時間割は build/build_film.py が作る film.json
+import { makeKit, clamp } from './kit.js';
+import { SCENES } from './scenes.js';
+import { Audio as Sfx } from './audio.js';
+
+const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), SHOT = Q.has('shot');
+if (SHOT) document.body.classList.add('shot');
+const film = await fetch('assets/gen/film.json', { cache: 'no-cache' }).then((r) => r.json());
+const K = await makeKit(Q.has('pr') ? { pr: Number(Q.get('pr')) } : {});
+const G = 'assets/gen/';
+for (const s of film.scenes) { const by = Object.fromEntries(s.lines.map((l) => [l.id, l])); const get = (id) => by[id] ?? (() => { throw new Error(`${s.id}: ${id} がない`); })(); s.c = Object.assign((id) => get(id).t, { e: (id) => get(id).t + get(id).d, D: s.d }); s.fn = SCENES[s.id]; }
+const EV = film.scenes.flatMap((s) => (s.fn.events?.(s.c) ?? []).map(([t, f]) => ({ t: s.t + t, f }))).sort((a, b) => a.t - b.t);
+const LINES = film.scenes.flatMap((s) => s.lines.map((l) => ({ ...l, t: s.t + l.t, scene: s.id })));
+const MUSIC = film.scenes.flatMap((s) => (s.fn.music?.(s.c) ?? []).map(([t, name, o = {}]) => ({ t: s.t + t, name, ...o }))).sort((a, b) => a.t - b.t);
+const TRACK = { depart: G + 'prev/depart.mp3', scenic: G + 'prev/scenic.mp3', danger: G + 'prev/danger.mp3', dark: G + 'prev/dark.mp3', rival: G + 'prev/rival.mp3', escape: G + 'prev/escape2.mp3', shuffle: G + 'local/shuffle_shuffle.mp3' };
+const sceneAt = (T) => film.scenes.findLast((s) => T >= s.t) ?? film.scenes[0];
+
+// ---- 通信の顔。cx, cy, size は立ち絵の中の顔の位置（高さに対する割合）
+const CROP = { zundamon: [0.47, 0.27, 0.46], metan: [0.45, 0.27, 0.46], kobako: [0.36, 0.33, 0.44], tsumugi: [0.45, 0.28, 0.46], ankomon: [0.42, 0.37, 0.46], kiritan: [0.42, 0.22, 0.46] };
+const imgs = new Map(), im = (u) => { if (!imgs.has(u)) { const i = new Image(); i.src = u; imgs.set(u, i); } return imgs.get(u); };
+const AN = { a_koboreru: 'flee', a_nigasa: 'angry', a_jama: 'angry', a_watasanai: 'angry', a_nokori: 'smug', a_mitsuketa: 'smug' }, KI = { k_kazu: 'deadpan', k_kudoku: 'deadpan', k_ikki: 'serious', k_hiku: 'serious', k_hidan: 'troubled', k_maniai: 'happy', k_yuhan: 'happy' }, ME = { m_ad1: 'smile', m_ad2: 'smile', m_ad3: 'smile', m_chigau: 'troubled', m_shikkoku: 'troubled', m_yume: 'troubled', m_iranai: 'troubled', m_are: 'surprised', m_tobira: 'surprised', m_yuuran: 'surprised', m_yure: 'surprised', m_shigoto: 'smile', m_yoru: 'smile', m_katte: 'smile' };
+const faceOf = (l) => ({ ankomon: AN, kiritan: KI, metan: ME }[l.who]?.[l.id] ?? (l.who === 'kobako' ? (l.id === 'b_anko' ? 'troubled' : 'smile') : l.face));
+const src = (l, m) => (['mobiwa', 'mobuse', 'taiman'].includes(l.who) ? `${G}faces/${l.who}.webp` : `${G}tachie/${l.who}_${faceOf(l)}${m === 'closed' ? '' : '_' + m}.webp`);
+const box = $('#comm'), pic = box.querySelector('img'), wave = box.querySelector('canvas'), wg = wave.getContext('2d');
+let shown = null;
+const pre = []; for (const l of LINES) if (l.who !== 'core') for (const m of l.mouth ? ['closed', 'half', 'open'] : ['closed']) { const i = im(src(l, m)); if (!pre.includes(i)) pre.push(i); }
+await Promise.all(pre.map((i) => i.decode().catch(() => console.warn('画像がない', i.src))));
+function overlay(T, s) {
+  const l = LINES.findLast((x) => T >= x.t - 0.05 && T < x.t + x.d + 0.35), u = l ? T - l.t : 0;
+  $('#sub').textContent !== (l?.text ?? '') && ($('#sub').textContent = l?.text ?? '');
+  const hide = !l || l.id === 'c_ijou' || l.id.startsWith('m_ad'); box.style.display = hide ? 'none' : 'block';
+  if (!hide) {
+    const sp = film.speakers[l.who];
+    if (shown !== l.id) { box.style.setProperty('--c', sp.color); box.querySelector('b').textContent = sp.name; box.querySelector('small').textContent = sp.title; shown = l.id; }
+    if (l.who === 'core') { pic.style.display = 'none'; wave.style.display = 'block'; wg.fillStyle = '#120a1e'; wg.fillRect(0, 0, 240, 240); wg.strokeStyle = '#c8a0ff'; wg.lineWidth = 3; wg.beginPath(); for (let x = 0; x <= 240; x += 4) wg.lineTo(x, 120 + (u < l.d ? 1 : 0.05) * Math.sin(x * 0.09 + T * 9) * Math.sin(x * 0.023 + T * 3) * 60 * Math.sin(x / 240 * Math.PI)); wg.stroke(); }
+    else {
+      let m = 'closed'; if (l.mouth && u < l.d - 0.1) for (const [a, b] of l.mouth) { if (a <= u) m = b; else break; }
+      const i = im(src(l, m)), W = box.clientWidth, c = CROP[l.who]; pic.style.display = 'block'; wave.style.display = 'none'; if (pic.src !== i.src) pic.src = i.src;
+      if (c) { const h = W / c[2], w = h * i.naturalWidth / i.naturalHeight; Object.assign(pic.style, { height: h + 'px', width: w + 'px', left: W / 2 - c[0] * w + 'px', top: W / 2 - c[1] * h + 'px' }); }
+      else { const b = u < l.d ? Math.abs(Math.sin(u * 13)) * 2.5 : 0; Object.assign(pic.style, { width: W * 1.06 + 'px', height: W * 1.06 * 512 / 416 + 'px', left: -W * 0.03 + 'px', top: -W * 0.02 - b + 'px' }); }
+    }
+  }
+  const m = MUSIC.findLast((x) => T >= x.t); $('#title').innerHTML = `<b>${film.scenes.indexOf(s)}</b>${s.title}` + (m?.note && s.id === 's10' ? `<span>${m.note}</span>` : '');
+  for (const k of ['red', 'white', 'black']) $('#' + k).style.opacity = K.st[k];
+}
+function draw(T) { const s = sceneAt(T), t = Math.min(T - s.t, s.d); K.begin(); s.fn.update(t, s.c, K); K.end(t); K.render(); overlay(T, s); if (T >= film.duration - 3) $('#sub').textContent = 'おわり'; }
+
+// ---- 音
+const A = new Sfx(); let mus = null, evI = 0, liI = 0, playing = false, T = Number(Q.get('t') ?? 0), base = 0;
+// 時計は音に合わせる。音声出力が止まって音の時計が 0.4 秒動かないときは、実時間で進めて映像を止めない
+let seen = -1, seenAt = 0, asked = 0;
+const clock = () => {
+  if (!playing) return T;
+  const c = A.ctx.currentTime, w = performance.now() / 1000;
+  if (c !== seen) { seen = c; seenAt = w; } else if (w - seenAt > 0.4) base -= Math.min(w - asked, 0.4);
+  asked = w; return clamp(c - base, 0, film.duration);
+};
+const RADIO = (l) => (l.who === 'zundamon' || l.who === 'core' || l.id.startsWith('m_ad') ? null : 'comm');
+const els = {};
+function setMusic(now) {
+  const i = MUSIC.findLastIndex((m) => now >= m.t), m = MUSIC[i]; if (mus?.i === i) return; const ctx = A.ctx, fade = now - (m?.t ?? 0) > 0.5 ? 0.3 : m?.fade ?? 1;
+  if (mus?.g) { const o = mus; o.g.gain.cancelScheduledValues(A.now); o.g.gain.setTargetAtTime(0, A.now, fade / 3 + 0.01); setTimeout(() => { if (mus !== o) { o.el.pause(); o.g.disconnect(); } }, fade * 1500 + 200); }
+  mus = { i }; if (!m?.name) return;
+  // <audio> の頭出しは配信側の Range 対応に左右されるので、展開済みの波形から鳴らす
+  const g = ctx.createGain(); g.gain.value = 0; const cur = mus = { i, g, m, el: { pause() { try { cur.n?.stop(); } catch { /* まだ鳴っていない */ } } } };
+  let tail = g; if (m.speaker) { const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; lp.type = 'lowpass'; lp.frequency.value = 4200; hp.connect(lp).connect(g); tail = hp; } g.connect(A.music);
+  A.load(TRACK[m.name]).then((b) => { if (mus !== cur || !playing) return; const n = cur.n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.connect(tail); cur.off = ((m.at ?? 0) + Math.max(0, clock() - m.t)) % b.duration; cur.t0 = ctx.currentTime; n.start(0, cur.off); g.gain.setTargetAtTime(m.gain ?? 1, A.now, fade / 3 + 0.01); }).catch((e) => console.warn('曲', m.name, e.message));
+}
+function speak(l, at = 0) {
+  const u = `${G}voice/${l.id}.mp3?${l.key}`;
+  if (at > 0) A.load(u).then((b) => { if (!playing) return; const n = A.ctx.createBufferSource(); n.buffer = b; const g = A.ctx.createGain(); g.gain.value = l.gain; n.connect(g).connect(A.voice); n.start(0, Math.min(at, b.duration)); (A.liveVoices ??= new Set()).add(n); });
+  else A.playVoice(u, { radio: RADIO(l), cue: false, pre: l.gain, gain: RADIO(l) ? 0.62 : 1 }).catch((e) => console.warn(l.id, e.message));
+}
+function sync() { evI = EV.findIndex((e) => e.t > T); if (evI < 0) evI = EV.length; liI = LINES.findIndex((l) => l.t > T); if (liI < 0) liI = LINES.length; const l = LINES[liI - 1]; if (l && T < l.t + l.d - 0.2) speak(l, T - l.t); }
+function stopAll() { A.cut(); A.ambient.silence(0.05); if (mus?.el) { mus.el.pause(); mus.g.disconnect(); } mus = null; }
+async function play() { if (playing) return; await A.init(); await A.resume(); if (T >= film.duration - 0.05) T = 0; base = A.ctx.currentTime - T; playing = true; $('#play').textContent = '一時停止'; sync(); for (const u of Object.values(TRACK)) A.load(u).catch(() => {}); }
+function pause() { if (!playing) return; T = clock(); playing = false; stopAll(); $('#play').textContent = '再生'; }
+function seek(x) { const p = playing; if (p) pause(); T = clamp(x, 0, film.duration); if (p) play(); }
+
+// ---- 操作
+const bar = $('#bar'); for (const s of film.scenes) { const i = document.createElement('i'); i.style.left = s.t / film.duration * 100 + '%'; i.style.width = s.d / film.duration * 100 + '%'; const n = document.createElement('span'); n.textContent = s.title; n.style.left = i.style.left; bar.append(i, n); }
+bar.onpointerdown = (e) => { const f = (v) => seek((v.clientX - bar.getBoundingClientRect().left) / bar.clientWidth * film.duration); f(e); bar.setPointerCapture(e.pointerId); bar.onpointerup = (v) => { if (Math.abs(v.clientX - e.clientX) > 3) f(v); }; };
+const toggle = () => (playing ? pause() : play()), hop = (d) => { const s = sceneAt(clock()), i = film.scenes.indexOf(s); seek(d < 0 && clock() - s.t > 2 ? s.t : film.scenes[clamp(i + d, 0, film.scenes.length - 1)].t); };
+$('#play').onclick = toggle; $('#next').onclick = () => hop(1); $('#prev').onclick = () => hop(-1);
+addEventListener('keydown', (e) => { if (!$('#start').hidden && $('#start').isConnected) return; if (e.code === 'Space') { if (e.target.tagName === 'BUTTON') return; e.preventDefault(); toggle(); } else if (e.code === 'ArrowRight') seek(clock() + 5); else if (e.code === 'ArrowLeft') seek(clock() - 5); else if (e.key === 'n') hop(1); else if (e.key === 'b') hop(-1); });
+let idle; const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => playing && document.body.classList.add('idle'), 2500); }; addEventListener('pointermove', wake); addEventListener('keydown', wake);
+const cv = K.renderer.domElement; let drag = null; cv.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); }; cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+cv.onpointermove = (e) => { if (!drag) return; K.look.yaw = clamp(K.look.yaw + (e.clientX - drag[0]) * 0.003, -2.6, 2.6); K.look.pitch = clamp(K.look.pitch + (e.clientY - drag[1]) * 0.003, -1.2, 1.2); drag = [e.clientX, e.clientY]; };
+
+const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`; const frames = []; let last = 0;
+function frame(now) {
+  frames.push(now - last); last = now; if (frames.length > 600) frames.shift();
+  const t = clock(); if (playing) {
+    while (evI < EV.length && EV[evI].t <= t) EV[evI++].f(A); while (liI < LINES.length && LINES[liI].t <= t) speak(LINES[liI++]); for (const l of LINES.slice(liI, liI + 3)) A.load(`${G}voice/${l.id}.mp3?${l.key}`);
+    setMusic(t); const s = sceneAt(t); A.ambient.engine(s.fn.engine?.(t - s.t, s.c) ?? 0.3, 0.6); if (t >= film.duration) pause();
+  }
+  if (!drag) { K.look.yaw *= 0.97; K.look.pitch *= 0.97; }
+  draw(t); $('#pos').style.left = t / film.duration * 100 + '%'; $('#time').textContent = `${mmss(t)} / ${mmss(film.duration)}`;
+}
+// 全場面の材質を先に作っておき、場面の変わり目で止まらないようにする
+for (const s of film.scenes) for (const k of [0.1, 0.6]) draw(s.t + s.d * k);
+window.FILM = { get mus() { return mus; }, film, K, draw, frames, play, pause, seek, clock, LINES, EV, MUSIC, A };
+if (!SHOT) { K.renderer.setAnimationLoop(frame); const b = $('#go'); b.disabled = false; b.textContent = '再生する'; b.onclick = () => { $('#start').remove(); play(); wake(); }; }
+window.READY = true;

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>ずんだレスキュー 動く絵コンテ</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#eef3ea;font:15px/1.6 "BIZ UDPGothic","Yu Gothic UI","Hiragino Sans",sans-serif;overflow:hidden}
+canvas{display:block;touch-action:none}
+.fill{position:fixed;inset:0;pointer-events:none;opacity:0}#red{background:radial-gradient(transparent 35%,rgba(255,40,20,.8))}#white{background:#fff}#black{background:#000}
+#comm{position:fixed;left:3vw;bottom:15vh;width:min(19vw,230px);min-width:120px;display:none;border:2px solid var(--c);background:#e9eee6;overflow:hidden}
+#comm .pic{aspect-ratio:1;position:relative;overflow:hidden}#comm img{position:absolute;max-width:none}#comm canvas{position:absolute;inset:0;width:100%;height:100%}
+#comm::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(rgba(0,20,10,.10) 0 1px,transparent 1px 3px);pointer-events:none}
+#comm p{margin:0;background:#0b110d;color:#fff;padding:3px 9px;font-size:13px;line-height:1.35;position:relative}#comm small{display:block;color:var(--c);font-size:11px}
+#sub{position:fixed;left:50%;bottom:9.5vh;transform:translateX(-50%);width:max-content;max-width:min(53vw,960px);text-wrap:balance;word-break:auto-phrase;text-align:center;font-size:clamp(16px,1.9vw,28px);font-weight:700;line-height:1.5;text-shadow:0 0 5px #000,0 0 5px #000,0 2px 8px #000;pointer-events:none}
+#title{position:fixed;left:3vw;top:3vh;font-size:15px;text-shadow:0 0 4px #000;pointer-events:none}#title b{font-size:20px;margin-right:10px}#title span{display:block;opacity:.75;font-size:13px}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:8px 3vw 12px;background:linear-gradient(transparent,rgba(0,0,0,.75));display:flex;gap:12px;align-items:center;transition:opacity .3s}.idle #ui{opacity:0}.idle{cursor:none}
+button{background:none;color:inherit;border:1px solid #6f8a68;border-radius:5px;font:inherit;padding:3px 12px;cursor:pointer;white-space:nowrap}button:focus-visible,#bar:focus-visible{outline:2px solid #c8f59a;outline-offset:2px}
+#bar{flex:1;height:26px;position:relative;cursor:pointer}#bar i{position:absolute;top:10px;height:6px;background:#5a6656;border-right:2px solid #000;box-sizing:border-box}#pos{position:absolute;top:5px;width:4px;height:16px;background:#b8f07a;pointer-events:none}#bar span{position:absolute;top:-12px;font-size:11px;opacity:.8;white-space:nowrap;pointer-events:none}
+#time{font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+#start{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:14px;background:rgba(0,0,0,.72)}#start h1{margin:0;font-size:32px}#start p{margin:0;opacity:.85}#start button{justify-self:center;font-size:19px;padding:9px 34px;background:#4f8a2c;border-color:#9bdc6a}#start button:disabled{background:#333;border-color:#555}
+.shot #ui,.shot #start{display:none}
+@media(max-width:800px){#bar span{display:none}#sub{max-width:90vw;bottom:12vh}#comm{bottom:27vh}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script></head>
+<body><div id="red" class="fill"></div><div id="white" class="fill"></div><div id="black" class="fill"></div>
+<div id="title"></div><div id="comm"><div class="pic"><img alt=""><canvas width="240" height="240"></canvas></div><p><small></small><b></b></p></div><div id="sub"></div>
+<div id="ui"><button id="play">一時停止</button><button id="prev">前の場面</button><button id="next">次の場面</button><div id="bar" tabindex="0" role="slider" aria-label="再生位置"><div id="pos"></div></div><span id="time"></span></div>
+<div id="start"><h1>ずんだレスキュー</h1><p>動く絵コンテ（流れと尺の確認用）</p><button id="go" disabled>読み込み中…</button><p>スペース: 再生と停止　←→: 5 秒　N・B: 次と前の場面　ドラッグ: 見回す</p></div>
+<script type="module" src="js/film.js"></script></body></html>
