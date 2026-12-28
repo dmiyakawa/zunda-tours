@@ -1,18 +1,30 @@
-// 動く絵コンテの再生: 時計、字幕と通信の顔、声・音楽・効果音。時間割は build/build_film.py が作る film.json
+// 本編の再生: 時計、字幕と通信の顔、声・音楽・効果音。時間割は build/build_film.py が作る film.json
 import { makeKit, clamp, lerp } from './kit.js';
 import { SCENES } from './scenes.js';
 import { Audio as Sfx } from './audio.js';
+import { SettingsPanel, SoundtrackPanel, QUALITY, LEVELS, initialAutoLevel, volGain } from './menu.js';
 
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), SHOT = Q.has('shot');
 if (SHOT) document.body.classList.add('shot');
 const film = await fetch('assets/gen/film.json', { cache: 'no-cache' }).then((r) => r.json());
-const K = await makeKit(Q.has('pr') ? { pr: Number(Q.get('pr')) } : {});
+const A = new Sfx();
+// ---- 設定とサウンドトラック（前作と同じ作り）。?pr= は点検用で、描画の細かさを固定する
+let auto = initialAutoLevel(), K = null, resumeAfter = false;
+const level = () => (settings.s.quality === 'auto' ? auto : settings.s.quality), q = () => { const o = QUALITY[level()]; return { pr: Q.has('pr') ? Number(Q.get('pr')) : Math.min(devicePixelRatio, o.pr), shadow: Q.has('pr') ? 2048 : o.shadow }; };
+const volumes = (s) => A.setVolumes(Object.fromEntries(['master', 'bgm', 'se', 'voice'].map((k) => [k, volGain(s[k])])));
+let shownLevel = null; const applyQuality = () => { const l = level(); if (K && shownLevel !== l) { shownLevel = l; K.quality(q()); } };
+const settings = new SettingsPanel({ onChange: (s) => { volumes(s); applyQuality(); }, effective: () => auto, onClose: () => { if (resumeAfter) play(); resumeAfter = false; } });
+const ost = new SoundtrackPanel({ audio: A, prepare: async () => { await A.init(); await A.resume(); } });
+const openSettings = () => { resumeAfter = playing || starting; pause(); settings.open(); };
+volumes(settings.s);
+K = await makeKit(q()); shownLevel = level();
 const G = 'assets/gen/';
 for (const s of film.scenes) { const by = Object.fromEntries(s.lines.map((l) => [l.id, l])); const get = (id) => by[id] ?? (() => { throw new Error(`${s.id}: ${id} がない`); })(); s.c = Object.assign((id) => get(id).t, { e: (id) => get(id).t + get(id).d, D: s.d }); s.fn = SCENES[s.id]; s.fn.c = s.c; }
 const EV = film.scenes.flatMap((s) => (s.fn.events?.(s.c) ?? []).map(([t, f]) => ({ t: s.t + t, f }))).sort((a, b) => a.t - b.t);
 const LINES = film.scenes.flatMap((s) => s.lines.map((l) => ({ ...l, t: s.t + l.t, scene: s.id })));
 const MUSIC = film.scenes.flatMap((s) => (s.fn.music?.(s.c) ?? []).map(([t, name, o = {}]) => ({ t: s.t + t, name, ...o }))).sort((a, b) => a.t - b.t);
-const TRACK = { depart: G + 'prev/depart.mp3', scenic: G + 'prev/scenic.mp3', danger: G + 'prev/danger.mp3', dark: G + 'prev/dark.mp3', rival: G + 'prev/rival.mp3', escape: G + 'prev/escape2.mp3', shuffle: G + 'local/shuffle_shuffle.mp3', theme: G + 'song/theme.mp3' };
+// ad は、宣伝の曲・めたんの声・スピーカーの加工を 1 本に混ぜたもの（build/build_ad.mjs）。曲だけのファイルは公開しない
+const TRACK = { scenic: G + 'prev/scenic.mp3', danger: G + 'prev/danger.mp3', dark: G + 'prev/dark.mp3', rival: G + 'prev/rival.mp3', escape: G + 'prev/escape2.mp3', ad: G + 'ad/ad.mp3', theme: G + 'song/theme.mp3' };
 const sceneAt = (T) => film.scenes.findLast((s) => T >= s.t) ?? film.scenes[0];
 
 // ---- 通信の顔。cx, cy, size は立ち絵の中の顔の位置（高さに対する割合）
@@ -69,13 +81,13 @@ function overlay(T, s) {
   const l = LINES.findLast((x) => T >= x.t - 0.05 && T < x.t + x.d + 0.35), u = l ? T - l.t : 0;
   const say = l ? caption(l, u) : ''; if ($('#sub').textContent !== say) $('#sub').textContent = say;
   const two = l?.duet ? LINES.find((x) => x.id === l.duet) : null; face(BOX, two ?? l, u, T); face(BOX2, two ? l : null, u, T);   // 二人で言う台詞は、左右に顔を出す
-  const m = MUSIC.findLast((x) => T >= x.t); $('#title').innerHTML = `<b>${film.scenes.indexOf(s)}</b>${s.title}` + (m?.note && s.id === 's10' ? `<span>${m.note}</span>` : '');
+  const m = MUSIC.findLast((x) => T >= x.t); $('#title').innerHTML = s.title + (m?.note && s.id === 's10' ? `<span>${m.note}</span>` : ''); $('#title').classList.toggle('show', T - s.t > 0.3 && T - s.t < 4.5);
   for (const k of ['red', 'white', 'black']) $('#' + k).style.opacity = K.st[k];
 }
 function draw(T) { const s = sceneAt(T), t = Math.min(T - s.t, s.d); K.begin(); s.fn.update(t, s.c, K); K.end(t); K.render(); overlay(T, s); if (T >= film.duration - 3) $('#sub').textContent = 'おわり'; }
 
 // ---- 音
-const A = new Sfx(); let mus = null, evI = 0, liI = 0, playing = false, T = Number(Q.get('t') ?? 0), base = 0;
+let mus = null, evI = 0, liI = 0, playing = false, T = Number(Q.get('t') ?? 0), base = 0;
 // 時計は音に合わせる。音声出力が止まって音の時計が 0.4 秒動かないときは、実時間で進めて映像を止めない
 let seen = -1, seenAt = 0, asked = 0;
 const clock = () => {
@@ -84,36 +96,62 @@ const clock = () => {
   if (c !== seen) { seen = c; seenAt = w; } else if (w - seenAt > 0.4) base -= Math.min(w - asked, 0.4);
   asked = w; return clamp(c - base, 0, film.duration);
 };
-const RADIO = (l) => (l.who === 'zundamon' || l.who === 'core' || l.id.startsWith('m_ad') ? null : 'comm');
+const RADIO = (l) => (l.who === 'zundamon' || l.who === 'core' ? null : 'comm');
 const els = {};
+// 曲は 30 秒前に読み込み、使い終えたら捨てる（展開した波形は 1 曲で数十 MB あり、全部を持つとスマホでは重い）
+let ahead = 0; function fetchMusic(now) {
+  if (now >= ahead && now < ahead + 2) return; ahead = now; const i = MUSIC.findLastIndex((m) => now >= m.t), want = new Set(MUSIC.filter((m, k) => m.name && (k === i || (m.t > now && m.t < now + 30))).map((m) => TRACK[m.name]));
+  for (const u of Object.values(TRACK)) if (want.has(u)) A.load(u).catch(() => {}); else A.buffers.delete(u);
+}
 function setMusic(now) {
   const i = MUSIC.findLastIndex((m) => now >= m.t - (m.sharp ? 0.4 : 0)), m = MUSIC[i]; if (mus?.i === i) return; const ctx = A.ctx, wait = Math.max(0, (m?.t ?? 0) - now), fade = now - (m?.t ?? 0) > 0.5 ? 0.3 : m?.fade ?? 1;
   if (mus?.g) { const o = mus; o.g.gain.cancelScheduledValues(A.now); o.g.gain.setTargetAtTime(0, A.now + wait, fade / 3 + 0.01); setTimeout(() => { if (mus !== o) { o.el.pause(); o.g.disconnect(); } }, fade * 1500 + 200 + wait * 1000); }
   mus = { i }; if (!m?.name) return;
   // <audio> の頭出しは配信側の Range 対応に左右されるので、展開済みの波形から鳴らす
   const g = ctx.createGain(); g.gain.value = 0; const cur = mus = { i, g, m, el: { pause() { try { cur.n?.stop(); } catch { /* まだ鳴っていない */ } } } };
-  let tail = g; if (m.speaker) { const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; lp.type = 'lowpass'; lp.frequency.value = 4200; hp.connect(lp).connect(g); tail = hp; } g.connect(A.music);
-  A.load(TRACK[m.name]).then((b) => { if (mus !== cur || !playing) return; const n = cur.n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.connect(tail); cur.off = ((m.at ?? 0) + Math.max(0, clock() - m.t)) % b.duration; const w = Math.max(0, m.t - clock()); cur.t0 = ctx.currentTime + w; n.start(cur.t0, cur.off); g.gain.setTargetAtTime(m.gain ?? 1, A.now + Math.max(0, w - 0.03), fade / 3 + 0.01);   // sharp の曲は 0.4 秒前に予約し、最初の一打を欠かさない
+  g.connect(m.name === 'ad' ? A.voice : A.music);   // 宣伝は声として鳴らす（BGM を絞っていても台詞が聞こえるように）
+  A.load(TRACK[m.name]).then((b) => { if (mus !== cur || !playing) return; const n = cur.n = ctx.createBufferSource(); n.buffer = b; n.loop = !m.once; n.connect(g); cur.off = ((m.at ?? 0) + Math.max(0, clock() - m.t)) % (m.once ? Infinity : b.duration); const w = Math.max(0, m.t - clock()); cur.t0 = ctx.currentTime + w; n.start(cur.t0, cur.off); g.gain.setTargetAtTime(m.gain ?? 1, A.now + Math.max(0, w - 0.03), fade / 3 + 0.01);   // sharp の曲は 0.4 秒前に予約し、最初の一打を欠かさない
   }).catch((e) => console.warn('曲', m.name, e.message));
 }
 function speak(l, at = 0) {
+  if (l.id.startsWith('m_ad')) return;   // 宣伝の声は ad.mp3 に入っている
   const u = `${G}voice/${l.id}.mp3?${l.key}`;
   if (at > 0) A.load(u).then((b) => { if (!playing) return; const n = A.ctx.createBufferSource(); n.buffer = b; const g = A.ctx.createGain(); g.gain.value = l.gain; n.connect(g).connect(A.voice); n.start(0, Math.min(at, b.duration)); (A.liveVoices ??= new Set()).add(n); });
   else A.playVoice(u, { radio: RADIO(l), cue: false, pre: l.gain, gain: RADIO(l) ? 0.62 : 1 }).catch((e) => console.warn(l.id, e.message));
 }
 function sync() { evI = EV.findIndex((e) => e.t > T); if (evI < 0) evI = EV.length; liI = LINES.findIndex((l) => l.t > T); if (liI < 0) liI = LINES.length; const l = LINES[liI - 1]; if (l && T < l.t + l.d - 0.2) speak(l, T - l.t); }
 function stopAll() { A.cut(); A.ambient.silence(0.05); if (mus?.el) { mus.el.pause(); mus.g.disconnect(); } mus = null; }
-async function play() { if (playing) return; await A.init(); await A.resume(); if (T >= film.duration - 0.05) T = 0; base = A.ctx.currentTime - T; playing = true; $('#play').textContent = '一時停止'; sync(); for (const u of Object.values(TRACK)) A.load(u).catch(() => {}); }
-function pause() { if (!playing) return; T = clock(); playing = false; stopAll(); $('#play').textContent = '再生'; }
-function seek(x) { const p = playing; if (p) pause(); T = clamp(x, 0, film.duration); if (p) play(); }
+let req = 0, starting = false;   // 音の準備を待つ間に止められたら、始めない
+async function play() { if (playing) return; const n = ++req; starting = true; await A.init(); await A.resume(); if (n !== req) return; starting = false; if (T >= film.duration - 0.05) T = 0; base = A.ctx.currentTime - T; playing = true; $('#play').textContent = '一時停止'; sync(); }
+function pause() { req++; starting = false; if (!playing) return; T = clock(); playing = false; stopAll(); $('#play').textContent = '再生'; }
+function seek(x) { const p = playing || starting; if (p) pause(); T = clamp(x, 0, film.duration); if (p) play(); }
+
+// ---- 開始・終了画面
+const menuOpen = () => ['#start', '#end'].some((s) => !$(s).classList.contains('hidden'));
+const showMenu = () => document.body.classList.toggle('menu', menuOpen());
+const startAt = (t) => { for (const s of ['#start', '#end']) $(s).classList.add('hidden'); showMenu(); T = t; play(); wake(); };
+const goHome = () => { pause(); T = 0; $('#end').classList.add('hidden'); $('#start').classList.remove('hidden'); showMenu(); document.body.classList.remove('idle'); };
+for (const s of film.scenes) { const a = document.createElement('a'); a.href = '#'; a.textContent = s.title; a.onclick = (e) => { e.preventDefault(); startAt(s.t); }; $('#chapters').append(a, ' '); }
+for (const b of document.querySelectorAll('.btn-ost')) b.onclick = () => ost.open();
+for (const b of document.querySelectorAll('.btn-set, #btn-settings')) b.onclick = openSettings;
+for (const b of document.querySelectorAll('.btn-home, #btn-home')) b.onclick = goHome;
+$('#btn-again').onclick = () => startAt(0);
+// 自動のとき: 4 秒ごとにコマ時間の中央値を見て、1/40 秒より遅ければ一段下げる
+let perf = [], perfAt = 0, perfLast = 0;
+function watchPerf(now) {
+  const d = now - perfLast; perfLast = now; if (settings.s.quality !== 'auto' || Q.has('pr') || document.hidden || d > 500) { perf = []; perfAt = now; return; }
+  perf.push(d); if (now - perfAt < 4000) return; const m = perf.sort((a, b) => a - b)[perf.length >> 1]; perf = []; perfAt = now;
+  const i = LEVELS.indexOf(auto); if (m > 25 && i < LEVELS.length - 1) { auto = LEVELS[i + 1]; applyQuality(); const t = $('#toast'); t.textContent = `動きが重いので、演出レベルを「${QUALITY[auto].label}」に下げました`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4000); }
+}
 
 // ---- 操作
-const bar = $('#bar'); for (const s of film.scenes) { const i = document.createElement('i'); i.style.left = s.t / film.duration * 100 + '%'; i.style.width = s.d / film.duration * 100 + '%'; const n = document.createElement('span'); n.textContent = s.title; n.style.left = i.style.left; bar.append(i, n); }
+const bar = $('#bar'); for (const s of film.scenes) { const i = document.createElement('i'); i.style.left = s.t / film.duration * 100 + '%'; i.style.width = s.d / film.duration * 100 + '%'; i.title = s.title; const n = document.createElement('span'); n.textContent = s.title; n.style.left = i.style.left; bar.append(i, n); }
 bar.onpointerdown = (e) => { const f = (v) => seek((v.clientX - bar.getBoundingClientRect().left) / bar.clientWidth * film.duration); f(e); bar.setPointerCapture(e.pointerId); bar.onpointerup = (v) => { if (Math.abs(v.clientX - e.clientX) > 3) f(v); }; };
 const toggle = () => (playing ? pause() : play()), hop = (d) => { const s = sceneAt(clock()), i = film.scenes.indexOf(s); seek(d < 0 && clock() - s.t > 2 ? s.t : film.scenes[clamp(i + d, 0, film.scenes.length - 1)].t); };
-$('#play').onclick = toggle; $('#next').onclick = () => hop(1); $('#prev').onclick = () => hop(-1);
-addEventListener('keydown', (e) => { if (!$('#start').hidden && $('#start').isConnected) return; if (e.code === 'Space') { if (e.target.tagName === 'BUTTON') return; e.preventDefault(); toggle(); } else if (e.code === 'ArrowRight') seek(clock() + 5); else if (e.code === 'ArrowLeft') seek(clock() - 5); else if (e.key === 'n') hop(1); else if (e.key === 'b') hop(-1); });
-let idle; const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => playing && document.body.classList.add('idle'), 2500); }; addEventListener('pointermove', wake); addEventListener('keydown', wake);
+$('#play').onclick = toggle; $('#next').onclick = (e) => { hop(1); if (e.detail) e.currentTarget.blur(); }; $('#prev').onclick = (e) => { hop(-1); if (e.detail) e.currentTarget.blur(); };   // マウスで押した後の Space は一時停止に
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });   // 裏では画が止まるので、音も止める
+addEventListener('keydown', (e) => { if (settings.isOpen || ost.isOpen) { if (e.key === 'Escape') { settings.close(); ost.close(); } return; } if (menuOpen() || e.ctrlKey || e.altKey || e.metaKey) return; if (e.code === 'Space') { if (e.target.tagName === 'BUTTON') return; e.preventDefault(); toggle(); } else if (e.code === 'ArrowRight') seek(clock() + 5); else if (e.code === 'ArrowLeft') seek(clock() - 5); else if (e.code === 'KeyN') hop(1); else if (e.code === 'KeyB') hop(-1); });
+let idle; const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => playing && document.body.classList.add('idle'), 2500); }; addEventListener('pointermove', wake); addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 const cv = K.renderer.domElement; let drag = null; cv.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); }; cv.onpointerup = cv.onpointercancel = () => { drag = null; };
 cv.onpointermove = (e) => { if (!drag) return; K.look.yaw = clamp(K.look.yaw + (e.clientX - drag[0]) * 0.003, -2.6, 2.6); K.look.pitch = clamp(K.look.pitch + (e.clientY - drag[1]) * 0.003, -1.2, 1.2); drag = [e.clientX, e.clientY]; };
 
@@ -121,8 +159,8 @@ const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart
 function frame(now) {
   frames.push(now - last); last = now; if (frames.length > 600) frames.shift();
   const t = clock(); if (playing) {
-    while (evI < EV.length && EV[evI].t <= t) EV[evI++].f(A); while (liI < LINES.length && LINES[liI].t <= t) speak(LINES[liI++]); for (const l of LINES.slice(liI, liI + 3)) A.load(`${G}voice/${l.id}.mp3?${l.key}`);
-    setMusic(t); const s = sceneAt(t); A.ambient.engine(s.fn.engine?.(t - s.t, s.c) ?? 0.3, 0.6); if (t >= film.duration) pause();
+    while (evI < EV.length && EV[evI].t <= t) EV[evI++].f(A); while (liI < LINES.length && LINES[liI].t <= t) speak(LINES[liI++]); for (const l of LINES.slice(liI, liI + 3)) if (!l.id.startsWith('m_ad')) A.load(`${G}voice/${l.id}.mp3?${l.key}`).catch(() => {});
+    fetchMusic(t); setMusic(t); const s = sceneAt(t); A.ambient.engine(s.fn.engine?.(t - s.t, s.c) ?? 0.3, 0.6); watchPerf(now); if (t >= film.duration) { pause(); $('#end').classList.remove('hidden'); showMenu(); }
   }
   if (!drag) { K.look.yaw *= 0.97; K.look.pitch *= 0.97; }
   draw(t); $('#pos').style.left = t / film.duration * 100 + '%'; $('#time').textContent = `${mmss(t)} / ${mmss(film.duration)}`;
@@ -130,5 +168,5 @@ function frame(now) {
 // 全場面の材質を先に作っておき、場面の変わり目で止まらないようにする
 for (const s of film.scenes) for (const k of [0.1, 0.6]) draw(s.t + s.d * k);
 window.FILM = { get mus() { return mus; }, film, K, draw, frames, play, pause, seek, clock, LINES, EV, MUSIC, A };
-if (!SHOT) { K.renderer.setAnimationLoop(frame); const b = $('#go'); b.disabled = false; b.textContent = '再生する'; b.onclick = () => { $('#start').remove(); play(); wake(); }; }
+if (!SHOT) { K.renderer.setAnimationLoop(frame); const b = $('#go'); b.disabled = false; b.textContent = '出撃する'; b.onclick = () => startAt(T); $('#chapters').classList.remove('loading'); }
 window.READY = true;

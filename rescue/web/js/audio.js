@@ -146,7 +146,7 @@ export class Audio {
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
       return r.arrayBuffer();
     }).then((b) => this.ctx.decodeAudioData(b));
-    this.buffers.set(url, p);
+    this.buffers.set(url, p); p.catch(() => setTimeout(() => { if (this.buffers.get(url) === p) this.buffers.delete(url); }, 2000));   // 失敗は覚えず、少し後から読み直せるように
     return p;
   }
 

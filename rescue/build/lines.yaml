@@ -153,7 +153,7 @@ scenes:
       - [c_omae, core, お前もだ、ずんだもん。三か月前は添乗員、今日はパイロット。次は、何をやらされる。, {say: お前もだ、ずんだもん。さんかげつ前は、てんじょういん。今日は、パイロット。次は、何をやらされる。}]
       - [z_sore, zundamon, そ、それは……, {face: troubled, note: 手が止まり、一発かする}]
       - [c_sutero, core, 捨てろ。やらされた自分など、偽物だ。]
-      - [m_iranai, metan, 宣伝する私は……いらない……, {style: sasayaki, speed: 0.88, note: 片方の影が消えかける}]
+      - [m_iranai, metan, 宣伝する私は……要らない……？, {say: "宣伝する私は……いらない……", style: sasayaki, speed: 0.88, note: 片方の影が消えかける}]
       - [z_iru, zundamon, いるのだ！, {face: convinced, note: ここから反撃。攻撃体を一つずつ落とす}]
       - [z_haisui, zundamon, ボクは、あのヌメリバイバイ、買ったのだ！ めたんが楽しそうだったから、買ったのだ！, {face: convinced}]
       - [z_shikkoku, zundamon, 漆黒のめたんだって、ずっと前から知ってるのだ！ 毎日、聞かされてたのだ！, {say: しっこくのめたんだって、ずっと前から知ってるのだ！ 毎日、聞かされてたのだ！, face: happy}]

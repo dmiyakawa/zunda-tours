@@ -1,17 +1,90 @@
 <!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><title>ずんだレスキュー 試作A</title>
-<style>
-html,body{margin:0;height:100%;background:#000;color:#e8efe4;font:14px/1.6 "BIZ UDPGothic","Hiragino Sans",sans-serif;overflow:hidden}
-canvas{display:block;touch-action:none}
-#bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw}
-button{background:rgba(12,18,14,.78);color:inherit;border:1px solid #4c6a48;border-radius:4px;padding:7px 14px;font:inherit;cursor:pointer}
-button:hover{border-color:#9bdc6a}button[aria-pressed=true]{background:#4f8a2c;border-color:#9bdc6a;color:#fff}
-button:focus-visible{outline:2px solid #c8f59a;outline-offset:2px}
-#stat{position:fixed;left:14px;top:12px;font:12px/1.55 Consolas,monospace;white-space:pre;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:4px;font-variant-numeric:tabular-nums}
-#load{position:fixed;inset:0;display:grid;place-items:center;background:#000}
-body.clean #bar,body.clean #stat{display:none}
-</style>
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
-</head><body><div id="load">読み込み中…</div><div id="stat" hidden></div>
-<div id="bar"></div><script type="module" src="js/proto.js"></script></body></html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ずんだレスキュー</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/gen/icon/icon-32.png?v=082a776d">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/gen/icon/icon-192.png?v=8a04451b">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/gen/icon/icon-180.png?v=abddb97b">
+<meta name="theme-color" content="#06140a">
+<link rel="stylesheet" href="css/style.css?v=14fc6117">
+<script type="importmap">
+{
+ "imports": {
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/",
+  "./js/audio.js": "./js/audio.js?v=62a56d81",
+  "./js/battle.js": "./js/battle.js?v=aa9433ef",
+  "./js/core.js": "./js/core.js?v=6bd85b64",
+  "./js/env.js": "./js/env.js?v=0f3bd7e8",
+  "./js/escape.js": "./js/escape.js?v=a5db0dbe",
+  "./js/fighter.js": "./js/fighter.js?v=aeb67d76",
+  "./js/film.js": "./js/film.js?v=9be95639",
+  "./js/flight.js": "./js/flight.js?v=29d384c5",
+  "./js/kit.js": "./js/kit.js?v=ab10a964",
+  "./js/menu.js": "./js/menu.js?v=1067729f",
+  "./js/scenes.js": "./js/scenes.js?v=0a1262a7",
+  "./js/trench.js": "./js/trench.js?v=b9b58214",
+  "./js/works.js": "./js/works.js?v=765d7397"
+ }
+}
+</script></head>
+<body class="menu"><div id="red" class="fill"></div><div id="white" class="fill"></div><div id="black" class="fill"></div>
+<div id="title"></div><div id="comm" class="comm"><div class="pic"><img alt=""><canvas width="240" height="240"></canvas></div><p><small></small><b></b></p></div><div id="comm2" class="comm"><div class="pic"><img alt=""><canvas width="240" height="240"></canvas></div><p><small></small><b></b></p></div><div id="sub"></div>
+<div id="ui"><button id="play">一時停止</button><button id="prev">前の場面</button><button id="next">次の場面</button><div id="bar" tabindex="0" role="slider" aria-label="再生位置"><div id="pos"></div></div><span id="time"></span><button id="btn-settings" title="設定（音量・演出レベル）" aria-label="設定">⚙</button><button id="btn-home" title="最初の画面に戻る" aria-label="最初の画面に戻る">⌂</button></div>
+<!-- 設定 -->
+<div id="settings" class="overlay hidden"><div class="dialog"><h2>設定</h2>
+  <div class="vol">
+    <label for="v-master">全体の音量</label><input id="v-master" type="range" min="0" max="100" step="5" data-k="master"><span data-v="master"></span>
+    <label for="v-bgm">BGM</label><input id="v-bgm" type="range" min="0" max="150" step="5" data-k="bgm"><span data-v="bgm"></span>
+    <label for="v-se">効果音</label><input id="v-se" type="range" min="0" max="150" step="5" data-k="se"><span data-v="se"></span>
+    <label for="v-voice">声</label><input id="v-voice" type="range" min="0" max="150" step="5" data-k="voice"><span data-v="voice"></span>
+  </div>
+  <h3>演出レベル</h3>
+  <div class="seg"><button data-q="auto">自動</button><button data-q="high">高</button><button data-q="mid">中</button><button data-q="low">低</button></div>
+  <p class="qnote"></p>
+  <div class="foot"><button class="reset">音量を元に戻す</button><button class="close">閉じる</button></div>
+</div></div>
+
+<!-- サウンドトラック -->
+<div id="ost" class="overlay hidden"><div class="dialog wide"><h2>サウンドトラック</h2>
+  <ol></ol>
+  <div class="lyrics" aria-label="歌詞"></div>
+  <div class="player"><button class="play" aria-label="再生・停止">▶</button><div class="info"><div class="now"></div><input class="seek" type="range" min="0" max="1000" value="0" aria-label="曲の再生位置"></div><span class="time"></span></div>
+  <div class="foot"><label><input type="checkbox" class="repeat"> 1曲リピート</label><button class="close">閉じる</button></div>
+</div></div>
+
+<div id="toast"></div>
+
+<!-- 開始画面 -->
+<div id="start"><div class="panel">
+  <div class="logo">ZUNDA RESCUE</div>
+  <h1>ずんだレスキュー</h1>
+  <p class="lead">行方不明のめたんを助けに、敵の星へ。約14分の物語</p>
+  <button id="go" disabled>読み込み中…</button>
+  <div class="subbtns"><button class="btn-ost">♪ サウンドトラック</button><button class="btn-set">⚙ 設定</button></div>
+  <div class="links"><a class="behind" href="../zunda_tours/">前作を見る（ずんだツアーズ）</a></div>
+  <ul class="notes">
+    <li>音が出ます。ヘッドホン推奨</li>
+    <li>ドラッグ（タッチ）で周りを見渡せます</li>
+    <li>Space で一時停止、←→ で5秒移動、B と N で前・次の場面へ</li>
+    <li>動きがカクつくときは「設定」で演出レベルを下げてください</li>
+    <li>下の場面の名前を押すと、その場面から始まります</li>
+  </ul>
+  <div id="chapters" class="loading"></div>
+</div></div>
+
+<!-- 終了画面 -->
+<div id="end" class="hidden"><div class="panel">
+  <div class="logo">ZUNDA RESCUE</div>
+  <p class="thanks">ご覧いただきありがとうございました</p>
+  <button id="btn-again">もう一度見る</button>
+  <div class="subbtns"><button class="btn-ost">♪ サウンドトラック</button><button class="btn-set">⚙ 設定</button><button class="btn-home">最初の画面へ</button></div>
+  <div class="links"><a class="behind" href="../zunda_tours/">前作を見る（ずんだツアーズ）</a><a class="behind" href="../zunda_rescue_1st/">最初の版（参考）</a></div>
+  <div class="credits">
+    <div>VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:東北きりたん / VOICEVOX:あんこもん / VOICEVOX:ブイブイ・コバコ</div>
+    <div>立ち絵：坂本アヒル ／ そのほかの声：Irodori-TTS ／ そのほかの顔：画像生成 AI</div>
+    <div>テーマ曲「連れて帰ろう」 歌：Synthesizer V AI Mai 2、重音テト AI 2 ／ 伴奏：Ableton Live 12</div>
+    <div>劇中の宣伝の曲：「shuffle shuffle」 KK（<a href="https://opentracks.com/bgm/detail/5598" target="_blank" rel="noopener">OpenTracks</a>）</div>
+    <div>そのほかの BGM：ACE Music v1 Flash で生成 ／ 効果音：Web Audio で合成</div>
+    <div>3D描画：three.js ／ モデル：Blender</div>
+  </div>
+</div></div>
+<script type="module" src="js/film.js?v=9be95639"></script></body></html>

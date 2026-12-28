@@ -2,7 +2,7 @@
 
 [ずんだツアーズ](https://github.com/dmiyakawa/zunda-tours)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
 
-今あるのは、試作 A（機体と溝）、全台詞の音声、全場面をつないだ動く絵コンテ（段階 C、約 13 分半）。
+公開先: https://mowa-net.jp/zunda_rescue/ （約 14 分）。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （271198b）。
 
 ## 動かし方
 
@@ -29,11 +29,12 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 | `build/blender/zundafighter.py` | ずんだもん機。翼 4 枚は `wing_*` を Y 軸まわりに回して開閉する |
 | `build/blender/ankoswarm.py` | 敵の量産機（餅に餡を被せた胴と、桃色の枠の板翼）と巡洋艦 |
 | `build/blender/trench.py` | 溝の部品 12 種（床 3・壁 4・地表 3・橋・砲塔）。AO は頂点色 |
-| `web/js/` | `proto.js` 試作ページ、`fighter.js` 機体の仕上げ、`trench.js` 溝の並べ方、`env.js` 映り込み |
+| `web/index.html` | 本編のページ（開始・終了・設定・サウンドトラックの画面を含む）。試作ページは `web/proto.html` |
+| `web/js/` | `menu.js` 設定とサウンドトラック（歌詞も）、`proto.js` 試作ページ、`fighter.js` 機体の仕上げ、`trench.js` 溝の並べ方、`env.js` 映り込み |
 | `build/check/stage.mjs` | 模型と舞台を好きな角度で撮る（`node build/check/stage.mjs 出力先 スクリプト.js`） |
 | `build/check/shots.mjs` | 実 GPU のヘッドレス Chrome で撮影（`node build/check/shots.mjs 出力先 all`）と速度の計測（`… perf`）。Playwright の場所は環境変数 `PLAYWRIGHT` |
 
-## 確認用の URL パラメータ
+## 確認用の URL パラメータ（`proto.html`）
 
 `?view=chase|side|front|low|cockpit|orbit`、`&t=秒`（時刻を止める）、`&wings=0|1`、`&pr=描画倍率`、`&msaa=0|4`、`&sm=影の解像度`、`&clean`（操作と数値を隠す）
 
@@ -45,15 +46,17 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 - モブの表情差分: `build/face_express.py`（仮採用の顔の、顔の中だけを描き直す。髪・服・線は元の絵のまま）。候補から選んだ番号を `casting.yaml` の `express` に書き（`patch` は、描き直しで消えたばんそうこうを別の表情から移す指定）、`build_faces.py` で書き出す。どの台詞のどこで変わるかは `web/js/film.js` の `MOB`
 - 読みの点検: `uv run build/check/reading.py`。VOICEVOX が「は」「へ」を含む台詞をどう読むかを一覧にする（読みをひらがなで書くと、助詞の「は」が「ハ」になることがある）
 
-## 動く絵コンテ（段階 C）
+## 本編
 
 ```sh
 build/fetch_prev.sh                 # 前作 zunda-tours のモデルと曲を web/assets/gen/prev/ へ（隣の ~/src/zunda-tours から）
 uv run build/build_faces.py         # 仮採用のモブの顔と表情差分
 uv run build/build_film.py          # 台詞の音声の長さと build/timing.yaml の間 → web/assets/gen/film.json
+node build/build_ad.mjs             # 宣伝の場面の音 → web/assets/gen/ad/ad.mp3（配信中に実行）
+uv run --with pillow --with numpy python build/build_icon.py   # アイコン
 ```
 
-`http://127.0.0.1:8766/film.html` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面、下の帯をクリックで頭出し。
+`http://127.0.0.1:8766/` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面、下の帯をクリックで頭出し。
 
 - 尺を変えるときは `build/timing.yaml` の間だけを直して `build_film.py` を回す。動きもカメラも台詞の始まり・終わりを基準にしているので、一緒にずれる
 - テーマ曲: `build/song/build.sh` で `web/assets/gen/song/theme.mp3` を作る（約 25 秒）。歌と和音の譜面は `build/song/score.py`、伴奏の譜面は `arrange.py`（骨組みは `build_song.py` の `TR`）、ミックスは `build_song.py`、点検は `check_song.py`
@@ -75,8 +78,19 @@ uv run build/build_film.py          # 台詞の音声の長さと build/timing.y
 - 地表の速さは `battle.js` の `VS`。機体どうしの間隔は秒で書き、`pilot` の `k` で m を保つ（速さだけを変えても、編隊や追う距離は変わらない）。直角の角は `corner`（突き当たりの壁は `Works` の `ends`）と `bite`（機体の傾きと揺れ戻し）
 - 航跡と煙の尾は `kit.js` の `fx.wake`・`fx.smoke`。道筋に沿った切れ目のない帯で、主役機とあんこもん機には、強く引いたときだけ翼の先に自動で出る
 - 仮のもの: 戦艦・あんこもん機・遊覧船・コバコの船は前作のモデル（あんこもん機は塗り替え）、曲は前作の曲、配管の森・塔・コアは単純な形の組み合わせ、モブの顔は表情が変わるだけで口は動かない
-- 宣伝の曲 `web/assets/gen/local/shuffle_shuffle.mp3` は OpenTracks の「shuffle shuffle」。音源のままの配布は禁止なので、このリポジトリにも公開先にも置かない。公開するときは、台詞と混ぜて加工した 1 本の音声にする
+- 宣伝の曲 `.local/shuffle_shuffle.mp3` は OpenTracks の「shuffle shuffle」。音源のままの配布は禁止なので、このリポジトリにも公開先にも置かない。公開するときは、台詞と混ぜて加工した 1 本の音声にする
 - 点検: `node build/check/film.mjs 出力先 sheet s04,s05 3`（3 秒ごとに撮影）、`… at 12.5,40`、`… run 開始秒 秒数`（1080p のコマ時間）。`build/check/tile.sh フォルダ 出力.jpg 4` で一覧に並べる
 - 飛び方の点検: `node build/check/film.mjs 出力先 flight s03,s04`（画面に映っている間の、機首と進む向きのずれ・旋回半径・傾く速さ・速さ・高さ）。場面を分けて 4 本まで同時に走らせてよい
 - 曲の大きさは `web/js/audio.js` の `level`（`bgm`）で全体を、各場面の `music` の `gain` で曲ごとに変える。声が埋もれる行は `lines.yaml` に `up: 1.35` のように書いて持ち上げる
 - 音の点検: `node build/check/film_audio.mjs 記録.json 開始秒 秒数` で実時間に鳴らし、`python3 build/check/film_audio_report.py 記録.json` で曲の切り替え・頭出し・音量を見る。WSL で音を実際に鳴らすと、音声出力が時々止まって曲と声が固まる（`build/check/audio_stall.mjs` で見分ける）。そのため、この点検は音の出口を切って測る。2 本まで同時に走らせてよい
+
+## 公開
+
+```sh
+sh build/deploy.sh -n mowa-net.jp:/var/www/html/zunda_rescue/   # 差分の確認
+sh build/deploy.sh mowa-net.jp:/var/www/html/zunda_rescue/
+```
+
+- 宣伝の場面の曲「shuffle shuffle」（KK、OpenTracks）は、曲だけの MP3 を公開できない。元のファイルは `.local/shuffle_shuffle.mp3` に置き、声・スピーカーの加工と混ぜた `ad.mp3` だけを公開する。台詞の声か `timing.yaml` を変えたら `build_ad.mjs` も回す（`m_ad` で始まる台詞の声は `ad.mp3` に入っていて、単独では鳴らさない）
+- JS・CSS・アイコンには `build/stamp.py` がハッシュを付ける。絵・モデル・曲を同じ名前で差し替えたときは付かないので、ブラウザのキャッシュが残ることがある
+- 歌詞と、歌のないところの場面の説明は `web/js/menu.js` の `SOUNDTRACK`（始まりの小節で書く）。譜面を変えたら合わせて直す

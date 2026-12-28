@@ -6,8 +6,8 @@ import { Q, E, bump, cuts, memo, jink, inWorks, corner, bite, clearCam, still } 
 const V10 = 205, KE = 150 / V10;   // 進む速さと、機体の間隔を保つ倍率
 
 export const escape = ({ star, dust }) => ({
-  // テーマ曲（歌は Synthesizer V、伴奏は Ableton Live）。小節の頭と画の出来事を合わせてあるので、場面の頭から最後まで 1 本で流す（build/song/、割り付けは work-misc の song.yaml）
-  music: () => [[0, 'theme', { fade: 0.02, sharp: true, note: 'テーマ曲' }]],
+  // テーマ曲（歌は Synthesizer V、伴奏は Ableton Live）。小節の頭と画の出来事を合わせてあるので、場面の頭から最後まで 1 本で流す（build/song/）
+  music: () => [[0, 'theme', { fade: 0.02, sharp: true, note: '♪ 連れて帰ろう' }]],
   build(c) {
     const out = c('z_ike') + 1.5, dm = c('z_dame') + 0.5, go = c('z_shinjiro') + 0.2, slow = (u) => ss(dm, dm + 3.5, u) * (1 - ss(go, go + 2.2, u)), ca = 8.7, cb = c('m_migi') + 6.3, v = (u) => (V10 - (V10 - 58) * slow(u)) * (1 - 0.28 * bump(u, ca + 0.35, 0.4) - 0.4 * bump(u, right + 0.3, 0.42) - 0.28 * bump(u, cb + 0.35, 0.4)), ut = c('z_utsu') + 1.1, pass = ut + 0.75, right = c('m_migi') + 1.8, hall = [pass + 1.6, right + 2], up = c.e('m_shinjiro') + 0.15, zap = c('z_kieta') - 0.7;
     // 直角の角は三つ。ca 左, right 右（いちばんきつい）, cb 左。right と cb は曲の小節の頭（27・30）に合わせてある

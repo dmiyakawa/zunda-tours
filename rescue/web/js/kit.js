@@ -40,7 +40,7 @@ function panelTex(base, line, lights, seed = 1, n = 1024, hard = 1, tints = null
   return [a, b].map((c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; });
 }
 
-export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
+export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2048 } = {}) {
   const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance', antialias: false });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
@@ -48,7 +48,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, 0.2, 9000);
   scene.fog = new THREE.FogExp2(0x0a0814, 0);
   const SUN = V(0.42, 0.80, 0.38).normalize();
-  const csm = new CSM({ camera, parent: scene, cascades: 3, maxFar: 420, mode: 'custom', shadowMapSize: 2048, lightDirection: SUN.clone().negate(), lightIntensity: 4, lightMargin: 120, lightFar: 900, shadowBias: -0.00025, customSplitsCallback: (n, near, far, out) => out.push(30 / far, 120 / far, 1) });
+  const csm = new CSM({ camera, parent: scene, cascades: 3, maxFar: 420, mode: 'custom', shadowMapSize: shadow, lightDirection: SUN.clone().negate(), lightIntensity: 4, lightMargin: 120, lightFar: 900, shadowBias: -0.00025, customSplitsCallback: (n, near, far, out) => out.push(30 / far, 120 / far, 1) });
   csm.fade = true; for (const l of csm.lights) { l.color.set(0xffeedd); l.shadow.normalBias = 0.04; l.shadow.radius = 1.6; }
   const hemi = new THREE.HemisphereLight(0x8a94b8, 0x4a3c66, 0.75), lamp = new THREE.PointLight(0xffffff, 0, 0, 1.2); scene.add(hemi, lamp);
   scene.environment = makeEnvironment(renderer, { top: 0x161c2e, horizon: 0x2e2a48, bottom: 0x221a34, sun: SUN, strips: [{ dir: [-1, 0.5, -0.2], w: 26, h: 7, color: 0x8fa8d8, power: 1.4 }, { dir: [0.2, 0.9, -1], w: 18, h: 5, color: 0xffd8c0, power: 1.2 }, { dir: [0.4, -1, 0.3], w: 16, h: 6, color: 0xff5a9a, power: 0.6 }] });
@@ -329,8 +329,10 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
       sky.position.copy(camera.position); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); csm.updateFrustums(); csm.update();
     },
     render() { renderer.info.reset(); if (inCock) st.blur = 0; blur.uniforms.k.value = st.blur; blur.enabled = st.blur > 0.002; composer.render(); },
+    // 演出レベル（menu.js の QUALITY）を再生中に変える
+    quality(q) { pr = q.pr; if (csm.shadowMapSize !== q.shadow) { csm.shadowMapSize = q.shadow; for (const l of csm.lights) { l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.map?.dispose(); l.shadow.map = null; } } this.resize(); },
     resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); },
   };
-  kit.resize(); addEventListener('resize', kit.resize);
+  kit.resize(); addEventListener('resize', () => kit.resize());
   return kit;
 }

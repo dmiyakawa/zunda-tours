@@ -21,7 +21,7 @@ const S = {}; export const fight = S;
 
 // ------------------------------------------------------------------ 7 コア
 S.s07 = {
-  music: (c) => [[c.e('z_fune') - 1.5, 'shuffle', { fade: 0.8, speaker: true }], [c('m_chigau') - 0.25, null, { fade: 0.05 }], [c('c_sono') - 1.6, 'dark', { fade: 2.5, gain: 0.55 }]],
+  music: (c) => [[c.e('z_fune') - 1.5, 'ad', { fade: 0.005, once: true }], [c('m_chigau') - 0.25, null, { fade: 0.05 }], [c('c_sono') - 1.6, 'dark', { fade: 2.5, gain: 0.55 }]],
   build(c) {
     const D = c.D, tc = c('z_fune') - 1, sp = (u) => lerp(120, 58, ss(1.5, tc, u)), O = orbit({ t0: tc, t1: D + 3, v: sp, r: () => 235, y: (u) => 12 + 10 * Math.sin((u - tc) * 0.3), a0: 0.35 });
     // 円に接する直線で入ってくる
