@@ -1,7 +1,7 @@
 # ずんだレスキューの台本。1 行 = [id, 話者, 台詞, 追加の指定]
 #   say    読み上げ用（省略時は台詞のまま）   face  立ち絵の表情   style  声のスタイル
 #   note   演出の覚え書き                      speed / pitch / intonation / volume / post  前作と同じ
-# speakers の engine: voicevox（styles は ID）/ irodori（voice は build/voices/ の見本）
+# speakers の engine: voicevox（styles は ID）/ irodori（voice は .local/voices/ の見本。git 管理外）
 speakers:
   zundamon: {name: ずんだもん, title: ずんだ1, color: "#5fb83a", engine: voicevox, styles: {normal: 3, namidame: 76, herohero: 75, sasayaki: 22}, style: normal, speed: 1.12, intonation: 1.2}
   tsumugi:  {name: 春日部つむぎ, title: ずんだ2, color: "#f0a020", engine: voicevox, styles: {normal: 8}, style: normal, speed: 1.12, intonation: 1.15}

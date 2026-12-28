@@ -1,6 +1,6 @@
 // 宣伝の場面（s07）の音を 1 本に混ぜて web/assets/gen/ad/ad.mp3 に書き出す: 曲（スピーカーの帯域に絞る）、めたんの宣伝の声とその残響。
 // 曲だけのファイルを公開しないため（OpenTracks の規約）。声か時間割を作り直したら、これも作り直す。
-//   node build/build_ad.mjs   （~/src/zunda-rescue/web を 8766 で配信しておく。ほかの版は第 1 引数にフォルダ、第 2 に URL）
+//   node build/build_ad.mjs   （rescue/web を 8766 で配信しておく。ほかの版は第 1 引数にフォルダ、第 2 に URL）
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || `${process.env.HOME}/src/markdawn/node_modules/playwright`);
 const app = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '..')), url = process.argv[3] ?? 'http://localhost:8766/', bgm = Number(process.argv[4] ?? 0.42 * 1.96), out = path.join(app, 'web/assets/gen/ad'), song = path.join(import.meta.dirname, '../.local/shuffle_shuffle.mp3');

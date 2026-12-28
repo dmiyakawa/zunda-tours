@@ -1,7 +1,7 @@
 """lines.yaml の全台詞を音声にする（仮の通し音声も兼ねる）。
   uv run --project ~/src/tts-base --with gradio_client python build/build_voices.py [--only voicevox|irodori]
 出力: web/assets/gen/voice/<id>.mp3 と voice_meta.json（長さと口の形）。変わった台詞だけ作り直す。
-irodori の役は build/voices/<voice>.wav を参照音声にして声をそろえる。core には電子音の加工をかける。"""
+irodori の役は .local/voices/<voice>.wav を参照音声にして声をそろえる。core には電子音の加工をかける。"""
 import argparse, hashlib, json, subprocess, tempfile
 from pathlib import Path
 import numpy as np, yaml, wave
@@ -37,7 +37,7 @@ def main():
                      **{k: o.get(k, sp.get(k, d)) for k, d in (("speed", 1.0), ("pitch", 0.0), ("intonation", 1.0), ("volume", 1.0), ("post", 0.15))})
             if o.get("with"): p["sync"] = meta[o["with"]]["key"]   # 二人で同時に言う行。相手の長さに話す速さを合わせる
         else:
-            ref = APP / f"build/voices/{sp['voice']}.wav"
+            ref = APP / f".local/voices/{sp['voice']}.wav"
             p = dict(ref=hashlib.sha1(ref.read_bytes()).hexdigest(), seed=o.get("seed", 1), fx=CORE_FX if who == "core" else None)
         key = hashlib.sha1(json.dumps([say, p], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
         if meta.get(id_, {}).get("key") == key and dst.exists(): continue

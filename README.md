@@ -7,6 +7,8 @@
 
 登場人物: ずんだもん（添乗員兼操縦士。出発前のあいさつのあとは操縦席から船内通信で話す）、春日部つむぎ（運航管理・船内通信）、漆黒のめたん（戦艦）、あんこもん（戦闘機）、ブイブイ・コバコ（配送船）
 
+続編の[ずんだレスキュー](rescue/README.md)（約 14 分の映像作品）も、このリポジトリの `rescue/` にある。以下はずんだツアーズの説明。
+
 ## 動かし方
 
 ```sh
@@ -93,6 +95,10 @@ https://mowa-net.jp/zunda_tours_1st/ は、最初のコミット 5192238（work-
 VOICEVOX:ずんだもん / VOICEVOX:四国めたん / VOICEVOX:春日部つむぎ / VOICEVOX:ブイブイ・コバコ / VOICEVOX:あんこもん、立ち絵：坂本アヒル、
 BGM（中盤）：ACE Music v1 Flash で生成。
 いずれも各キャラクターの利用規約に従う（tts-base の profiles/*.yaml に出典と規約の URL。あんこもんは https://zunko.jp/con_ongen_kiyaku.html 、クレジット「VOICEVOX:あんこもん」で商用・非商用とも可）。終了画面にも表示している。
+
+## ライセンス
+
+コードと文章は [MIT](LICENSE)（`rescue/` も同じ）。キャラクター・立ち絵・声・歌・曲・画面写真は対象外で、扱いは [NOTICE.md](NOTICE.md) に書いている。
 
 ## 来歴と作業記録
 

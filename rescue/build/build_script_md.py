@@ -2,7 +2,7 @@
 from pathlib import Path
 import yaml
 c = yaml.safe_load((Path(__file__).parent / "lines.yaml").read_text())
-print("# ずんだレスキュー 台本\n\n`~/src/zunda-rescue/build/lines.yaml` から生成したもの。直すときは元の yaml を直す。\n")
+print("# ずんだレスキュー 台本\n\n`rescue/build/lines.yaml` から生成したもの。直すときは元の yaml を直す。\n")
 for i, s in enumerate(c["scenes"]):
     print(f"## {i}. {s['title']}\n\n*{s['stage']}*\n")
     for l in s["lines"]:

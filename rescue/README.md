@@ -1,10 +1,12 @@
 # ずんだレスキュー
 
-[ずんだツアーズ](https://github.com/dmiyakawa/zunda-tours)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
+[ずんだツアーズ](../README.md)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
 
-公開先: https://mowa-net.jp/zunda_rescue/ （約 14 分）。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （271198b）。
+公開先: https://mowa-net.jp/zunda_rescue/ （約 14 分）。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （a716406）。
 
 ## 動かし方
+
+コマンドは、すべてこの `rescue/` フォルダで実行する。
 
 ```sh
 build/fetch_vendor.sh                                   # three.js（web/vendor/、git 管理外）
@@ -41,7 +43,7 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 ## 台本と配役（段階 B）
 
 - 台本は `build/lines.yaml`。人が読む形は `build/build_script_md.py`、声・顔・台本の確認ページは `build/build_casting.py`（`web/assets/gen/casting/`）
-- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。Irodori の分は `uv run --with gradio_client` で動かす。変わった行だけ作り直す）。モブの声は `build/voices/*.wav` を参照音声にしてそろえる
+- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。Irodori の分は `uv run --with gradio_client` で動かす。変わった行だけ作り直す）。モブの声は `.local/voices/<役>.wav`（git 管理外）を参照音声にしてそろえる。無ければ `voice_try.py` で候補を作り、選んだものをこの名前で置く（選んだ番号は `casting.yaml` の `pick`。作り直した声は元と同じにはならない）
 - 候補作り: `build/voice_try.py`（Irodori-TTS）、`build/face_try.py`（ComfyUI、ポート 8199）。立ち絵は `build/build_tachie.py`
 - モブの表情差分: `build/face_express.py`（仮採用の顔の、顔の中だけを描き直す。髪・服・線は元の絵のまま）。候補から選んだ番号を `casting.yaml` の `express` に書き（`patch` は、描き直しで消えたばんそうこうを別の表情から移す指定）、`build_faces.py` で書き出す。どの台詞のどこで変わるかは `web/js/film.js` の `MOB`
 - 読みの点検: `uv run build/check/reading.py`。VOICEVOX が「は」「へ」を含む台詞をどう読むかを一覧にする（読みをひらがなで書くと、助詞の「は」が「ハ」になることがある）
@@ -49,7 +51,7 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 ## 本編
 
 ```sh
-build/fetch_prev.sh                 # 前作 zunda-tours のモデルと曲を web/assets/gen/prev/ へ（隣の ~/src/zunda-tours から）
+build/fetch_prev.sh                 # 前作のモデルと曲を web/assets/gen/prev/ へ（一つ上の ../web/assets/gen/ から。先に前作の素材を作っておく）
 uv run build/build_faces.py         # 仮採用のモブの顔と表情差分
 uv run build/build_film.py          # 台詞の音声の長さと build/timing.yaml の間 → web/assets/gen/film.json
 node build/build_ad.mjs             # 宣伝の場面の音 → web/assets/gen/ad/ad.mp3（配信中に実行）
@@ -94,3 +96,9 @@ sh build/deploy.sh mowa-net.jp:/var/www/html/zunda_rescue/
 - 宣伝の場面の曲「shuffle shuffle」（KK、OpenTracks）は、曲だけの MP3 を公開できない。元のファイルは `.local/shuffle_shuffle.mp3` に置き、声・スピーカーの加工と混ぜた `ad.mp3` だけを公開する。台詞の声か `timing.yaml` を変えたら `build_ad.mjs` も回す（`m_ad` で始まる台詞の声は `ad.mp3` に入っていて、単独では鳴らさない）
 - JS・CSS・アイコンには `build/stamp.py` がハッシュを付ける。絵・モデル・曲を同じ名前で差し替えたときは付かないので、ブラウザのキャッシュが残ることがある
 - 歌詞と、歌のないところの場面の説明は `web/js/menu.js` の `SOUNDTRACK`（始まりの小節で書く）。譜面を変えたら合わせて直す
+
+## ライセンスと来歴
+
+コードと文章は MIT。キャラクター・立ち絵・声・歌・曲・画像は対象外で、扱いは [../NOTICE.md](../NOTICE.md) に書いている。
+
+2026-12-28 までは単独のリポジトリで作り、履歴ごとここへ移した（コミットのハッシュは元と違う）。モブと黒幕の声の参照音声は、移すときに履歴からも外した。
