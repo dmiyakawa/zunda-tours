@@ -75,6 +75,16 @@ https://mowa-net.jp/zunda_tours_1st/ は、最初のコミット 5192238（work-
 - `&q=high|mid|low` … 演出レベルを固定する（設定には保存しない。自動で下げることもしない）
 - `&nocabin` … 船室を消して外だけ見る
 
+## 動画への書き出し
+
+```sh
+node build/record.mjs tours  出力.mp4 --ch 3 --sec 60      # 3 章の頭から 60 秒
+node build/record.mjs rescue 出力.mp4 --t 197 --sec 60     # 続編の 197 秒から 60 秒
+```
+
+1080p・60fps（`--size`・`--fps`・`--crf`・`--rate`（上限 Mbps）で変えられる）。Web Audio の合成と画面の時計をそろえて 1 コマずつ進めるので、描画が遅くてもコマ落ちや音のずれは出ない。
+視点は演出どおりで、画面のボタン類は写さない。実時間の 8 倍ほどかかる（RTX 3060）。Playwright の場所は環境変数 `PLAYWRIGHT`、ffmpeg と WSL の GPU が要る。
+
 ## 演出レベル
 
 設定画面の「演出レベル」は 自動 / 高 / 中 / 低。自動は、スマホ・タブレット（タッチ主体の端末）なら低、それ以外は高から始め、
