@@ -1,12 +1,12 @@
 // 本編の再生: 時計、字幕と通信の顔、声・音楽・効果音。時間割は build/build_film.py が作る film.json
-import { makeKit, clamp, lerp } from './kit.js';
+import { makeKit, retry, clamp, lerp } from './kit.js';
 import { SCENES } from './scenes.js';
 import { Audio as Sfx } from './audio.js';
 import { SettingsPanel, SoundtrackPanel, QUALITY, LEVELS, initialAutoLevel, volGain } from './menu.js';
 
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), SHOT = Q.has('shot');
 if (SHOT) document.body.classList.add('shot');
-const film = await fetch('assets/gen/film.json', { cache: 'no-cache' }).then((r) => r.json());
+const film = await retry(() => fetch('assets/gen/film.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(`film.json: ${r.status}`); return r.json(); }));
 const A = new Sfx();
 // ---- 設定とサウンドトラック（前作と同じ作り）。?pr= は点検用で、描画の細かさを固定する
 let auto = initialAutoLevel(), K = null, resumeAfter = false;
@@ -57,7 +57,7 @@ function drawWeak({ wave, wg }, T, img, c, k) {   // 乱れ方は時刻で決ま
   if (k > 0.5 && Math.sin(T * 5) > -0.3) { wg.fillStyle = 'rgba(255,255,255,.55)'; wg.font = 'bold 15px sans-serif'; wg.fillText('SIGNAL WEAK', 12, W - 14); }
 }
 const pre = []; for (const l of LINES) if (l.who !== 'core') for (const m of l.mouth ? ['closed', 'half', 'open'] : ['closed']) for (const u of [0, l.d * 0.99]) { const i = im(src(l, m, u)); if (!pre.includes(i)) pre.push(i); }
-await Promise.all(pre.map((i) => i.decode().catch(() => console.warn('画像がない', i.src))));
+await Promise.all(pre.map((i) => i.decode().catch(() => retry(() => { i.src = i.src; return i.decode(); }, 2)).catch(() => console.warn('画像がない', i.src))));
 function face(B, l, u, T) {
   const { box, pic, wave, wg } = B;
   const hide = !l || l.id === 'c_ijou' || l.id.startsWith('m_ad'); box.style.display = hide ? 'none' : 'block';

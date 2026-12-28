@@ -40,6 +40,9 @@ function panelTex(base, line, lights, seed = 1, n = 1024, hard = 1, tints = null
   return [a, b].map((c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; });
 }
 
+// 回線が途切れて読み込みに失敗したら、少し待って読み直す（全部で 4 回まで）
+export async function retry(f, n = 3) { for (;; n--) try { return await f(); } catch (e) { if (n <= 0) throw e; await new Promise((r) => setTimeout(r, 800 * (4 - n))); } }
+
 export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2048 } = {}) {
   const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance', antialias: false });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -75,8 +78,8 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
 
   // ---- 素材
   const L = new GLTFLoader(), G = 'assets/gen/';
-  const [gf, gt, gMochi, gYokan, gAnko, gBat, gKob, gTour] = await Promise.all(['models/zundafighter', 'models/trench', 'models/anmochi', 'models/yokan', 'prev/ankofighter', 'prev/battleship', 'prev/kobako', 'prev/zundago'].map((n) => L.loadAsync(`${G}${n}.glb`)));
-  const faces = {}; await Promise.all(['metan_smile', 'metan_normal', 'metan_smile_open'].map(async (n) => { const t = await new THREE.TextureLoader().loadAsync(`${G}tachie/${n}.webp`); t.colorSpace = THREE.SRGBColorSpace; faces[n] = t; }));
+  const [gf, gt, gMochi, gYokan, gAnko, gBat, gKob, gTour] = await Promise.all(['models/zundafighter', 'models/trench', 'models/anmochi', 'models/yokan', 'prev/ankofighter', 'prev/battleship', 'prev/kobako', 'prev/zundago'].map((n) => retry(() => L.loadAsync(`${G}${n}.glb`))));
+  const faces = {}; await Promise.all(['metan_smile', 'metan_normal', 'metan_smile_open'].map(async (n) => { const t = await retry(() => new THREE.TextureLoader().loadAsync(`${G}tachie/${n}.webp`)); t.colorSpace = THREE.SRGBColorSpace; faces[n] = t; }));
   const mat = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.2, ...o }); csm.setupMaterial(m); return m; };
   const glow = (c, k = 1, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...o });
   const actors = []; const reg = (o) => { o.visible = false; scene.add(o); actors.push(o); return o; };

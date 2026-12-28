@@ -16,9 +16,9 @@
   "./js/env.js": "./js/env.js?v=0f3bd7e8",
   "./js/escape.js": "./js/escape.js?v=a5db0dbe",
   "./js/fighter.js": "./js/fighter.js?v=f5b1ee0d",
-  "./js/film.js": "./js/film.js?v=caaf5746",
+  "./js/film.js": "./js/film.js?v=9400200f",
   "./js/flight.js": "./js/flight.js?v=29d384c5",
-  "./js/kit.js": "./js/kit.js?v=c4d44688",
+  "./js/kit.js": "./js/kit.js?v=df0f2d87",
   "./js/menu.js": "./js/menu.js?v=48ff50b8",
   "./js/scenes.js": "./js/scenes.js?v=0a1262a7",
   "./js/trench.js": "./js/trench.js?v=b9b58214",
@@ -89,4 +89,8 @@
     <div>3D描画：three.js ／ モデル：Blender</div>
   </div>
 </div></div>
-<script type="module" src="js/film.js?v=caaf5746"></script></body></html>
+<script>
+// 準備が終わる前に失敗したら、「読み込み中…」のまま止めずに、読み直せるようにする
+{ const f = (e) => { if (window.READY || (e.type === 'error' && e.target !== window && e.target.tagName !== 'SCRIPT')) return; const b = document.querySelector('#go'); b.textContent = '読み直す'; b.disabled = false; b.onclick = () => location.reload(); document.querySelector('.lead').textContent = 'うまく読み込めませんでした。通信の状態を確かめて、もう一度お試しください'; }; addEventListener('error', f, true); addEventListener('unhandledrejection', f); }
+</script>
+<script type="module" src="js/film.js?v=9400200f"></script></body></html>
