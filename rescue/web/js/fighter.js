@@ -51,13 +51,13 @@ export function setupFighter(gltf, { csm, anisotropy = 8, who = 'Z' } = {}) {
     if (m.name === 'strip') { m.emissive.set(crew.strip); m.emissiveIntensity = 1.5; }
     if (m.name === 'nav') navs.push(m);
     if (m.name === 'decal') Object.assign(m, { map: decalTexture(crew), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
-    if (m.name === 'glass') {   // 色の濃い風防。中の顔は、うっすら見えるだけにする
-      Object.assign(m, { transparent: true, opacity: 0.40, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
+    if (m.name === 'glass') {   // 色の濃い風防。中の操縦士は、人影が分かる程度にする
+      Object.assign(m, { transparent: true, opacity: 0.78, roughness: 0.04, metalness: 0, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
       m.color.set(0x0c1a16);
     }
     if (m.name === 'engine') { m.emissive.set(0xa8ff8a); m.emissiveIntensity = 3; glowMats.push(m); }
     if (m.name === 'screen') { m.emissive.set(0xffffff); m.emissiveMap = screenTexture(); m.emissiveIntensity = 1.1; m.color.set(0x020402); }
-    if (m.name.startsWith('pilot_')) { m.envMapIntensity = 0.9; m.emissive.copy(m.color); m.emissiveIntensity = m.name === 'pilot_skin' ? 0.32 : 0.16; }   // 計器の照り返しの代わり
+    if (m.name.startsWith('pilot_')) { m.envMapIntensity = 0.9; m.emissive.copy(m.color); m.emissiveIntensity = m.name === 'pilot_skin' ? 0.15 : 0.08; }   // 計器の照り返しの代わり
     csm?.setupMaterial(m);
     if (m.name === 'hull' && crew.paint !== null) {   // 緑の塗りを、その機体の色へ置き換える（汚れや溝の濃淡は残す）
       const prev = m.onBeforeCompile, pc = { value: new THREE.Color(crew.paint) }, bc = { value: new THREE.Color(crew.base) };
@@ -74,6 +74,7 @@ export function setupFighter(gltf, { csm, anisotropy = 8, who = 'Z' } = {}) {
       m.customProgramCacheKey = () => 'canopy';
     }
   }
+  root.traverse((o) => { if (o.name === 'pilot_head') o.scale.x *= 0.74; });   // 耳の先が風防を突き抜けないように、幅を詰める
   root.traverse((o) => { if (o.isMesh && o.material.name === 'glass') { o.castShadow = false; o.renderOrder = 5; } });
 
   const flames = [];

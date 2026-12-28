@@ -134,3 +134,6 @@ body.menu #ui, body.menu #sub, body.menu #title, body.menu .comm { visibility: h
 #chapters a { display: inline-block; padding: .25em 0; }
 @media (max-width: 800px) and (max-height: 560px) { #sub { bottom: 92px; } }
 @media (max-width: 480px) { #ui button { padding: 3px 5px; font-size: 12px; } #time { font-size: 11px; } #ui { column-gap: 6px; } }
+body:not(.timeline) #bar, body:not(.timeline) #time { display: none; }   /* 設定で選んだときだけ出す */
+body:not(.timeline) #btn-settings { margin-left: auto; }
+.dialog .check { display: block; font-size: 14px; cursor: pointer; } .dialog .check input { accent-color: #7c5; }

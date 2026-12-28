@@ -12,11 +12,12 @@ const A = new Sfx();
 let auto = initialAutoLevel(), K = null, resumeAfter = false;
 const level = () => (settings.s.quality === 'auto' ? auto : settings.s.quality), q = () => { const o = QUALITY[level()]; return { pr: Q.has('pr') ? Number(Q.get('pr')) : Math.min(devicePixelRatio, o.pr), shadow: Q.has('pr') ? 2048 : o.shadow }; };
 const volumes = (s) => A.setVolumes(Object.fromEntries(['master', 'bgm', 'se', 'voice'].map((k) => [k, volGain(s[k])])));
+const timeline = (s) => document.body.classList.toggle('timeline', s.timeline);   // 再生位置の帯は、設定で選んだときだけ出す
 let shownLevel = null; const applyQuality = () => { const l = level(); if (K && shownLevel !== l) { shownLevel = l; K.quality(q()); } };
-const settings = new SettingsPanel({ onChange: (s) => { volumes(s); applyQuality(); }, effective: () => auto, onClose: () => { if (resumeAfter) play(); resumeAfter = false; } });
+const settings = new SettingsPanel({ onChange: (s) => { volumes(s); applyQuality(); timeline(s); }, effective: () => auto, onClose: () => { if (resumeAfter) play(); resumeAfter = false; } });
 const ost = new SoundtrackPanel({ audio: A, prepare: async () => { await A.init(); await A.resume(); } });
 const openSettings = () => { resumeAfter = playing || starting; pause(); settings.open(); };
-volumes(settings.s);
+volumes(settings.s); timeline(settings.s);
 K = await makeKit(q()); shownLevel = level();
 const G = 'assets/gen/';
 for (const s of film.scenes) { const by = Object.fromEntries(s.lines.map((l) => [l.id, l])); const get = (id) => by[id] ?? (() => { throw new Error(`${s.id}: ${id} がない`); })(); s.c = Object.assign((id) => get(id).t, { e: (id) => get(id).t + get(id).d, D: s.d }); s.fn = SCENES[s.id]; s.fn.c = s.c; }

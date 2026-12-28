@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 
 // ---------------------------------------------------------------- 設定（localStorage に保存）
 const KEY = 'zunda-rescue-settings-v1', VOLS = ['master', 'bgm', 'se', 'voice'];
-export const DEFAULTS = { master: 100, bgm: 100, se: 100, voice: 100, quality: 'auto' };
+export const DEFAULTS = { master: 100, bgm: 100, se: 100, voice: 100, quality: 'auto', timeline: false };
 function loadSettings() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; } }
 function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 保存できなくても動く */ } }
 
@@ -22,6 +22,7 @@ export class SettingsPanel {
     Object.assign(this, { s: loadSettings(), onChange, effective, onClose, el: $('#settings') });
     for (const k of VOLS) this.input(k).addEventListener('input', () => { this.s[k] = Number(this.input(k).value); this.changed(); });
     for (const b of this.el.querySelectorAll('[data-q]')) b.addEventListener('click', () => { this.s.quality = b.dataset.q; this.changed(); });
+    this.tl = this.el.querySelector('.timeline'); this.tl.addEventListener('change', () => { this.s.timeline = this.tl.checked; this.changed(); });
     this.el.querySelector('.reset').addEventListener('click', () => { for (const k of VOLS) this.s[k] = DEFAULTS[k]; this.changed(); });
     this.el.querySelector('.close').addEventListener('click', () => this.close());
     this.el.addEventListener('pointerdown', (e) => { if (e.target === this.el) this.close(); });
@@ -33,6 +34,7 @@ export class SettingsPanel {
   close() { if (!this.isOpen) return; this.el.classList.add('hidden'); this.onClose?.(); }
   changed() { saveSettings(this.s); this.onChange(this.s); this.refresh(); }
   refresh() {
+    this.tl.checked = this.s.timeline;
     for (const k of VOLS) { this.input(k).value = this.s[k]; this.el.querySelector(`[data-v="${k}"]`).textContent = `${this.s[k]}%`; }
     for (const b of this.el.querySelectorAll('[data-q]')) b.classList.toggle('on', b.dataset.q === this.s.quality);
     this.el.querySelector('.qnote').textContent = this.s.quality === 'auto' ? `いまは「${QUALITY[this.effective()].label}」で描いています。カクつくときは自動で下げます。` : '低いほど軽くなります（画面と影の細かさを減らします）。';

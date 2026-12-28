@@ -320,11 +320,11 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
   const kit = {
     THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, globe, VR: R, doors, surface, field, made, eject, nav, Works, towers, WM, air, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
     begin() { for (const o of actors) o.visible = false; for (const f of Object.values(F)) f.reset(); nb = np = nw = 0; fx.vk = 1; inCock = null; Object.assign(st, { blur: 0, shake: 0, flash: 0, red: 0, black: 0, white: 0 }); lamp.intensity = 0; lights(); fog(0, 0, 0); crack.material.uniforms.k.value = 0; camera.near = 0.3; camera.far = 9000;
-      for (const s of Object.values(ships)) for (const n of ['canopy', 'roof', 'hud', 'pilot_head']) s.parts[n].visible = true; },
+      for (const s of Object.values(ships)) { for (const n of ['canopy', 'roof', 'pilot_head']) s.parts[n].visible = true; s.parts.hud.visible = false; } },
     end(t) {
       for (const f of Object.values(F)) f.end(); bolts.count = nb; bolts.visible = nb > 0; bolts.instanceMatrix.needsUpdate = true; bolts.instanceColor.needsUpdate = true; pg.instanceCount = np; puffs.visible = np > 0; pA.needsUpdate = pB.needsUpdate = true; wakes.visible = nw > 1; wg.setDrawRange(0, Math.max(0, nw - 1) * 6); for (const b of wa) { b.clearUpdateRanges(); b.addUpdateRange(0, nw * 2 * b.itemSize); b.needsUpdate = true; }
       const em = navOn ? navT : scrT; if (scrM.emissiveMap !== em) scrM.emissiveMap = em; navOn = false;
-      if (inCock) for (const n of ['canopy', 'roof', 'hud', 'pilot_head']) inCock.parts[n].visible = false;
+      if (inCock) for (const n of ['canopy', 'roof', 'pilot_head']) inCock.parts[n].visible = false;
       camera.rotateY(look.yaw); camera.rotateX(look.pitch); const s = 0.0012 + st.shake * 0.02; camera.rotateX(wob(t * 13, 1) * s); camera.rotateY(wob(t * 11, 5) * s); camera.rotateZ(wob(t * 9, 3) * s);
       sky.position.copy(camera.position); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); csm.updateFrustums(); csm.update();
     },

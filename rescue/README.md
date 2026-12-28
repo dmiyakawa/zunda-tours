@@ -56,7 +56,7 @@ node build/build_ad.mjs             # 宣伝の場面の音 → web/assets/gen/a
 uv run --with pillow --with numpy python build/build_icon.py   # アイコン
 ```
 
-`http://127.0.0.1:8766/` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面、下の帯をクリックで頭出し。
+`http://127.0.0.1:8766/` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面。設定で「再生位置の帯と時間を表示する」を選ぶと、下に帯が出て、クリックで頭出しできる。
 
 - 尺を変えるときは `build/timing.yaml` の間だけを直して `build_film.py` を回す。動きもカメラも台詞の始まり・終わりを基準にしているので、一緒にずれる
 - テーマ曲: `build/song/build.sh` で `web/assets/gen/song/theme.mp3` を作る（約 25 秒）。歌と和音の譜面は `build/song/score.py`、伴奏の譜面は `arrange.py`（骨組みは `build_song.py` の `TR`）、ミックスは `build_song.py`、点検は `check_song.py`
