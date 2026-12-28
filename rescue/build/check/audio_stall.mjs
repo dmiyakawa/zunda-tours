@@ -1,0 +1,10 @@
+// 音の時計が止まったとき、このページのせいか、音声出力の側のせいかを見分ける。osc は発振器だけの対照で、並べて走らせて同じ時刻に止まれば出力の側
+// node audio_stall.mjs 名前 開始秒|osc 秒数 待ち秒
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || `${process.env.HOME}/src/markdawn/node_modules/playwright`);
+const [name, a, d, wait] = process.argv.slice(2); await new Promise((r) => setTimeout(r, wait * 1000));
+const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'], env: { ...process.env, GALLIUM_DRIVER: 'd3d12', MESA_D3D12_DEFAULT_ADAPTER_NAME: 'NVIDIA', LD_LIBRARY_PATH: '/usr/lib/wsl/lib' } });
+const p = await br.newPage({ viewport: { width: 480, height: 270 } });
+if (a === 'osc') { await p.goto('http://localhost:8766/film.json').catch(() => {}); } else { await p.goto('http://localhost:8766/index.html?pr=1'); await p.waitForFunction('window.READY', null, { timeout: 60000 }); await p.click('#go'); }
+const r = await p.evaluate(async ([a, d]) => { let c; if (a === 'osc') { c = new AudioContext(); await c.resume(); const o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.001; o.connect(g).connect(c.destination); o.start(); } else { FILM.seek(Number(a)); c = FILM.A.ctx; } const out = [], s = Date.now(); let last = -1, at = Date.now(), stalled = null; while (Date.now() - s < d * 1000) { await new Promise((r) => setTimeout(r, 50)); if (c.currentTime !== last) { if (stalled) { out.push(`止まり ${new Date(stalled).toISOString().slice(17, 23)} 再開 ${new Date().toISOString().slice(17, 23)}`); stalled = null; } last = c.currentTime; at = Date.now(); } else if (!stalled && Date.now() - at > 400) stalled = at; } if (stalled) out.push(`止まり ${new Date(stalled).toISOString().slice(14, 23)} 以後戻らず 開始から ${((stalled - s) / 1000).toFixed(1)}s`); return { start: new Date(s).toISOString().slice(14, 23), out, base: c.baseLatency, sr: c.sampleRate }; }, [a, Number(d)]);
+console.log(name, JSON.stringify(r)); await br.close();

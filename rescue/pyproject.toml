@@ -1,0 +1,13 @@
+[project]
+name = "zunda-rescue"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+ "pillow",
+ "pyyaml>=6.0.5",
+ "scipy",
+]
+
+[tool.uv]
+package = false
