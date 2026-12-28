@@ -5,7 +5,7 @@ import { Audio as Sfx } from './audio.js';
 import { SettingsPanel, SoundtrackPanel, QUALITY, LEVELS, initialAutoLevel, volGain } from './menu.js';
 
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), SHOT = Q.has('shot');
-if (SHOT) document.body.classList.add('shot');
+if (SHOT) { document.body.classList.add('shot'); document.body.classList.remove('menu'); }
 const film = await retry(() => fetch('assets/gen/film.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(`film.json: ${r.status}`); return r.json(); }));
 const A = new Sfx();
 // ---- 設定とサウンドトラック（前作と同じ作り）。?pr= は点検用で、描画の細かさを固定する

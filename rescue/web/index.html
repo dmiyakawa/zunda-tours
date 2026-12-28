@@ -11,12 +11,12 @@
   "three": "./vendor/three/three.module.js",
   "three/addons/": "./vendor/three/examples/jsm/",
   "./js/audio.js": "./js/audio.js?v=62a56d81",
-  "./js/battle.js": "./js/battle.js?v=aa9433ef",
+  "./js/battle.js": "./js/battle.js?v=ee0578cb",
   "./js/core.js": "./js/core.js?v=6bd85b64",
   "./js/env.js": "./js/env.js?v=0f3bd7e8",
   "./js/escape.js": "./js/escape.js?v=a5db0dbe",
   "./js/fighter.js": "./js/fighter.js?v=f5b1ee0d",
-  "./js/film.js": "./js/film.js?v=9400200f",
+  "./js/film.js": "./js/film.js?v=5e2b3cbf",
   "./js/flight.js": "./js/flight.js?v=29d384c5",
   "./js/kit.js": "./js/kit.js?v=df0f2d87",
   "./js/menu.js": "./js/menu.js?v=48ff50b8",
@@ -93,4 +93,4 @@
 // 準備が終わる前に失敗したら、「読み込み中…」のまま止めずに、読み直せるようにする
 { const f = (e) => { if (window.READY || (e.type === 'error' && e.target !== window && e.target.tagName !== 'SCRIPT')) return; const b = document.querySelector('#go'); b.textContent = '読み直す'; b.disabled = false; b.onclick = () => location.reload(); document.querySelector('.lead').textContent = 'うまく読み込めませんでした。通信の状態を確かめて、もう一度お試しください'; }; addEventListener('error', f, true); addEventListener('unhandledrejection', f); }
 </script>
-<script type="module" src="js/film.js?v=9400200f"></script></body></html>
+<script type="module" src="js/film.js?v=5e2b3cbf"></script></body></html>
