@@ -19,8 +19,8 @@ export class Audio {
     const v = this.vol;
     switch (k) {
       case 'master': return this.muted ? 0 : 0.9 * v.master;
-      // 本編では台詞と効果音に埋もれるので、曲だけを聴くとき（サウンドトラック）の 1.4 倍
-      case 'bgm': return 0.42 * (this.listening ? 1 : 1.4) * v.bgm * this.scene;
+      // 本編では台詞と効果音に埋もれるので、前作の本編（曲だけを聴くときの 1.4 倍）から、さらに 1.4 倍
+      case 'bgm': return 0.42 * (this.listening ? 1 : 1.96) * v.bgm * this.scene;
       case 'se': return 0.8 * v.se;
       case 'voice': return 1.15 * v.voice;
     }
