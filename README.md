@@ -80,6 +80,7 @@ https://mowa-net.jp/zunda_tours_1st/ は、最初のコミット 5192238（work-
 ```sh
 node build/record.mjs tours  出力.mp4 --ch 3 --sec 60      # 3 章の頭から 60 秒
 node build/record.mjs rescue 出力.mp4 --t 197 --sec 60     # 続編の 197 秒から 60 秒
+node build/record.mjs tours  出力.mp4 --sec all            # 全編。最後に終了画面のクレジットを 8 秒写す
 ```
 
 1080p・60fps（`--size`・`--fps`・`--crf`・`--rate`（上限 Mbps）で変えられる）。Web Audio の合成と画面の時計をそろえて 1 コマずつ進めるので、描画が遅くてもコマ落ちや音のずれは出ない。
