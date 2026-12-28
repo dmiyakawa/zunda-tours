@@ -42,12 +42,14 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 - 台本は `build/lines.yaml`。人が読む形は `build/build_script_md.py`、声・顔・台本の確認ページは `build/build_casting.py`（`web/assets/gen/casting/`）
 - 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。Irodori の分は `uv run --with gradio_client` で動かす。変わった行だけ作り直す）。モブの声は `build/voices/*.wav` を参照音声にしてそろえる
 - 候補作り: `build/voice_try.py`（Irodori-TTS）、`build/face_try.py`（ComfyUI、ポート 8199）。立ち絵は `build/build_tachie.py`
+- モブの表情差分: `build/face_express.py`（仮採用の顔の、顔の中だけを描き直す。髪・服・線は元の絵のまま）。候補から選んだ番号を `casting.yaml` の `express` に書き（`patch` は、描き直しで消えたばんそうこうを別の表情から移す指定）、`build_faces.py` で書き出す。どの台詞のどこで変わるかは `web/js/film.js` の `MOB`
+- 読みの点検: `uv run build/check/reading.py`。VOICEVOX が「は」「へ」を含む台詞をどう読むかを一覧にする（読みをひらがなで書くと、助詞の「は」が「ハ」になることがある）
 
 ## 動く絵コンテ（段階 C）
 
 ```sh
 build/fetch_prev.sh                 # 前作 zunda-tours のモデルと曲を web/assets/gen/prev/ へ（隣の ~/src/zunda-tours から）
-uv run build/build_faces.py         # 仮採用のモブの顔
+uv run build/build_faces.py         # 仮採用のモブの顔と表情差分
 uv run build/build_film.py          # 台詞の音声の長さと build/timing.yaml の間 → web/assets/gen/film.json
 ```
 
@@ -70,7 +72,9 @@ uv run build/build_film.py          # 台詞の音声の長さと build/timing.y
 - `web/js/film.js` 再生・字幕・通信の顔（眠るめたんの乱れた通信も）、`web/js/kit.js` 描画の土台・機体・舞台・弾と爆発・カメラ、`web/js/audio.js` 音（前作のものに頭出しと振り切れ止めを足した）
 - 場面: `web/js/battle.js` 0〜6、`web/js/core.js` 7・8、`web/js/escape.js` 10、`web/js/scenes.js` 9・11・12 と結線
 - `web/js/flight.js` 飛び方。道筋を「速さ・旋回・宙返り・高さ」で決め（`pilot`）、機首の向きと傾きは道筋から計算する（`attitude`）。向きを手で決めない。`web/js/works.js` 配管の森と表面の塔。道筋を渡すと、その周りを空けて並べる
-- 仮のもの: 戦艦・あんこもん機・遊覧船・コバコの船は前作のモデル（あんこもん機は塗り替え）、曲は前作の曲、配管の森・塔・コアは単純な形の組み合わせ、モブの顔は動かない
+- 地表の速さは `battle.js` の `VS`。機体どうしの間隔は秒で書き、`pilot` の `k` で m を保つ（速さだけを変えても、編隊や追う距離は変わらない）。直角の角は `corner`（突き当たりの壁は `Works` の `ends`）と `bite`（機体の傾きと揺れ戻し）
+- 航跡と煙の尾は `kit.js` の `fx.wake`・`fx.smoke`。道筋に沿った切れ目のない帯で、主役機とあんこもん機には、強く引いたときだけ翼の先に自動で出る
+- 仮のもの: 戦艦・あんこもん機・遊覧船・コバコの船は前作のモデル（あんこもん機は塗り替え）、曲は前作の曲、配管の森・塔・コアは単純な形の組み合わせ、モブの顔は表情が変わるだけで口は動かない
 - 宣伝の曲 `web/assets/gen/local/shuffle_shuffle.mp3` は OpenTracks の「shuffle shuffle」。音源のままの配布は禁止なので、このリポジトリにも公開先にも置かない。公開するときは、台詞と混ぜて加工した 1 本の音声にする
 - 点検: `node build/check/film.mjs 出力先 sheet s04,s05 3`（3 秒ごとに撮影）、`… at 12.5,40`、`… run 開始秒 秒数`（1080p のコマ時間）。`build/check/tile.sh フォルダ 出力.jpg 4` で一覧に並べる
 - 飛び方の点検: `node build/check/film.mjs 出力先 flight s03,s04`（画面に映っている間の、機首と進む向きのずれ・旋回半径・傾く速さ・速さ・高さ）。場面を分けて 4 本まで同時に走らせてよい

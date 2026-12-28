@@ -1,4 +1,5 @@
-"""声の候補を文字起こしし、声の高さ（中央値）と長さ、最大音量を出す"""
+"""声の候補（wav）を文字起こしし、声の高さ（中央値）と長さ、最大音量を出す。
+   uv run --with faster-whisper --with nvidia-cublas-cu12 --with "nvidia-cudnn-cu12<10" --with scipy python build/check/voice_check.py *.wav"""
 import sys, glob, os, ctypes, importlib.util, pathlib
 for m in ("nvidia.cublas.lib", "nvidia.cudnn.lib"):
     d = pathlib.Path(list(importlib.util.find_spec(m).submodule_search_locations)[0])

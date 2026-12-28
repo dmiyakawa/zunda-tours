@@ -5,6 +5,6 @@ voices:
   taiman: {text: こちらタイマン、異常ないっすよ。, pick: b2, cands: {a: だるそう、投げやり, b: 眠そう、間延び}}
   core: {text: そのとおり。お前たちは、操られている。すべての人類が、操られているのだ。, pick: a3, cands: {a: 低く冷たい（電子音の加工後）, b: 中性的で淡々（電子音の加工後）}}
 faces:
-  mobiwa: {pick: e1, show: [e1, e2, b1, a1, c1]}
-  mobuse: {pick: e1, show: [e1, e2, e3, c1, d1]}
-  taiman: {pick: a3, show: [a3, b1, c2, d3, e3]}
+  mobiwa: {express: {laugh: 0, shout: 0, rage: 0, shock: 0, pain: 0}, patch: {pain: [[rage, 165, 176, 15]]}, pick: e1, show: [e1, e2, b1, a1, c1]}
+  mobuse: {express: {cool: 0, wink: 1, gentle: 1, pain: 2}, pick: e1, show: [e1, e2, e3, c1, d1]}
+  taiman: {express: {panic: 1, ghast: panic_0}, pick: a3, show: [a3, b1, c2, d3, e3]}

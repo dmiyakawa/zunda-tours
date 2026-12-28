@@ -175,9 +175,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
     // 口の奥はすぐ広がり、暗がりに配管と梁が縦横に渡る（まっすぐな円筒の道にはしない）
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(R, R + 60, 70, 72, 1, true), surf(6, 1, { side: THREE.BackSide })); neck.position.y = -35; vent.add(neck);
     const dark = new THREE.Mesh(new THREE.BoxGeometry(420, 1000, 420), new THREE.MeshBasicMaterial({ color: 0x050308, side: THREE.BackSide })); dark.position.y = -572; vent.add(dark);
-    const beamM = surf(3, 0.6), lampM = glow(0xff8a48, 2.2), coolM = glow(0xa8e4ff, 2.6);
-    for (let i = 0; i < 64; i++) { const y = -85 - i * 13 - hash(i, 4) * 10, off = (i % 2 ? 1 : -1) * (30 + hash(i, 5) * 120), w = 5 + hash(i, 6) * 14, round = hash(i, 7) > 0.45, q = new THREE.Mesh(round ? new THREE.CylinderGeometry(w / 2, w / 2, 420, 14).rotateZ(Math.PI / 2) : new THREE.BoxGeometry(420, w, w * 0.8), beamM), a = (i % 3) * Math.PI / 3 + hash(i, 8) * 0.5; q.position.set(-Math.sin(a) * off, y, Math.cos(a) * off); q.rotation.set(0, -a, (hash(i, 9) - 0.5) * 0.3); vent.add(q);
-      const g = new THREE.Mesh(new THREE.BoxGeometry(24 + hash(i, 10) * 40, 1.4, 1.4), i % 3 ? lampM : coolM); g.position.set((hash(i, 11) - 0.5) * 160, w * 0.5 + 1.6, 0); q.add(g); }
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(R + 40, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x010102, fog: false })); hole.position.y = -34; vent.add(hole);   // 上からは、縁の少し下から先が真っ暗に見える（奥の様子は場面 6 で初めて見せる）
     const fin = new THREE.BoxGeometry(9, 15, 26); for (let i = 0; i < 20; i++) { const a = i / 20 * TAU, q = new THREE.Mesh(fin, surf(0.4, 0.4)); q.position.set(Math.sin(a) * (R + 26), 6, Math.cos(a) * (R + 26)); q.rotation.y = a; q.castShadow = q.receiveShadow = true; vent.add(q); }
     for (let i = 0; i < 160; i++) { const a = hash(i, 1) * TAU, r = 130 + hash(i, 2) * 700, s = 8 + hash(i, 3) * 34, x0 = Math.sin(a) * r, z0 = Math.cos(a) * r; void x0; void z0; const q = new THREE.Mesh(new THREE.BoxGeometry(s, 4 + hash(i, 4) * 26, s * (0.5 + hash(i, 5)), 1, 1, 1), surf(0.5, 0.5)); q.position.set(Math.sin(a) * r, 2, Math.cos(a) * r); q.castShadow = q.receiveShadow = true; vent.add(q); } }
 
@@ -195,7 +193,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
     for (const y of [-1, 1]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(16, 90, CR - 60, 24), surf(2, 20)); m.position.y = y * (60 + (CR - 60) / 2); if (y > 0) m.rotation.x = Math.PI; core.add(m); }
     for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(26 + i * 13, 0.7, 8, 96), glow(0xb07aff, 1.6)); m.position.y = i % 2 ? -62 - i * 4 : 60 + i * 6; core.add(m); (core.rings ??= []).push(m); }
     // 浮かぶ柱。飛んでいる速さと広さの手がかり
-    const n = 150, im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), surf(0.5, 2), n), li = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), glow(0xa070ff, 2), n), M = new THREE.Matrix4(), Qn = new THREE.Quaternion(); for (let i = 0; i < n; i++) { const a = hash(i, 21) * TAU, r = 430 + hash(i, 22) ** 1.3 * 850, y = (hash(i, 23) - 0.5) * 900, w = 8 + hash(i, 24) * 26, h = 60 + hash(i, 25) * 240; Qn.setFromEuler(new THREE.Euler(0, a, 0)); const p = V(Math.cos(a) * r, y, Math.sin(a) * r); im.setMatrixAt(i, M.compose(p, Qn, V(w, h, w))); li.setMatrixAt(i, M.compose(p, Qn, V(w * 1.04, 1.2, w * 1.04))); } im.frustumCulled = li.frustumCulled = false; core.add(im, li); }
+    const n = 150, im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), surf(0.5, 2), n), li = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), glow(0xa070ff, 2), n), M = new THREE.Matrix4(), Qn = new THREE.Quaternion(); for (let i = 0; i < n; i++) { const a = hash(i, 21) * TAU; let r = 430 + hash(i, 22) ** 1.3 * 850; const y = (hash(i, 23) - 0.5) * 900, w = 8 + hash(i, 24) * 26, h = 60 + hash(i, 25) * 240; Qn.setFromEuler(new THREE.Euler(0, a, 0)); if (y > -330 && Math.abs(((a - 4.31 + 9.42) % 6.28) - 3.14) < 0.62) r = 0;   /* 奥のディスプレイの前には浮かべない */ const p = V(Math.cos(a) * r, r ? y : 9999, Math.sin(a) * r); im.setMatrixAt(i, M.compose(p, Qn, V(w, h, w))); li.setMatrixAt(i, M.compose(p, Qn, V(w * 1.04, 1.2, w * 1.04))); } im.frustumCulled = li.frustumCulled = false; core.add(im, li); }
   const shell = reg(new THREE.Group()); const shGeo = new THREE.IcosahedronGeometry(38, 1), shMat = new THREE.MeshPhysicalMaterial({ color: 0x8a5ae0, emissive: 0x4a20a0, emissiveIntensity: 0.25, transparent: true, opacity: 0.12, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false, flatShading: true }); const shards = [];
   { const p = shGeo.attributes.position; for (let f = 0; f < p.count / 3; f++) { const g = new THREE.BufferGeometry(), v = [0, 1, 2].map((k) => V().fromBufferAttribute(p, f * 3 + k)), c = v[0].clone().add(v[1]).add(v[2]).divideScalar(3); g.setFromPoints(v.map((q) => q.sub(c).multiplyScalar(0.97))); g.computeVertexNormals(); const m = new THREE.Mesh(g, shMat); m.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({ color: new THREE.Color(0xc8a0ff).multiplyScalar(1.8) }))); m.userData.c = c; shell.add(m); shards.push(m); } }
   shell.brk = (k) => shards.forEach((m, i) => { const c = m.userData.c; m.position.copy(c).multiplyScalar(1 + k * (1.2 + hash(i, 3) * 2.5)); m.rotation.set(k * 5 * (hash(i) - 0.5), k * 5 * (hash(i, 1) - 0.5), 0); m.scale.setScalar(Math.max(0.001, 1 - k * 0.9)); });
@@ -206,7 +204,9 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
 
   // 宣伝動画の大きなディスプレイ
   const adC = document.createElement('canvas'); adC.width = 1024; adC.height = 576; const adT = new THREE.CanvasTexture(adC); adT.colorSpace = THREE.SRGBColorSpace;
-  const ad = reg(new THREE.Group()); { const m = new THREE.Mesh(new THREE.PlaneGeometry(64, 36), new THREE.MeshBasicMaterial({ map: adT, fog: false, color: 0xd0d0d0 })); ad.add(m); const b = new THREE.Mesh(new THREE.BoxGeometry(67, 39, 2), mat({ color: 0x22242a })); b.position.z = -1.2; ad.add(b); for (const s of [-1, 1]) { const q = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 3, 24).rotateX(Math.PI / 2), mat({ color: 0x15161a })); q.position.set(s * 39, 0, 0); ad.add(q); } }
+  const ad = reg(new THREE.Group()); { const m = new THREE.Mesh(new THREE.PlaneGeometry(64, 36), new THREE.MeshBasicMaterial({ map: adT, fog: false, color: 0xd0d0d0 })); ad.add(m); const b = new THREE.Mesh(new THREE.BoxGeometry(67, 39, 2), mat({ color: 0x22242a })); b.position.z = -1.2; ad.add(b); for (const s of [-1, 1]) { const q = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 3, 24).rotateX(Math.PI / 2), mat({ color: 0x15161a })); q.position.set(s * 39, 0, 0); ad.add(q); }
+    // 縁の灯り: 消えているときも、そこに大きな板があると分かる程度に
+    ad.power = (k) => { m.material.color.setScalar(0.022 + 0.82 * k); }; }
   const px = {}; for (const n of ['metan_smile', 'metan_smile_open', 'metan_normal']) px[n] = faces[n].image;
   // mode: 0..1 乱れ, open: 口, page: 何枚目の宣伝か
   ad.draw = (t, { page = 0, noise = 0, open = false } = {}) => {
@@ -244,9 +244,28 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
         vec3 c = mix(vec3(1.4,.22,.03),vec3(3.6,1.9,.6),smoothstep(.3,.8,f*vb.w+vb.w*.35)); gl_FragColor = vec4(c*d,d*.35); }` }))); puffs.frustumCulled = false; puffs.renderOrder = 8; let np = 0;
   const puff = (p, s, kind, a, seed = 0, heat = 1) => { if (s > 9 && kind < 2) a *= 0.25 + 0.75 * THREE.MathUtils.smoothstep(camera.position.distanceTo(p), s * 0.5, s * 2); if (s > 9 && kind > 1 && kind < 4) a *= 0.06 + 0.94 * THREE.MathUtils.smoothstep(camera.position.distanceTo(p), s * 0.5, s * 2.2); if (np >= NP || a <= 0.003) return;   // 目の前の煙は薄くして、画面を塗りつぶさない
     pA.setXYZW(np, p.x, p.y, p.z, s); pB.setXYZW(np, kind, a, hash(seed, 5), heat); np++; };
+  // ---- 航跡: 道筋に沿った切れ目のない帯。いつもカメラへ面を向ける。翼の先の飛行機雲と、被弾した機体の煙に使う
+  const NW = 9000, wg = new THREE.BufferGeometry(), wa = ['p', 'q', 'e', 'c'].map((n) => { const k = n === 'p' || n === 'q' ? 3 : 4, b = new THREE.BufferAttribute(new Float32Array(NW * 2 * k), k); b.setUsage(THREE.DynamicDrawUsage); wg.setAttribute(n === 'p' ? 'position' : n, b); return b; }), wi = new Uint32Array(NW * 6);
+  for (let i = 0; i < NW - 1; i++) wi.set([i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3], i * 6); wg.setIndex(new THREE.BufferAttribute(wi, 1)); let nw = 0;
+  const wakes = reg(new THREE.Mesh(wg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    // e: 帯の左右, 幅, 濃さ, 道のりの位置  c: 色, 煙らしさ（0 光を透かす細い雲, 1 濃い煙）
+    vertexShader: 'attribute vec3 q; attribute vec4 e, c; varying vec4 ve, vc; void main(){ vec4 m = viewMatrix*vec4(position,1.), n = viewMatrix*vec4(q,1.); vec3 T = n.xyz-m.xyz, S = cross(length(T) > 1e-4 ? normalize(T) : vec3(0.,0.,1.), normalize(m.xyz)); float w = max(e.y, -m.z*.0011); m.xyz += normalize(S+1e-6)*e.x*w; ve = vec4(e.x, e.y, e.z*min(1., e.y/w*1.6+.25), e.w); vc = c; gl_Position = projectionMatrix*m; }',
+    fragmentShader: `varying vec4 ve, vc; float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+      void main(){ if (ve.z < .003) discard; float x = ve.x, r = 1.-x*x, f = n(vec2(ve.w*.05, x*1.3+3.))*.6 + n(vec2(ve.w*.17, x*2.6+9.))*.4;
+        if (vc.a > .5) { float d = smoothstep(.12,.75, r*(.55+f*.8))*ve.z; vec3 k = vc.rgb*(.55+.9*f)*(1.+.35*x); gl_FragColor = vec4(k*d, d); return; }
+        float d = (r*r*.55 + exp(-x*x*14.)*.45)*(.72+.45*f)*ve.z; gl_FragColor = vec4(vc.rgb*d, d*.28); }` }))); wakes.frustumCulled = false; wakes.renderOrder = 7;
+  const wakeOf = new WeakMap(), WT = 0.02;
+  // fn の通った跡を len 秒ぶん描く。tips: 機体から見た付け根の位置, w: [生まれたての幅, 消えるときの幅], g: [薄く出はじめる引きの強さ, いちばん濃くなる強さ]（null ならいつも濃い）, from/to: 跡を残す時刻
+  const wake = (fn, t, { len = 2.2, tips = [[-4.6, 0, 2], [4.6, 0, 2]], w = [0.1, 1.1], a = 0.6, c = [0.9, 1, 0.92], g = [150, 330], from = -1e9, to = 1e9, smoke = 0, near = [8, 34] } = {}) => {
+    let S = wakeOf.get(fn); if (!S || S.size > 6000) wakeOf.set(fn, S = new Map()); const i1 = Math.floor(t / WT), i0 = Math.ceil((t - len) / WT), at = (i) => { let r = S.get(i); if (!r) { const q = attitude(fn, i * WT); S.set(i, r = [fn(i * WT), q, q.pull]); } return r; }, head = [fn(t), attitude(fn, t)]; head.push(head[1].pull);
+    tips.forEach((o) => { const L = []; for (let i = Math.max(i0, Math.ceil(from / WT)); i <= Math.min(i1, Math.floor(to / WT)); i++) L.push([i * WT, at(i)]); if (t <= to && t > from) L.push([t, head]); if (L.length < 3 || nw + L.length > NW) return;
+      const P = L.map(([, r]) => V(...o).applyQuaternion(r[1]).add(r[0])); for (let i = 0; i < L.length; i++) { const u = (t - L[i][0]) / len, k = Math.max(0, 1 - u), n = P[Math.min(i + 1, P.length - 1)], m = i === P.length - 1 ? P[i].clone().multiplyScalar(2).sub(P[i - 1]) : n, gap = i && P[i].distanceTo(P[i - 1]) > 60, d = camera.position.distanceTo(P[i]);
+        const A = i === 0 || i === L.length - 1 || gap ? 0 : a * k ** 1.3 * (g ? ss(g[0], g[1], L[i][1][2]) : 1) * ss(near[0], near[1], d), W = w[0] + (w[1] - w[0]) * Math.sqrt(u); for (const s of [0, 1]) { const j = nw * 2 + s; wa[0].setXYZ(j, P[i].x, P[i].y, P[i].z); wa[1].setXYZ(j, m.x, m.y, m.z); wa[2].setXYZW(j, s ? 1 : -1, W, A, L[i][0] * 200); wa[3].setXYZW(j, c[0], c[1], c[2], smoke); } nw++; } }); };
   const qd = new THREE.Quaternion(), md = new THREE.Matrix4(), FW = V(0, 0, 1);
   const fx = {
-    puff,
+    puff, wake,
+    // 被弾した機体が引く煙。from: 撃たれた時刻
+    smoke(fn, t, from, { len = 2.6, w = [0.5, 5], a = 0.75, to = 1e9, tip = [0, 0, 4], near = [10, 40] } = {}) { wake(fn, t, { len, w, a, from, to, tips: [tip], g: null, smoke: 1, c: [0.34, 0.31, 0.33], near }); wake(fn, t, { len: 0.35, w: [w[0] * 0.7, w[0] * 0.3], a: 0.9, from, to, tips: [tip], g: null, c: [2.6, 0.9, 0.25] }); },
     bolt(p, dir, c = 'g', k = 1) { if (nb >= 800) return; qd.setFromUnitVectors(FW, dir); md.compose(p, qd, V(k, k, k)); bolts.setMatrixAt(nb, md); bolts.setColorAt(nb, COL[c]); nb++; },
     // 爆発。age: 起きてからの秒数, drift: 周りの景色と一緒に流れる速さ
     blast(age, p, size = 8, seed = 1, drift = null) {
@@ -259,7 +278,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
     // 煙の尾。fn(t): 位置, drift: 流れる景色の速さ
     trail(fn, t, { n = 26, dt = 0.05, size = 1.4, drift = V(0, 0, 130), fire = 0.5 } = {}) { for (let i = 0; i < n; i++) { const a = i * dt, k = i / n; puff(fn(t - a).clone().addScaledVector(drift, a), size * (0.5 + k * 2.2), 1, 0.6 * (1 - k), i, Math.max(0, fire - k * 2)); if (k < 0.2) puff(fn(t - a).clone().addScaledVector(drift, a), size * 0.6, 0, fire, i, 0.8); } },
     // 連射。from(t, i), to(t, i) を撃った時刻で評価する。sp: 毎秒の距離, on(t): 撃っている間だけ真
-    volley(t, { rate = 8, life = 0.8, sp = 500, c = 'g', from, to, on = () => true, seed = 0, k = 1 }) {
+    volley(t, { rate = 8, life = 0.8, sp = 500, c = 'g', from, to, on = () => true, seed = 0, k = 1 }) { sp *= fx.vk;   // vk: 速い場面では弾も速くする
       for (let i = Math.ceil((t - life) * rate); i <= t * rate; i++) { const t0 = i / rate; if (!on(t0)) continue; const j = i + 6000 + seed, a = from(t0, j), d = to(t0, j).clone().sub(a), l = d.length(); d.divideScalar(l || 1); const s = (t - t0) * sp; if (s < Math.max(l, sp * life)) fx.bolt(a.clone().addScaledVector(d, s), d, c, k); } },
   };
 
@@ -275,12 +294,13 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
 
   // 道筋どおりに飛ばす。向きと傾きは道筋から決まる。id: 点検用の名前
   const log = { on: false, rows: [] };
-  const air = (s, fn, t, o = {}) => { const q = attitude(fn, t, o), p = fn(t); if (log.on && o.id) log.rows.push([o.id, p.x, p.y, p.z, q.x, q.y, q.z, q.w, o.roll ?? 0]); if (s.root) place(s, p, { q, t, ...o }); else { s.put(p, q, o.scale ?? 1); const kd = s === F.patrol ? 2 : s === F.boss ? 7 : 5, e = V(0, s === F.anko ? 0 : 0.2, s === F.boss ? 12.5 : s === F.anko ? 2.4 : 6.6).applyQuaternion(q).add(p); puff(e, s === F.boss ? 3.6 : s === F.patrol ? 2 : 3.4, kd, s === F.patrol ? 0.5 : 0.9, 1, s === F.patrol ? 0.8 : 0.1); puff(e, s === F.patrol ? 0.7 : 1.3, kd, 1.2, 1, s === F.boss ? 0.55 : 0.9); } return q; };
+  const VAPOR = new Map([['Z', [0.72, 1, 0.74]], ['T', [1, 0.96, 0.8]], ['K', [0.95, 0.9, 1]], ['I', [1, 0.86, 0.8]], ['U', [0.86, 0.95, 1]]].map(([n, c]) => [ships[n], c]));
+  const air = (s, fn, t, o = {}) => { const q = attitude(fn, t, o), p = fn(t); if (VAPOR.has(s)) wake(fn, t, { c: VAPOR.get(s) }); else if (s === F.boss) wake(fn, t, { tips: [[-10.8, -0.7, 4], [10.8, -0.7, 4]], c: [1.5, 0.16, 0.26], a: 0.7 }); if (log.on && o.id) log.rows.push([o.id, p.x, p.y, p.z, q.x, q.y, q.z, q.w, o.roll ?? 0]); if (s.root) place(s, p, { q, t, ...o }); else { s.put(p, q, o.scale ?? 1); const kd = s === F.patrol ? 2 : s === F.boss ? 7 : 5, e = V(0, s === F.anko ? 0 : 0.2, s === F.boss ? 12.5 : s === F.anko ? 2.4 : 6.6).applyQuaternion(q).add(p); puff(e, s === F.boss ? 3.6 : s === F.patrol ? 2 : 3.4, kd, s === F.patrol ? 0.5 : 0.9, 1, s === F.patrol ? 0.8 : 0.1); puff(e, s === F.patrol ? 0.7 : 1.3, kd, 1.2, 1, s === F.boss ? 0.55 : 0.9); } return q; };
 
   // ---- カメラ
   const look = { yaw: 0, pitch: 0 }; let inCock = null;
   const cam = {
-    at(p, l, f = 45, roll = 0) { camera.position.copy(p); camera.up.copy(UP); camera.lookAt(l); if (roll) camera.rotateZ(roll); camera.fov = f; camera.near = 0.3; },
+    at(p, l, f = 45, roll = 0, up = UP) { camera.position.copy(p); camera.up.copy(up); camera.lookAt(l); if (roll) camera.rotateZ(roll); camera.fov = f; camera.near = 0.3; },
     // 機体の後ろから追う。back: 後ろへの距離（道筋の上を遅れてたどる）, tilt: 機体の傾きにどれだけ合わせるか
     chase(fn, t, { back = 24, up = 5, side = 0, ahead = 60, f = 54, tilt = 0.4 } = {}) { const q = attitude(fn, t), sp = Math.max(q.speed, 20), su = V(0, 1, 0).applyQuaternion(q), u = UP.clone().lerp(su, tilt).normalize(), d = V(0, 0, -1).applyQuaternion(q), b = attitude(fn, t - back / sp), r = V(1, 0, 0).applyQuaternion(b); if (tilt < 0.9) r.setY(r.y * tilt).normalize(); camera.position.copy(fn(t - back / sp)).addScaledVector(u, up).addScaledVector(r, side); camera.up.copy(u); camera.lookAt(fn(t).addScaledVector(d, ahead).addScaledVector(u, up * 0.35)); camera.fov = f; camera.near = 0.3; },
     // 機体の前から振り返る。behind: 見る場所を機体の何 m 後ろにするか
@@ -299,10 +319,10 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5) } = {}) {
   const fog = (col, d, hz = 0) => { scene.fog.color.set(col); scene.fog.density = d; sky.material.uniforms.haze.value.set(col); sky.material.uniforms.hz.value = hz; };
   const kit = {
     THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, globe, VR: R, doors, surface, field, made, eject, nav, Works, towers, WM, air, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
-    begin() { for (const o of actors) o.visible = false; for (const f of Object.values(F)) f.reset(); nb = np = 0; inCock = null; Object.assign(st, { blur: 0, shake: 0, flash: 0, red: 0, black: 0, white: 0 }); lamp.intensity = 0; lights(); fog(0, 0, 0); crack.material.uniforms.k.value = 0; camera.near = 0.3; camera.far = 9000;
+    begin() { for (const o of actors) o.visible = false; for (const f of Object.values(F)) f.reset(); nb = np = nw = 0; fx.vk = 1; inCock = null; Object.assign(st, { blur: 0, shake: 0, flash: 0, red: 0, black: 0, white: 0 }); lamp.intensity = 0; lights(); fog(0, 0, 0); crack.material.uniforms.k.value = 0; camera.near = 0.3; camera.far = 9000;
       for (const s of Object.values(ships)) for (const n of ['canopy', 'roof', 'hud', 'pilot_head']) s.parts[n].visible = true; },
     end(t) {
-      for (const f of Object.values(F)) f.end(); bolts.count = nb; bolts.visible = nb > 0; bolts.instanceMatrix.needsUpdate = true; bolts.instanceColor.needsUpdate = true; pg.instanceCount = np; puffs.visible = np > 0; pA.needsUpdate = pB.needsUpdate = true;
+      for (const f of Object.values(F)) f.end(); bolts.count = nb; bolts.visible = nb > 0; bolts.instanceMatrix.needsUpdate = true; bolts.instanceColor.needsUpdate = true; pg.instanceCount = np; puffs.visible = np > 0; pA.needsUpdate = pB.needsUpdate = true; wakes.visible = nw > 1; wg.setDrawRange(0, Math.max(0, nw - 1) * 6); for (const b of wa) { b.clearUpdateRanges(); b.addUpdateRange(0, nw * 2 * b.itemSize); b.needsUpdate = true; }
       const em = navOn ? navT : scrT; if (scrM.emissiveMap !== em) scrM.emissiveMap = em; navOn = false;
       if (inCock) for (const n of ['canopy', 'roof', 'hud', 'pilot_head']) inCock.parts[n].visible = false;
       camera.rotateY(look.yaw); camera.rotateX(look.pitch); const s = 0.0012 + st.shake * 0.02; camera.rotateX(wob(t * 13, 1) * s); camera.rotateY(wob(t * 11, 5) * s); camera.rotateZ(wob(t * 9, 3) * s);

@@ -8,8 +8,9 @@ const ease = (x) => { x = c01(x); return x * x * x * (x * (6 * x - 15) + 10); };
 const cruise = (x, e = 0.22) => { x = c01(x); const n = 1 - e, s = (u) => (u < e ? u * u / (2 * e) : u - e / 2); return x < 1 - e ? s(x) / n : 1 - s(1 - x) / n; };
 
 // t0..t1 の道筋を作る。turns: [[始まり, 秒数, 右へ何度]], loops: [[始まり, 秒数, 度(既定360)]]（引き起こし。360 で宙返り、180 で反転、負で真下へ）
+// k: この道筋に付いて飛ぶ機体の間隔（wing の秒数）に掛ける倍率。速さを上げたときに、間隔の m を保つ
 // v: 速さ（数か関数）, H: 高さの加算（関数）, goal: [時刻, 場所] その時刻にそこを通るようにずらす
-export function pilot({ t0 = 0, t1 = 60, pos = V(), hdg = 0, pit = 0, v = 130, turns = [], loops = [], H = null, goal = null }) {
+export function pilot({ t0 = 0, t1 = 60, pos = V(), hdg = 0, pit = 0, v = 130, turns = [], loops = [], H = null, goal = null, k = 1 }) {
   const HZ = 120, n = Math.ceil((t1 - t0) * HZ) + 2, P = new Float64Array(n * 3), Y = new Float64Array(n); let x = 0, y = 0, z = 0;
   const psi = (t) => turns.reduce((a, [s, d, g]) => a + g * RAD * ease((t - s) / d), hdg * RAD), th = (t) => loops.reduce((a, [s, d, g = 360]) => a + g * RAD * cruise((t - s) / d), pit * RAD);
   for (let i = 0; i < n; i++) {
@@ -25,7 +26,7 @@ export function pilot({ t0 = 0, t1 = 60, pos = V(), hdg = 0, pit = 0, v = 130, t
     if (!on && k < 1e-4) return null; const a = psi(t), N = V(-Math.sin(b) * Math.sin(a), Math.cos(b), Math.sin(b) * Math.cos(a)); return [N, k * Math.PI];
   };
   if (goal) { const p = goal[1].clone().sub(fn(goal[0])); if (goal[2] === 'xz') p.y = pos.y; o.copy(p); } else o.copy(pos);
-  return rig(fn);
+  fn.k = k; return rig(fn);
 }
 // 道筋に、機体から見た右・上・前の座標を付ける
 export function rig(fn) {
@@ -36,14 +37,14 @@ export function rig(fn) {
   return fn;
 }
 // 同じ道筋を lag 秒遅れ（負なら先行）で、横 x・上 y にずれて飛ぶ。x, y は数か関数
-export const wing = (P, lag, x = 0, y = 0) => { const f = (a, t) => (typeof a === 'function' ? a(t) : a); return Object.assign(rig(Object.assign((t) => P.rel(t - f(lag, t), f(x, t), f(y, t)), { psi: (t) => P.psi(t - f(lag, t)), acro: (t) => P.acro?.(t - f(lag, t)) }))); };
+export const wing = (P, lag0, x = 0, y = 0) => { const f = (a, t) => (typeof a === 'function' ? a(t) : a), k = P.k ?? 1, lag = (t) => f(lag0, t) * k; return Object.assign(rig(Object.assign((t) => P.rel(t - f(lag, t), f(x, t), f(y, t)), { psi: (t) => P.psi(t - f(lag, t)), acro: (t) => P.acro?.(t - f(lag, t)), k }))); };
 // 時刻 T に相手の前をかすめる。ang: 正面から来る向きを 0 とした角度, x,y: かすめる位置, bend: 横への曲がり
 export const pass = (P, T, { ang = 0, x = 20, y = 8, v = 130, bend = 0, climb = 0, ahead = 0 } = {}) => { const b = P.rel(T, x, y, ahead), a = P.psi(T) + Math.PI + ang * RAD, d = V(Math.sin(a), 0, -Math.cos(a)), r = V(Math.cos(a), 0, Math.sin(a)); return rig((t) => { const u = t - T; return b.clone().addScaledVector(d, v * u).addScaledVector(r, bend * u * u).add(V(0, climb * u * u, 0)); }); };
 // 円を描いて飛ぶ
 export const circle = (c, r, w, ph = 0, h = 6) => rig((t) => c.clone().add(V(Math.cos(ph + w * t) * r, h * Math.sin(1.7 * w * t + ph), Math.sin(ph + w * t) * r)));
 // 二つの道筋を a..b 秒でなめらかに乗り換える
-export const blend = (A, B, a, b) => rig((t) => { const k = ease((t - a) / (b - a)); return k <= 0 ? A(t) : k >= 1 ? B(t) : A(t).lerp(B(t), k); });
-export const join = (...xs) => { const at = (t) => { let f = xs[0]; for (let i = 1; i < xs.length; i += 2) if (t >= xs[i]) f = xs[i + 1]; return f; }; return rig(Object.assign((t) => at(t)(t), { psi: (t) => at(t).psi(t), acro: (t) => at(t).acro?.(t) })); };
+export const blend = (A, B, a, b) => rig(Object.assign((t) => { const k = ease((t - a) / (b - a)); return k <= 0 ? A(t) : k >= 1 ? B(t) : A(t).lerp(B(t), k); }, { k: A.k ?? 1 }));
+export const join = (...xs) => { const at = (t) => { let f = xs[0]; for (let i = 1; i < xs.length; i += 2) if (t >= xs[i]) f = xs[i + 1]; return f; }; return rig(Object.assign((t) => at(t)(t), { psi: (t) => at(t).psi(t), acro: (t) => at(t).acro?.(t), k: xs[0].k ?? 1 })); };
 
 // 向きと傾き。機首 = 進む向き、上 = 曲がる向き（引く向き）+ 重力の代わりに起き上がろうとする分
 const M = new THREE.Matrix4();

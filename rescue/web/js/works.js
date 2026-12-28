@@ -5,10 +5,10 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), 
 export class Works {
   // paths: [{ fn, t0, t1, clear }] 最初のものが主役の道筋。kind(t): 'pipes' 管の森 | 'gallery' 天井の低い広間 | 'shaft' 吹き抜け
   // slots: [{ t, gap, w, h }] 主役がすり抜ける縦のすき間。mats: { pipe, box, lamp, red, steel }
-  constructor({ paths, mats, seed = 1, step = 15, kind = () => 'pipes', slots = [], dens = 1, side = 34, pipes = [], walls = [] }) {
+  constructor({ paths, mats, seed = 1, step = 15, kind = () => 'pipes', slots = [], dens = 1, side = 34, pipes = [], walls = [], ends = [] }) {
     this.group = new THREE.Group(); this.chunks = []; this.ceil = []; let q = seed * 977; const R = () => { const x = Math.sin(q++ * 91.7 + seed * 47.3) * 24634.63; return x - Math.floor(x); }, S = () => R() * 2 - 1;
     const main = paths[0], fn = main.fn; this.t0 = main.t0; this.t1 = main.t1;
-    const pts = []; for (const p of paths) for (let t = p.t0; t <= p.t1; t += 0.06) pts.push([p.fn(t), p.clear ?? 13]);
+    const pts = []; for (const p of paths) for (let t = p.t0; t <= p.t1; t += 0.05) pts.push([p.fn(t), p.clear ?? 13]);
     // 主役の道筋を等間隔に取り直す
     const nodes = []; let last = null; for (let t = main.t0 - 0.8; t < main.t1 + 3; t += 0.02) { const p = fn(t); if (!last || p.distanceTo(last) >= step) { nodes.push({ p, t }); last = p; } }
     const G = { pipe: new THREE.CylinderGeometry(1, 1, 1, 14, 1, true), box: new THREE.BoxGeometry(1, 1, 1), lamp: new THREE.BoxGeometry(1, 1, 1), red: new THREE.BoxGeometry(1, 1, 1), steel: new THREE.BoxGeometry(1, 1, 1), elbow: new THREE.TorusGeometry(1, 0.2, 10, 10, Math.PI / 2) };
@@ -46,6 +46,11 @@ export class Works {
       // 必ず置く管と、隔壁のまわりの壁
       if (c === 0) for (const [a, b, r] of pipes) { local = []; pipe(a, b, r); }
       for (const s of walls) if (s.t >= nodes[c * CH].t && s.t < (nodes[(c + 1) * CH]?.t ?? 1e9)) { const p = fn(s.t), T = fn(s.t + 0.05).sub(p).setY(0).normalize(), rt = V().crossVectors(T, UP).normalize(), at = (x, y) => p.clone().addScaledVector(rt, x).add(V(0, y, 0)); for (const e of [-1, 1]) { bar('box', at(e * (s.w + 60), -130), at(e * (s.w + 60), 130), 120, 16, true); bar('box', at(-s.w, e * (s.h + 55)), at(s.w, e * (s.h + 55)), 110, 16, true); for (const z of [-1, 1]) bar('red', at(e * s.w, -s.h).addScaledVector(T, z * 8.4), at(e * s.w, s.h).addScaledVector(T, z * 8.4), 1.6, 1.2, true); } }
+      // 曲がり角の突き当たり: 大きな壁と、曲がる向きを指す灯りの矢印。hall: 広間の角なら床と天井でつなぐ
+      for (const s of ends) if (s.t >= nodes[c * CH].t && s.t < (nodes[(c + 1) * CH]?.t ?? 1e9)) { const { p, d, s: e, w = 105, h = 90, hall } = s, rt = V().crossVectors(d, UP).normalize().multiplyScalar(e), at = (x, y, z = 0) => p.clone().addScaledVector(rt, x).add(V(0, y, 0)).addScaledVector(d, z), y0 = hall ? -18 : -h, y1 = hall ? 26 : h;   // x は曲がる向きが正
+        bar('box', at(-w - 40, (y0 + y1) / 2, 12), at(w, (y0 + y1) / 2, 12), 20, y1 - y0, true); for (let i = 0; i < 9; i++) { const x = -w - 30 + i * (2 * w + 40) / 9; bar('steel', at(x, y0, 0.5), at(x, y1, 0.5), 4, 5, true); } for (const y of hall ? [-14, 22] : [-62, -30, 30, 62]) bar('steel', at(-w - 40, y, 0), at(w, y, 0), 3, 4, true);
+        const z = hall ? 13 : 20, y = hall ? 3 : 0; for (let i = 0; i < 4; i++) { const x = -46 + i * 26; for (const g of [-1, 1]) bar('lamp', at(x, y + g * z, -3), at(x + z * 0.8, y, -3), 3.4, 1, true); } for (const g of [-1, 1]) bar('red', at(-w * 0.6, y + g * (z + 7), -3), at(w * 0.7, y + g * (z + 7), -3), 1, 0.8, true);
+        if (hall) { const o = at(-20, 0, -90); for (const x of [-105, -35, 35, 105]) { bar('box', o.clone().addScaledVector(rt, x).addScaledVector(d, -110).add(V(0, -21.7, 0)), o.clone().addScaledVector(rt, x).addScaledVector(d, 110).add(V(0, -21.7, 0)), 70, 5, true); bar('ceil', o.clone().addScaledVector(rt, x).addScaledVector(d, -110).add(V(0, 26.7, 0)), o.clone().addScaledVector(rt, x).addScaledVector(d, 110).add(V(0, 26.7, 0)), 70, 5, true); } } }
       // すり抜ける縦のすき間
       for (const s of slots) if (s.t >= nodes[c * CH].t && s.t < (nodes[(c + 1) * CH]?.t ?? 1e9)) { const p = fn(s.t), T = fn(s.t + 0.05).sub(p).normalize(), rt = V().crossVectors(T, UP).normalize(), at = (x, y, z) => p.clone().addScaledVector(rt, x).add(V(0, y, 0)).addScaledVector(T, z), w = s.w ?? 26, d = s.d ?? 22;
         for (const e of [-1, 1]) { const x = e * (s.gap / 2 + w / 2); bar('box', at(x, -90, 0), at(x, 90, 0), w, d, true); for (const z of [-d / 2 - 0.2, 0, d / 2 + 0.2]) bar(z ? 'lamp' : 'red', at(e * (s.gap / 2 + 0.1), -34, z), at(e * (s.gap / 2 + 0.1), 34, z), 0.5, 0.5, true); for (let j = 0; j < 5; j++) bar('steel', at(x - e * 2, -40 + j * 20, 0), at(x + e * 4, -40 + j * 20, 0), 5, d + 5, true); } }
@@ -83,7 +88,7 @@ const TOWN = [
 export const district = (x, z, seed = 0) => { const v = Math.sin(Math.floor(x / 390) * 91.3 + Math.floor(z / 390) * 47.9 + 71 * 13.7 + seed) * 24634.63; return Math.floor((v - Math.floor(v)) * 5) % 5; };   // 390 m 四方の街区の番号
 export function towers({ paths, mats, seed = 5, cell = 78, reach = 860, fixed = [], avoid = null }) {
   const h = (i, j, k) => { const x = Math.sin(i * 91.3 + j * 47.9 + k * 13.7 + seed) * 24634.63; return x - Math.floor(x); }, seen = new Map(), pts = [], near = new Set();
-  for (const p of paths) for (let t = p.t0; t <= p.t1; t += 0.12) { const q = p.fn(t); pts.push([q, p.clear ?? 26]); if (p === paths[0] || p.city) { const a = Math.round(q.x / cell), b = Math.round(q.z / cell), r = Math.ceil(reach / cell); for (let i = a - r; i <= a + r; i++) for (let j = b - r; j <= b + r; j++) { seen.set(i + ',' + j, [i, j]); if (Math.hypot(i - a, j - b) * cell < 330) near.add(i + ',' + j); } } }
+  for (const p of paths) for (let t = p.t0; t <= p.t1; t += 0.07) { const q = p.fn(t); pts.push([q, p.clear ?? 26]); if (p === paths[0] || p.city) { const a = Math.round(q.x / cell), b = Math.round(q.z / cell), r = Math.ceil(reach / cell); for (let i = a - r; i <= a + r; i++) for (let j = b - r; j <= b + r; j++) { seen.set(i + ',' + j, [i, j]); if (Math.hypot(i - a, j - b) * cell < 330) near.add(i + ',' + j); } } }
   // 近いもの（影を落とす）と遠いものを分けて積む
   const L = () => ({ box: [], orb: [], cyl: [], ring: [], lamp: [], glo: [] }), S = [L(), L()]; let o = S[0]; const Qy = new THREE.Quaternion(), E = new THREE.Euler();
   const put = (l, c, x, y, z, w, hh, d, a = 0, rx = 0) => l.push([new THREE.Matrix4().compose(V(x, y, z), Qy.setFromEuler(E.set(rx, a, 0, 'YXZ')), V(w, hh, d)), c]);

@@ -57,21 +57,22 @@ def wf(text, seed, name, style):
                    steps=8, cfg=1.0, sampler_name="res_multistep", scheduler="simple", denoise=1.0),
             "9": n("VAEDecode", samples=["8", 0], vae=["3", 0]),
             "10": n("SaveImage", images=["9", 0], filename_prefix=name)}
-jobs = {}
-for arg in sys.argv[1:] or P:
-    who, _, only = arg.partition(":")
-    for k, t in P[who].items():
-        if only and k not in only: continue
-        if (OUT / f"{who}_{k}3.png").exists(): continue
-        for s in (1, 2, 3): jobs[post(wf(t, s, f"{who}_{k}{s}", STYLE if k in "ab" else STYLE2 if k in "cd" else STYLE3))] = f"{who}_{k}{s}"
-t0 = time.time()
-while jobs:
-    for j in list(jobs):
-        h = json.load(urllib.request.urlopen(f"{API}/history/{j}"))
-        if j not in h: continue
-        name = jobs.pop(j)
-        if h[j]["status"]["status_str"] != "success": print(name, h[j]["status"]); continue
-        im = h[j]["outputs"]["10"]["images"][0]
-        (OUT / f"{name}.png").write_bytes(urllib.request.urlopen(f"{API}/view?" + urllib.parse.urlencode(im)).read())
-        print(name, f"{time.time()-t0:.0f}s", flush=True)
-    time.sleep(1)
+if __name__ == "__main__":
+    jobs = {}
+    for arg in sys.argv[1:] or P:
+        who, _, only = arg.partition(":")
+        for k, t in P[who].items():
+            if only and k not in only: continue
+            if (OUT / f"{who}_{k}3.png").exists(): continue
+            for s in (1, 2, 3): jobs[post(wf(t, s, f"{who}_{k}{s}", STYLE if k in "ab" else STYLE2 if k in "cd" else STYLE3))] = f"{who}_{k}{s}"
+    t0 = time.time()
+    while jobs:
+        for j in list(jobs):
+            h = json.load(urllib.request.urlopen(f"{API}/history/{j}"))
+            if j not in h: continue
+            name = jobs.pop(j)
+            if h[j]["status"]["status_str"] != "success": print(name, h[j]["status"]); continue
+            im = h[j]["outputs"]["10"]["images"][0]
+            (OUT / f"{name}.png").write_bytes(urllib.request.urlopen(f"{API}/view?" + urllib.parse.urlencode(im)).read())
+            print(name, f"{time.time()-t0:.0f}s", flush=True)
+        time.sleep(1)

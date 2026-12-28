@@ -18,9 +18,13 @@ const sceneAt = (T) => film.scenes.findLast((s) => T >= s.t) ?? film.scenes[0];
 // ---- 通信の顔。cx, cy, size は立ち絵の中の顔の位置（高さに対する割合）
 const CROP = { zundamon: [0.37, 0.27, 0.46], metan: [0.45, 0.27, 0.46], kobako: [0.36, 0.33, 0.44], tsumugi: [0.45, 0.28, 0.46], ankomon: [0.42, 0.37, 0.46], kiritan: [0.42, 0.22, 0.46] };
 const imgs = new Map(), im = (u) => { if (!imgs.has(u)) { const i = new Image(); i.src = u; imgs.set(u, i); } return imgs.get(u); };
-const AN = { a_koboreru: 'flee', a_nigasa: 'angry', a_jama: 'angry', a_watasanai: 'angry', a_nokori: 'smug', a_mitsuketa: 'smug', a_osoi: 'smug' }, KI = { k_kazu: 'deadpan', k_kudoku: 'deadpan', k_ikki: 'serious', k_hiku: 'serious', k_hidan: 'troubled', k_maniai: 'happy', k_yuhan: 'happy' }, ME = { m_ad1: 'smile', m_ad2: 'smile', m_ad3: 'smile', m_chigau: 'troubled', m_shikkoku: 'troubled', m_yume: 'troubled', m_iranai: 'troubled', m_are: 'surprised', m_tobira: 'surprised', m_yuuran: 'surprised', m_yure: 'surprised', m_ugoite: 'troubled', m_wakare: 'surprised', m_shigoto: 'smile', m_yoru: 'smile', m_katte: 'smile' };
+const AN = { a_koboreru: 'flee', a_nigasa: 'angry', a_jama: 'angry', a_watasanai: 'angry', a_nokori: 'smug', a_mitsuketa: 'smug', a_osoi: 'smug', a_kiri: 'smug', a_kasuri: 'flee', a_are: 'flee' }, KI = { k_kazu: 'deadpan', k_kudoku: 'deadpan', k_ikki: 'serious', k_hiku: 'serious', k_tsugi2: 'serious', k_mita: 'serious', k_hidan: 'troubled', k_maniai: 'happy', k_yuhan: 'happy' }, ME = { m_ad1: 'smile', m_ad2: 'smile', m_ad3: 'smile', m_chigau: 'troubled', m_shikkoku: 'troubled', m_yume: 'troubled', m_iranai: 'troubled', m_are: 'surprised', m_tobira: 'surprised', m_yuuran: 'surprised', m_yure: 'surprised', m_ugoite: 'troubled', m_wakare: 'surprised', m_shigoto: 'smile', m_yoru: 'smile', m_katte: 'smile' };
 const faceOf = (l) => ({ ankomon: AN, kiritan: KI, metan: ME }[l.who]?.[l.id] ?? (l.who === 'kobako' ? (l.id === 'b_anko' ? 'troubled' : 'smile') : l.face));
-const src = (l, m) => (['mobiwa', 'mobuse', 'taiman'].includes(l.who) ? `${G}faces/${l.who}.webp` : `${G}tachie/${l.who}_${faceOf(l)}${m === 'closed' ? '' : '_' + m}.webp`);
+// モブの表情: [台詞の何割目から, 表情]。台詞の途中でも変わる（驚いてから怒る、など）
+const MOB = { ta_eei: [[0, 'ghast'], [0.24, 'panic']], i_doke: [[0, 'shout']], i_mato: [[0, 'laugh']], i_moratta: [[0, 'shout']], i_yokumo: [[0, 'shock'], [0.42, 'rage']], i_moui: [[0, 'shout'], [0.45, 'rage']], i_hayai: [[0, 'shock']], i_sumane: [[0, 'pain'], [0.68, 'rage']], i_haitatsu: [[0, 'laugh']],
+  u_nokori: [[0, 'cool']], u_tsure: [[0, 'wink']], u_itte: [[0, 'gentle']], u_yarareta: [[0, 'pain']], u_nimotsu: [[0, 'gentle']] };
+const mob = (l, u) => MOB[l.id]?.findLast(([a]) => u / l.d >= a)?.[1];
+const src = (l, m, u = 0) => (['mobiwa', 'mobuse', 'taiman'].includes(l.who) ? `${G}faces/${l.who}${mob(l, u) ? '_' + mob(l, u) : ''}.webp` : `${G}tachie/${l.who}_${faceOf(l)}${m === 'closed' ? '' : '_' + m}.webp`);
 const mkBox = (id) => { const box = $(id), wave = box.querySelector('canvas'); return { box, pic: box.querySelector('img'), wave, wg: wave.getContext('2d'), shown: null }; }, BOX = mkBox('#comm'), BOX2 = mkBox('#comm2');
 // 眠っているめたんの寝言は、前作の弱い通信と同じ乱れた映像で映す。最後の一言（m_katte）は、話すうちに乱れが引いていく
 const WEAK = { m_chigau: [1, 1], m_shikkoku: [1, 1], m_yume: [1, 1], m_iranai: [1, 1], m_katte: [0.9, 0.35] };
@@ -39,7 +43,7 @@ function drawWeak({ wave, wg }, T, img, c, k) {   // 乱れ方は時刻で決ま
   for (const [x, y] of [[-ox, -oy], [W - ox, -oy], [-ox, W - oy], [W - ox, W - oy]]) wg.drawImage(snow[f & 3], x, y); wg.globalAlpha = 1;
   if (k > 0.5 && Math.sin(T * 5) > -0.3) { wg.fillStyle = 'rgba(255,255,255,.55)'; wg.font = 'bold 15px sans-serif'; wg.fillText('SIGNAL WEAK', 12, W - 14); }
 }
-const pre = []; for (const l of LINES) if (l.who !== 'core') for (const m of l.mouth ? ['closed', 'half', 'open'] : ['closed']) { const i = im(src(l, m)); if (!pre.includes(i)) pre.push(i); }
+const pre = []; for (const l of LINES) if (l.who !== 'core') for (const m of l.mouth ? ['closed', 'half', 'open'] : ['closed']) for (const u of [0, l.d * 0.99]) { const i = im(src(l, m, u)); if (!pre.includes(i)) pre.push(i); }
 await Promise.all(pre.map((i) => i.decode().catch(() => console.warn('画像がない', i.src))));
 function face(B, l, u, T) {
   const { box, pic, wave, wg } = B;
@@ -50,7 +54,7 @@ function face(B, l, u, T) {
     if (l.who === 'core') { pic.style.display = 'none'; wave.style.display = 'block'; wg.fillStyle = '#120a1e'; wg.fillRect(0, 0, 240, 240); wg.strokeStyle = '#c8a0ff'; wg.lineWidth = 3; wg.beginPath(); for (let x = 0; x <= 240; x += 4) wg.lineTo(x, 120 + (u < l.d ? 1 : 0.05) * Math.sin(x * 0.09 + T * 9) * Math.sin(x * 0.023 + T * 3) * 60 * Math.sin(x / 240 * Math.PI)); wg.stroke(); }
     else {
       let m = 'closed'; if (l.mouth && u < l.d - 0.1) for (const [a, b] of l.mouth) { if (a <= u) m = b; else break; }
-      const i = im(src(l, m)), W = box.clientWidth, c = CROP[l.who]; const jo = JOLT[l.id], on = jo && u < l.d + 0.1 && u / l.d >= jo[0], cc = c ?? [0.5, 0.4, 0.766], wk = WEAK[l.id] ?? (on && jo[1] ? [jo[1], jo[1]] : null); box.style.transform = on ? `translate(${(Math.sin(T * 71) * jo[2]).toFixed(1)}px,${(Math.sin(T * 93) * jo[2]).toFixed(1)}px)` : ''; pic.style.display = wk ? 'none' : 'block'; wave.style.display = wk ? 'block' : 'none'; if (wk) drawWeak(B, T, i, cc, lerp(wk[0], wk[1], clamp(u / l.d, 0, 1))); else if (pic.src !== i.src) pic.src = i.src;
+      const i = im(src(l, m, Math.max(0, u))), W = box.clientWidth, c = CROP[l.who]; const jo = JOLT[l.id], on = jo && u < l.d + 0.1 && u / l.d >= jo[0], cc = c ?? [0.5, 0.4, 0.766], wk = WEAK[l.id] ?? (on && jo[1] ? [jo[1], jo[1]] : null); box.style.transform = on ? `translate(${(Math.sin(T * 71) * jo[2]).toFixed(1)}px,${(Math.sin(T * 93) * jo[2]).toFixed(1)}px)` : ''; pic.style.display = wk ? 'none' : 'block'; wave.style.display = wk ? 'block' : 'none'; if (wk) drawWeak(B, T, i, cc, lerp(wk[0], wk[1], clamp(u / l.d, 0, 1))); else if (pic.src !== i.src) pic.src = i.src;
       if (c) { const h = W / c[2], w = h * i.naturalWidth / i.naturalHeight; Object.assign(pic.style, { height: h + 'px', width: w + 'px', left: W / 2 - c[0] * w + 'px', top: W / 2 - c[1] * h + 'px' }); }
       else { const b = u < l.d ? Math.abs(Math.sin(u * 13)) * 2.5 : 0; Object.assign(pic.style, { width: W * 1.06 + 'px', height: W * 1.06 * 512 / 416 + 'px', left: -W * 0.03 + 'px', top: -W * 0.02 - b + 'px' }); }
     }

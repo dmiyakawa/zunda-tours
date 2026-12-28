@@ -4,9 +4,9 @@ s00: {lead: 4, tail: 0.15, before: {ta_eei: 2.75, z_osoi: 0.45}}
 s01: {lead: 0.5, tail: 3.2, before: {t_shita: 2.2, z_kuguru: 0.1, i_doke: 3, z_big: 2.4, k_hasshin: 1, i_mato: 1.9, t_ushiro: 1.4, z_chugaeri: 0.25, u_senaka: 2.9, z_kakko: 0.8, t_senkan: 2.6, z_sukima: 0.7, z_tooru: 0.5, k_tootta: 3.4, z_mukae: 0.9}}
 s02: {lead: 8.6, tail: 3, before: {z_hanbun: 0.5, t_ikou: 0.6}}
 s03: {lead: 2.6, tail: 3.6, gap: 0.35, before: {t_shoumen: 1.4, z_ikki: 1.9, i_moratta: 2.8, u_nokori: 1, k_tsugi: 2.2, z_magaru: 1.1, t_kabuse: 2.6, k_mada: 1, z_mizo: 0.5, z_hashi: 3.4, z_kururi: 0.55, k_butsukatta: 3.6, k_ato: 1.8, t_yoyu: 0.6}}
-s04: {lead: 1, tail: 2, before: {a_mitsuketa: 1.2, z_anko: 0.6, a_kakomu: 0.5, t_zenbu: 1.6, z_pinch: 0.7, u_tsure: 1.7, u_itte: 1.1, u_yarareta: 0.75, i_yokumo: 1.9, i_moui: 1.6, i_ushiro: 1.6, i_hayai: 1.5, a_osoi: 0.35, i_sumane: 0.55, z_futari: 2.2, k_hiku: 1, k_hidan: 4, k_yuhan: 1, z_kanarazu: 1.2, a_nokori: 2}}
-s05: {lead: 3, tail: 2.6}
-s06: {lead: 2.4, tail: 4.2, before: {t_navi: 1.4, a_nigasa: 2.2, t_tate: 2.4, z_tateru: 0.3, t_hosoi: 3.2, z_tsumugi: 0.4, t_you: 0.4, a_jama: 0.8, t_yada: 0.3, a_koboreru: 3, t_kocchi: 0.5, z_arigato: 2}}
+s04: {lead: 1, tail: 2, before: {a_mitsuketa: 1.2, z_anko: 0.6, a_kakomu: 0.5, t_zenbu: 1.6, z_pinch: 0.7, u_tsure: 1.7, u_itte: 1.1, u_yarareta: 0.75, i_yokumo: 1.9, i_moui: 1.6, i_ushiro: 1.6, i_hayai: 1.5, a_osoi: 0.35, i_sumane: 0.55, z_futari: 2.2, k_hiku: 1, k_tsugi2: 6.6, a_kiri: 0.5, k_mita: 0.7, a_kasuri: 0.55, k_hidan: 2.6, k_yuhan: 1, z_kanarazu: 1.2, a_nokori: 2}}
+s05: {lead: 2.6, tail: 0.85, before: {z_tobikomu: 1.9}}
+s06: {lead: 2.4, tail: 4.2, before: {t_navi: 1.4, a_nigasa: 2.2, t_tate: 2.4, z_tateru: 0.3, t_hosoi: 3.2, z_tsumugi: 0.4, t_you: 0.4, a_jama: 0.8, t_yada: 0.3, a_are: 0.15, a_koboreru: 0.9, t_kocchi: 0.5, z_arigato: 2}}
 s07: {lead: 5, tail: 0.8, before: {z_fune: 3.6, m_ad1: 1.2, z_nani: 0.7, m_ad2: 0.6, m_chigau: 1.5, m_shikkoku: 1.4, c_sono: 2.2, c_warae: 0.6, c_subete: 0.8}}
 s08: {lead: 0.8, tail: 6, before: {m_yume: 0.6, z_utte: 1, c_omae: 1.8, z_sore: 0.7, c_sutero: 0.8, m_iranai: 0.8, z_iru: 1, z_haisui: 2.4, z_shikkoku: 1.8, z_boku: 2, z_zenbu: 3, m_katte: 5, c_meirei: 1.2}}
 s09: {lead: 4, tail: 8.4, before: {m_yumemita: 0.8, z_atode: 0.9, m_souji: 0.7, m_yure: 2.2, z_engine: 1.6, m_ugoite: 0.5, m_yuuran: 2.4, z_mae: 0.3}}
