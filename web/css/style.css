@@ -132,6 +132,8 @@ html, body {
 
 .panel a.behind { display: inline-block; margin-top: 1em; font-size: 13px; color: #9fd880; text-decoration: none; border-bottom: 1px dotted #6a9a50; }
 .panel a.behind:hover { color: #c8f0b0; }
+.panel a.sequel { margin-inline: 1em; }
+.panel a.next-story { margin-top: 1.2em; font-size: 16px; }
 
 /* ---- 一時停止中 */
 #paused {
