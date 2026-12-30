@@ -340,6 +340,32 @@ export class Audio {
     this.noise({ dur: dur * 0.6, gain: 0.25, type: 'highpass', freq: 5000, attack: 0.01 });
   }
 
+  // 砲塔が回る音: 重いモーターのうなり（ブーン）と歯車のきざみ、止まるときのガコン
+  servo(dur = 2, pan = 0, gain = 1) {
+    const ctx = this.ctx, t = this.now, p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(this.sfx); const send = ctx.createGain(); send.gain.value = 0.35; p.connect(send).connect(this.reverb);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 5; f.frequency.setValueAtTime(160, t); f.frequency.linearRampToValueAtTime(620, t + dur * 0.35); f.frequency.setValueAtTime(620, t + dur * 0.8); f.frequency.linearRampToValueAtTime(180, t + dur); f.connect(p);
+    for (const [type, k, g] of [['sawtooth', 1, 0.3], ['sawtooth', 1.012, 0.3], ['square', 2.005, 0.1], ['sine', 0.5, 0.5]]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(38 * k, t); o.frequency.linearRampToValueAtTime(74 * k, t + dur * 0.3); o.frequency.setValueAtTime(74 * k, t + dur * 0.82); o.frequency.linearRampToValueAtTime(44 * k, t + dur);
+      v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(g * gain, t + 0.18); v.gain.setValueAtTime(g * gain, t + dur * 0.9); v.gain.linearRampToValueAtTime(0.0001, t + dur + 0.05); o.connect(v).connect(f); o.start(t); o.stop(t + dur + 0.1); }
+    this.noise({ dest: p, dur: dur + 0.1, gain: 0.05 * gain, type: 'bandpass', freq: 1500, freqEnd: 900, q: 6, attack: 0.3 });
+    for (let u = 0.12; u < dur; u += 0.085) this.noise({ dest: p, dur: 0.03, gain: 0.07 * gain, type: 'bandpass', freq: 700, q: 3, when: u });
+    this.noise({ dest: p, dur: 0.5, gain: 0.7 * gain, type: 'lowpass', freq: 500, freqEnd: 70, when: dur }); this.tone({ dest: p, type: 'sine', freq: 82, freqEnd: 34, dur: 0.6, gain: 0.7 * gain, when: dur }); this.tone({ dest: p, type: 'square', freq: 310, freqEnd: 190, dur: 0.16, gain: 0.07 * gain, when: dur });
+  }
+
+  // 砲口に力が溜まる音: 腹に響く低い唸りの上を、高い音がゆっくり昇る
+  cannonCharge(dur = 2, pan = 0, gain = 1) {
+    const p = this.ctx.createStereoPanner(); p.pan.value = pan; p.connect(this.sfx);
+    this.tone({ dest: p, type: 'sine', freq: 42, freqEnd: 66, dur, gain: 0.5 * gain, attack: dur * 0.7 }); this.tone({ dest: p, type: 'sawtooth', freq: 84, freqEnd: 134, dur, gain: 0.1 * gain, attack: dur * 0.8 });
+    this.tone({ dest: p, type: 'triangle', freq: 260, freqEnd: 1250, dur, gain: 0.08 * gain, attack: dur * 0.92 }); this.tone({ dest: p, type: 'sine', freq: 524, freqEnd: 2520, dur, gain: 0.035 * gain, attack: dur * 0.92 });
+    this.noise({ dest: p, dur, gain: 0.16 * gain, type: 'bandpass', freq: 240, freqEnd: 2600, q: 4, attack: dur * 0.9 });
+  }
+
+  // 巨砲の一撃: 衝撃、体に来る低音、遠くへ転がる轟き
+  cannon(gain = 1, pan = 0) {
+    const p = this.ctx.createStereoPanner(); p.pan.value = pan; p.connect(this.sfx); const send = this.ctx.createGain(); send.gain.value = 0.5; p.connect(send).connect(this.reverb);
+    this.noise({ dest: p, dur: 0.12, gain: 0.8 * gain, type: 'highpass', freq: 1400, attack: 0.002 }); this.noise({ dest: p, dur: 0.9, gain: 1.1 * gain, type: 'lowpass', freq: 1500, freqEnd: 80, attack: 0.003 }); this.noise({ dest: p, dur: 3, gain: 0.45 * gain, type: 'lowpass', freq: 160, freqEnd: 45, attack: 0.08 });
+    this.tone({ dest: p, type: 'sine', freq: 120, freqEnd: 27, dur: 1.7, gain: 1.1 * gain, attack: 0.003 }); this.tone({ dest: p, type: 'sawtooth', freq: 950, freqEnd: 90, dur: 0.6, gain: 0.22 * gain, attack: 0.002 });
+  }
+
   hit() {   // 被弾（船体を揺らす衝撃）
     this.explosion(1.2);
     this.noise({ dur: 0.9, gain: 0.35, type: 'bandpass', freq: 400, freqEnd: 150, q: 4 }); // 金属のきしみ
@@ -522,12 +548,22 @@ class Ambient {
 
   silence(time = 0.1) {
     const t = this.a.now;
-    [this.noiseGain, this.oscGain, this.rumbleGain].forEach((g) => g.gain.setTargetAtTime(0, t, time));
+    [this.noiseGain, this.oscGain, this.rumbleGain, this.warGain].forEach((g) => g?.gain.setTargetAtTime(0, t, time)); this.warAt = 0;
   }
 
   rumble(level, time = 1) { this.rumbleGain.gain.setTargetAtTime(level * 0.9, this.a.now, time / 3); }
 
-  reconnect(dest) { for (const g of [this.noiseGain, this.oscGain, this.rumbleGain]) { g.disconnect(); g.connect(dest); } }
+  // 戦場の重低音（宇宙では聞こえないはずの）: 途切れない地鳴りと、遠くの艦砲の響き。毎コマ呼ぶ
+  war(level) {
+    const a = this.a, ctx = a.ctx, t = a.now;
+    if (!this.warGain) { const g = this.warGain = ctx.createGain(); g.gain.value = 0; g.connect(a.sfx); for (const [f, v, type] of [[36, 0.34, 'sine'], [37.4, 0.3, 'sine'], [55, 0.16, 'triangle'], [82.6, 0.05, 'triangle']]) { const o = ctx.createOscillator(), k = ctx.createGain(); o.type = type; o.frequency.value = f; k.gain.value = v; o.connect(k).connect(g); o.start(); }
+      const n = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), k = ctx.createGain(); n.buffer = a.noiseBuf; n.loop = true; n.playbackRate.value = 0.35; lp.type = 'lowpass'; lp.frequency.value = 85; lp.Q.value = 0.8; k.gain.value = 0.7; n.connect(lp).connect(k).connect(g); n.start(); }
+    if (level !== this.warAt) { this.warAt = level; this.warGain.gain.setTargetAtTime(level * 0.36, t, 0.6); }
+    if (level > 0 && t > (this.nextBoom ?? 0)) { this.nextBoom = t + 1.1 + Math.random() * 2.2; const k = level * (0.25 + 0.3 * Math.random()), p = ctx.createStereoPanner(); p.pan.value = Math.random() * 1.6 - 0.8; p.connect(a.sfx); const s = ctx.createGain(); s.gain.value = 0.5; p.connect(s).connect(a.reverb);
+      a.tone({ dest: p, type: 'sine', freq: 64 + Math.random() * 16, freqEnd: 27, dur: 1.5, gain: 0.75 * k, attack: 0.012 }); a.noise({ dest: p, dur: 1.9, gain: 0.5 * k, type: 'lowpass', freq: 260, freqEnd: 50, attack: 0.015 }); }
+  }
+
+  reconnect(dest) { if (this.warGain) { this.warGain.disconnect(); this.warGain.connect(dest); } for (const g of [this.noiseGain, this.oscGain, this.rumbleGain]) { g.disconnect(); g.connect(dest); } }
 }
 
 // ---------------------------------------------------------------- BGM

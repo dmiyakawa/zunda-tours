@@ -2,7 +2,7 @@
 
 [ずんだツアーズ](../README.md)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
 
-公開先: https://mowa-net.jp/zunda_rescue/ （公開中の版は約 14 分、手元の版は約 11 分半）。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （a716406）。
+公開先: https://mowa-net.jp/zunda_rescue/ （公開中の版は約 14 分、手元の版は約 12 分半）。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （a716406）。
 
 ## 動かし方
 
@@ -43,7 +43,7 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 ## 台本と配役（段階 B）
 
 - 台本は `build/lines.yaml`。人が読む形は `build/build_script_md.py`、声・顔・台本の確認ページは `build/build_casting.py`（`web/assets/gen/casting/`）
-- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。Irodori の分は `uv run --with gradio_client` で動かす。変わった行だけ作り直す）。コアの会話（場面 7・8）と黒幕の声のほかは 1.05 倍（モブ岩・モブ瀬は 1.1 倍）で話し、句読点の間を 4 割に詰める（`TEMPO`・`squeeze`）。Irodori の元の声は `.local/voice_src/` に残り、速さを変えても作り直さない。モブの声は `.local/voices/<役>.wav`（git 管理外）を参照音声にしてそろえる。無ければ `voice_try.py` で候補を作り、選んだものをこの名前で置く（選んだ番号は `casting.yaml` の `pick`。作り直した声は元と同じにはならない）
+- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。Irodori の分は `uv run --with gradio_client` で動かす。変わった行だけ作り直す）。コアの会話と目覚め（場面 7〜9）と黒幕の声のほかは 1.05 倍（モブ岩・モブ瀬は 1.1 倍）で話し、間は種類で分けて詰める（読点は半分、文の切れ目は 8 割、「……」は 0.55 秒以上。`TEMPO`・`PAUSE`・`squeeze`）。Irodori の元の声は `.local/voice_src/` に残り、速さを変えても作り直さない。モブの声は `.local/voices/<役>.wav`（git 管理外）を参照音声にしてそろえる。無ければ `voice_try.py` で候補を作り、選んだものをこの名前で置く（選んだ番号は `casting.yaml` の `pick`。作り直した声は元と同じにはならない）
 - 候補作り: `build/voice_try.py`（Irodori-TTS）、`build/face_try.py`（ComfyUI、ポート 8199）。立ち絵は `build/build_tachie.py`
 - モブの表情差分: `build/face_express.py`（仮採用の顔の、顔の中だけを描き直す。髪・服・線は元の絵のまま）。候補から選んだ番号を `casting.yaml` の `express` に書き（`patch` は、描き直しで消えたばんそうこうを別の表情から移す指定）、`build_faces.py` で書き出す。どの台詞のどこで変わるかは `web/js/film.js` の `MOB`
 - 読みの点検: `uv run build/check/reading.py`。VOICEVOX が「は」「へ」を含む台詞をどう読むかを一覧にする（読みをひらがなで書くと、助詞の「は」が「ハ」になることがある）
@@ -85,6 +85,10 @@ uv run --with pillow --with numpy python build/build_icon.py   # アイコン
 - 点検: `node build/check/film.mjs 出力先 sheet s04,s05 3`（3 秒ごとに撮影）、`… at 12.5,40`、`… run 開始秒 秒数`（1080p のコマ時間）。`build/check/tile.sh フォルダ 出力.jpg 4` で一覧に並べる
 - 飛び方の点検: `node build/check/film.mjs 出力先 flight s03,s04`（画面に映っている間の、機首と進む向きのずれ・旋回半径・傾く速さ・速さ・高さ）。場面を分けて 4 本まで同時に走らせてよい
 - 再生は、始める場面を GPU で描き終え、最初の曲と声を読み終えてから時計を動かす（`film.js` の `ready`）。先に時計を動かすと、描画の準備が長い環境では、画が止まったまま曲だけが進む
+- 台詞と台詞の間は、掛け合いは 0.2〜0.4 秒、話題や相手が変わる所は 0.7〜1.1 秒（`timing.yaml` の頭に書いた目安）
+- 砲台は `kit.js` の `K.gun(場所, 狙い, …)`。台座・砲塔・砲身が別々に回り、砲口の場所を返す（溜まる光や弾の出どころに使う）
+- 音は曲・効果音のほかに、戦場の地鳴りと遠くの砲声を場面ごとの `war`（0〜1）で敷く（`audio.js` の `Ambient.war`）
+- 突入（場面 5）は、二つ目の台詞で落ち始め、最後の台詞の終わりに穴へ入る。落ちる速さは、台詞の長さに合わせて自動で決まる
 - 場面 0 の題名とあらすじは `index.html` の `#opening`。出る時刻は `film.js` の `overlay`。ジングルは題名の間だけ鳴り、終わると場面 1 の曲に替わる
 - 曲の大きさは `web/js/audio.js` の `level`（`bgm`）で全体を、各場面の `music` の `gain` で曲ごとに変える。声が埋もれる行は `lines.yaml` に `up: 1.35` のように書いて持ち上げる
 - 音の点検: `node build/check/film_audio.mjs 記録.json 開始秒 秒数` で実時間に鳴らし、`python3 build/check/film_audio_report.py 記録.json` で曲の切り替え・頭出し・音量を見る。WSL で音を実際に鳴らすと、音声出力が時々止まって曲と声が固まる（`build/check/audio_stall.mjs` で見分ける）。そのため、この点検は音の出口を切って測る。2 本まで同時に走らせてよい

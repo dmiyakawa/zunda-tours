@@ -124,7 +124,7 @@ function speak(l, at = 0) {
   else A.playVoice(u, { radio: RADIO(l), cue: false, pre: l.gain, gain: RADIO(l) ? 0.62 : 1 }).catch((e) => console.warn(l.id, e.message));
 }
 function sync() { evI = EV.findIndex((e) => e.t > T); if (evI < 0) evI = EV.length; liI = LINES.findIndex((l) => l.t > T); if (liI < 0) liI = LINES.length; const l = LINES[liI - 1]; if (l && T < l.t + l.d - 0.2) speak(l, T - l.t); }
-function stopAll() { A.cut(); A.ambient.silence(0.05); if (mus?.el) { mus.el.pause(); mus.g.disconnect(); } mus = null; }
+function stopAll() { A.cut(); A.musicScene(1, 0.05); A.ambient.silence(0.05); if (mus?.el) { mus.el.pause(); mus.g.disconnect(); } mus = null; }
 let req = 0, starting = false;   // 準備を待つ間に止められたら、始めない
 // 画と音がそろってから時計を動かす。揃わないうちに始めると、初めて映す場面では、描画の準備で画が止まったまま曲だけが先に鳴る
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -179,7 +179,7 @@ function frame(now) {
   frames.push(now - last); last = now; if (frames.length > 600) frames.shift();
   const t = clock(); if (playing) {
     while (evI < EV.length && EV[evI].t <= t) EV[evI++].f(A); while (liI < LINES.length && LINES[liI].t <= t) speak(LINES[liI++]); for (const l of LINES.slice(liI, liI + 3)) if (!l.id.startsWith('m_ad')) A.load(voiceUrl(l)).catch(() => {});
-    fetchMusic(t); setMusic(t); const s = sceneAt(t); A.ambient.engine(s.fn.engine?.(t - s.t, s.c) ?? 0.3, 0.6); watchPerf(now); if (t >= film.duration) { pause(); $('#end').classList.remove('hidden'); showMenu(); }
+    fetchMusic(t); setMusic(t); const s = sceneAt(t); A.ambient.engine(s.fn.engine?.(t - s.t, s.c) ?? 0.3, 0.6); A.ambient.war(s.fn.war?.(t - s.t, s.c) ?? 0); watchPerf(now); if (t >= film.duration) { pause(); $('#end').classList.remove('hidden'); showMenu(); }
   }
   if (!drag) { K.look.yaw *= 0.97; K.look.pitch *= 0.97; }
   if (!starting) draw(t); $('#pos').style.left = t / film.duration * 100 + '%'; $('#time').textContent = `${mmss(t)} / ${mmss(film.duration)}`;

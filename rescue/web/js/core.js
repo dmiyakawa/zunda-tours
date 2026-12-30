@@ -45,7 +45,7 @@ S.s07 = {
 // ------------------------------------------------------------------ 8 全部
 // 迷っているあいだは追われる。「いるのだ！」で宙返りして後ろへ回り、今度は追う。最後は大きく回りこんで正面から突っこむ
 S.s08 = {
-  music: (c) => [[c('z_iru') - 0.1, 'counter', { fade: 0.1, sharp: true, gain: 0.72 }], [c.e('z_zenbu') + 3.6, null, { fade: 1.6 }]],
+  music: (c) => [[c('z_iru') - 0.1, 'counter', { fade: 0.05, sharp: true, at: 22.95, gain: 0.72 }], [c.e('z_boku') + 0.2, null, { fade: 0.9 }], [c('z_zenbu') + 0.15, 'counter', { fade: 0.05, sharp: true, at: 22.95, gain: 0.8 }], [c.e('z_zenbu') + 3.6, null, { fade: 1.6 }]],
   build(c) {
     const utte = c('z_utte'), iru = c('z_iru'), zen = c('z_zenbu'), full = c.e('z_zenbu') + 0.3, sore = c.e('z_sore') + 0.1, D = c.D, tb = zen - 6.4;
     const v = (u) => lerp(58, 118, ss(utte - 0.6, utte + 1.6, u)) - 26 * bump(u, c('c_sutero') + 1.5, 2.5), W = ss, r = (u) => 235 + W(utte, utte + 3, u) * (45 + 42 * Math.sin(u * 0.62)), y = (u) => 14 + W(utte, utte + 3, u) * (46 * Math.sin((u - utte) * 0.8) + 12 * Math.sin(u * 1.7)) * (1 - ss(tb - 3, tb, u));

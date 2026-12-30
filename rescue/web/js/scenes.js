@@ -16,7 +16,7 @@ Object.assign(S, fight);
 const { room, tour } = chaseCore;
 // 揺れ → 奥の壁が火を噴く → 遊覧船が息を吹き返す → 反対の壁の口へ加速 → 爆風がコアを埋めきる直前に飛びこむ（続きは場面 10）
 S.s09 = {
-  music: (c) => [[c.e('m_yure') + 0.2, 'assault', { fade: 0.4, at: 52, gain: 0.8 }]],
+  music: (c) => [[c.e('m_yure') + 0.2, 'assault', { fade: 0.4, at: 16.3, gain: 0.8 }]],
   build(c) {
     const yu = c('m_yure') - 1.4, bang = c.e('m_yure') + 0.4, lit = c('m_yuuran') - 0.7, go = c.e('z_mae') - 0.9, v = (a, top) => (u) => top * ss(a, a + 4.5, u), turn = (a) => [[a + 0.6, 3.4, -12]];
     const P = pilot({ t0: go - 3, t1: c.D + 2, v: v(go, 195), turns: turn(go), pos: V(20, 1, 6), H: (u) => 5 * ss(go + 3, go + 6, u) }), M0 = pilot({ t0: go - 3, t1: c.D + 2, v: (u) => 150 * ss(go + 0.45, go + 6, u), turns: turn(go + 0.45) }), M = blend(M0, wing(P, 0.36, -10, 3), go + 3.6, go + 6.9);   // 遊覧船は出足が鈍く、火に追いつかれかけて、爆風に押されて伸びる

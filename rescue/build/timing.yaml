@@ -1,16 +1,17 @@
 # 動く絵コンテの時間割。台詞の間（秒）だけをここで決め、長さは音声から取る。
+#   間の決め方: 掛け合い（受けてすぐ返す言葉）は 0.2〜0.4、話題や相手が変わる所は 0.7〜1.1。全部を同じ間にすると、早口でも平板に聞こえる
 #   lead / tail: 場面の頭と終わりの台詞のない時間、gap: 既定の間、before: その台詞の前だけ変える間
 s00: {lead: 2.2, tail: 7.4, before: {ta_eei: 2.3, z_osoi: 1.0}}   # 尻は題名とあらすじ。ジングル（ta_eei の終わりから約 11 秒）が鳴り終わるまで
-s01: {lead: 0.35, tail: 2, gap: 0.2, before: {t_shita: 0.35, z_kuguru: 0.1, i_doke: 1, z_big: 0.9, k_hasshin: 0.5, i_mato: 0.5, t_ushiro: 0.6, z_chugaeri: 0.15, u_senaka: 2.1, z_kakko: 0.4, t_senkan: 1.2, z_sukima: 0.4, z_tooru: 0.35, k_tootta: 2.6, z_mukae: 0.5}}
-s02: {lead: 6.8, tail: 1.8, gap: 0.2, before: {z_hanbun: 0.3, t_ikou: 0.35}}
-s03: {lead: 1.4, tail: 1.2, gap: 0.25, before: {t_shoumen: 0.5, z_ikki: 1.1, i_moratta: 1.5, u_nokori: 0.5, k_tsugi: 0.5, z_magaru: 0.6, t_kabuse: 1.9, k_mada: 0.5, z_mizo: 0.25, z_hashi: 1.7, z_kururi: 0.3, k_butsukatta: 3.1, k_ato: 0.7, t_yoyu: 0.4, z_flag: 0.4}}
-s04: {lead: 0.6, tail: 1.2, gap: 0.2, before: {a_mitsuketa: 0.7, z_anko: 0.35, a_kakomu: 0.3, t_zenbu: 0.7, z_pinch: 0.4, u_tsure: 0.9, u_itte: 0.5, u_yarareta: 0.45, i_yokumo: 0.8, i_moui: 0.9, i_ushiro: 0.8, i_hayai: 1.2, a_osoi: 0.2, i_sumane: 0.35, z_futari: 1.4, k_hiku: 0.5, k_tsugi2: 5.6, a_kiri: 0.3, k_mita: 0.4, a_kasuri: 0.4, k_hidan: 2, k_yuhan: 0.6, z_kanarazu: 0.7, a_nokori: 1.2}}
-s05: {lead: 1.2, tail: 1.5, before: {z_tobikomu: 2.9}}
-s06: {lead: 2.2, tail: 3.2, gap: 0.2, before: {t_navi: 0.8, a_nigasa: 1.4, t_tate: 2.4, z_tateru: 0.15, t_hosoi: 2.1, z_tsumugi: 0.3, t_you: 0.25, a_jama: 0.4, t_yada: 0.2, a_are: 0.15, a_koboreru: 0.7, t_kocchi: 0.35, z_arigato: 1.4}}
+s01: {lead: 0.35, tail: 2, gap: 0.2, before: {k_kazu: 0.7, k_hasshin: 1.0, z_big: 0.8, t_yoko: 0.3, z_yoke: 0.5, i_doke: 0.7, z_tasuka: 0.7, i_mato: 0.4, t_ushiro: 1.1, z_chugaeri: 0.15, u_senaka: 2.3, z_kakko: 0.6, k_kudoku: 0.3, t_senkan: 1.6, z_sukima: 0.7, k_muri: 0.3, z_tooru: 0.4, k_tootta: 2.6, z_mukae: 1.0}}
+s02: {lead: 6.8, tail: 1.8, gap: 0.2, before: {z_takai: 0.6, k_hikui: 0.35, z_hanbun: 0.6, t_ikou: 0.9}}
+s03: {lead: 1.4, tail: 1.2, gap: 0.25, before: {t_shoumen: 0.9, z_ikki: 1.1, i_moratta: 1.6, u_nokori: 0.6, k_tsugi: 1.1, z_magaru: 0.6, t_kabuse: 1.9, k_mada: 1.0, z_mizo: 0.3, z_hashi: 1.7, z_kururi: 0.3, k_butsukatta: 3.2, k_ato: 1.0, t_yoyu: 0.7, z_flag: 0.5}}
+s04: {lead: 1.0, tail: 1.4, gap: 0.2, before: {a_mitsuketa: 1.0, z_anko: 0.35, a_kakomu: 0.4, t_zenbu: 1.0, z_pinch: 0.35, u_tsure: 1.1, u_itte: 0.7, u_yarareta: 0.6, i_yokumo: 0.8, i_moui: 1.0, i_ushiro: 1.0, i_hayai: 1.2, a_osoi: 0.2, i_sumane: 0.5, z_futari: 1.8, k_hiku: 0.9, k_tsugi2: 5.6, a_kiri: 0.4, k_mita: 0.6, a_kasuri: 0.4, k_hidan: 2, k_yuhan: 1.0, z_kanarazu: 1.0, a_nokori: 1.7}}
+s05: {lead: 1.5, tail: 0.02, before: {t_kangae: 1.9, z_tobikomu: 0.15}}   # 上昇 → 一瞬の間 → 落下。言い終わりがそのまま次の場面の頭
+s06: {lead: 1.5, tail: 3.2, gap: 0.2, before: {t_navi: 0.8, a_nigasa: 1.6, t_tate: 2.4, z_tateru: 0.15, t_hosoi: 2.3, z_tsumugi: 0.5, t_you: 0.5, a_jama: 0.9, t_yada: 0.2, a_are: 0.3, a_koboreru: 0.7, t_kocchi: 0.9, z_arigato: 1.6}}
 s07: {lead: 5, tail: 0.8, before: {z_fune: 3.6, m_ad1: 1.2, z_nani: 0.7, m_ad2: 0.6, m_chigau: 1.5, m_shikkoku: 1.4, c_sono: 2.2, c_warae: 0.6, c_subete: 0.8}}
 s08: {lead: 0.8, tail: 6, before: {m_yume: 0.6, z_utte: 1, c_omae: 1.8, z_sore: 0.7, c_sutero: 0.8, m_iranai: 0.8, z_iru: 1, z_haisui: 2.4, z_shikkoku: 1.8, z_boku: 2, z_zenbu: 3, m_katte: 5, c_meirei: 1.2}}
-s09: {lead: 3, tail: 8.4, gap: 0.2, before: {m_yumemita: 0.5, z_atode: 0.5, m_souji: 0.4, m_yure: 1.8, z_engine: 1.1, m_ugoite: 0.35, m_yuuran: 2.4, z_mae: 0.2}}
+s09: {lead: 4, tail: 8.4, before: {m_yumemita: 0.8, z_atode: 0.9, m_souji: 0.7, m_yure: 2.2, z_engine: 1.6, m_ugoite: 0.5, m_yuuran: 2.4, z_mae: 0.3}}
 #   at: 場面の頭からの時刻で決め打ちする（曲に合わせる場面）、d: 場面の長さ
 s10: {d: 93.5, at: {m_tobira: 15.1, z_utsu: 16.9, z_hi: 27.1, m_iwanai: 29.2, z_migi: 34.9, m_migi: 38.7, z_kieta: 48.7, m_wakare: 52.6, z_dame: 57.1, z_moudame: 63.5, m_akirame: 67.8, z_ha: 70.5, z_shinjiro: 72.2, m_deguchi: 81.1, z_ike: 82.5}}   # 曲に合わせた時刻（場面の頭から）。声の長さが変わっても動かない
-s11: {lead: 9, tail: 1.8, gap: 0.2, before: {m_iru: 1.6, b_otodoke: 2.4, t_okaeri: 0.4, z_minna: 0.5, b_anko: 0.7}}
-s12: {lead: 4, tail: 4, gap: 0.2, before: {m_shigoto: 0.5, m_yoru: 0.6, m_daihon: 2.6, z_daihon: 0.9, c_ijou: 3.2}}
+s11: {lead: 9, tail: 1.8, gap: 0.5, before: {m_iru: 1.6, b_otodoke: 2.6, t_okaeri: 0.7, z_minna: 0.8, b_anko: 1.2}}
+s12: {lead: 4, tail: 4, gap: 0.3, before: {m_shigoto: 0.9, z_oyasumi: 0.5, m_yoru: 0.6, m_daihon: 2.8, z_daihon: 0.9, c_ijou: 3.2}}

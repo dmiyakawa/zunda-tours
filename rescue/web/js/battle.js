@@ -49,6 +49,7 @@ export const S = {};
 // ------------------------------------------------------------------ 0 異常なし
 // 見回りの五機が、画面の左から右へだらだらと流れる。その向こう（五機から見て左）に緑の灯りが五つ。望遠で見えたとたん、横から撃ちこんで隊を突き抜け、頭上を抜ける
 S.s00 = {
+  war: (t, c) => (t < c.e('ta_eei') ? 0 : 0.8),
   music: (c) => [[c.e('ta_eei') + 0.05, 'jingle', { fade: 0.01, once: true, sharp: true, gain: 1 }]],   // 題名の間のジングル。鳴り終わると場面 1 の強襲の曲へ
   when: (c) => { const ok = c.e('ta_ok'); return { ok, b: ok + 1.9, tp: c.e('ta_eei') + 0.4 }; },
   build(c) {
@@ -83,12 +84,13 @@ S.s00 = {
 
 // ------------------------------------------------------------------ 1 防衛線
 S.s01 = {
-  music: (c) => [[c('t_kakoma') - 0.2, 'assault', { fade: 0.05, sharp: true, at: 5.6, gain: 0.85 }]],   // 場面 4 であんこもんが来るまで続く
+  war: () => 1,
+  music: (c) => [[c('t_kakoma') - 0.2, 'assault', { fade: 0.05, sharp: true, gain: 0.85 }]],   // 場面 4 であんこもんが来るまで続く
   world() { return memo(this, this.c, this.build); },
   build(c) {
-    const D = c.D, dip = c('z_kuguru') + 0.75, boom = c('i_doke') + 2.3, kk = c('k_hasshin') + 4.2, lp = c('z_chugaeri') + 0.15, LT = 3.1, le = lp + LT, su = c('u_senaka') + 1.9, go = c('z_tooru'), gate = go + 1.75;
-    const gaps = [[dip - 1.1, dip + 1.3], [boom - 1.2, boom + 0.6], [lp - 0.9, le + 3.2], [c('t_senkan') - 0.3, D + 9]], turns = jink(0.5, c('t_senkan') - 0.3, { A: 34, T: 2.7, seed: 3, gaps });
-    const hw = weave(21, 17, 3.6), H = (u) => hw(u) * ss(0.2, 2.6, u) * (1 - ss(gate - 5, gate - 3, u)) - 60 * bump(u, dip, 1.05), base = { t0: -24, t1: D + 5, turns, H, goal: [0, V()] };
+    const D = c.D, ty = c('t_yoko'), sh = c('z_yoke') + 0.75, boom = c('i_doke') + 2.3, kk = c('k_hasshin') + 4.2, lp = c('z_chugaeri') + 0.15, LT = 3.1, le = lp + LT, su = c('u_senaka') + 1.9, go = c('z_tooru'), gate = go + 1.75;
+    const gaps = [[c('k_hasshin') - 1, c('k_hasshin') + 1.7], [c('z_big') - 1.2, boom + 1], [lp - 0.9, le + 3.2], [c('t_senkan') - 0.3, D + 9]], turns = jink(0.5, c('t_senkan') - 0.3, { A: 34, T: 2.7, seed: 3, gaps });
+    const hw = weave(21, 17, 3.6), H = (u) => hw(u) * ss(0.2, 2.6, u) * (1 - ss(gate - 5, gate - 3, u)) + 7 * bump(u, sh + 0.2, 0.5), base = { t0: -24, t1: D + 5, turns, H, goal: [0, V()] };
     const P = pilot({ ...base, v: 150, loops: [[lp, LT]] }), P0 = pilot({ ...base, v: (u) => 150 - 79 * ss(lp - 1.4, lp - 0.4, u) * (1 - ss(le + 1.8, le + 3.2, u)) });
     // 味方。すき間の前後だけ一列になる
     const slim = (u) => 1 - 0.94 * ss(go - 1.2, gate - 0.5, u) * (1 - ss(gate + 1.4, gate + 3.4, u)), team = {}; for (const [i, n] of ['T', 'K', 'I', 'U'].entries()) { const [l, x, y] = FORM[n], s = n.charCodeAt(0); team[n] = wing(P0, (u) => l + 0.06 * drift(u, s) + (1 - slim(u)) * 0.34 * (i + 1), (u) => (x + 9 * drift(u * 1.4, s)) * slim(u), (u) => (y + 7 * drift(u * 1.2 + 40, s)) * slim(u)); }
@@ -97,6 +99,8 @@ S.s01 = {
     // 後ろの二機。宙返りの間に追い越して前へ出てしまう
     const tails = [-13, 11].map((x, i) => pilot({ t0: lp - 8, t1: le + 5, v: (u) => 150 - 78 * ss(lp + 0.2, lp + 0.9, u) * (1 - ss(le - 0.6, le + 0.2, u)), turns: jink(le - 0.4, le + 4, { A: 12, T: 1.4, seed: 5 + i }), goal: [lp, P.rel(lp, x, 5 - i * 3, -48 - i * 16)] })), td = [le + 0.75, le + 1.7];
     const tail3 = wing(P, (u) => lerp(0.9, 0.36, ss(su - 2.6, su - 0.6, u)), weave(35, 7, 1.7), (u) => 4 + weave(36, 3, 1.9)(u));
+    // 横に並んで飛ぶ砲台。道筋より少し遅く、だんだん真横へ来る。岩は上から突っこむ
+    const F = P0.fwd(boom), R = P0.right(boom), g0 = P0.rel(boom, 158, -20, 0), gunAt = (u) => g0.clone().addScaledVector(F, 116 * (u - boom)), X = g0.clone().addScaledVector(F, -150).addScaledVector(R, -58).add(V(0, 88, 0)), dv = g0.clone().add(V(0, 48, 0)).sub(X).normalize(), run = rig((u) => X.clone().addScaledVector(dv, 190 * (u - boom)).add(V(0, 30 * ss(boom + 0.2, boom + 1.6, u), 0))), Ia = blend(blend(team.I, run, ty, ty + 1.5), team.I, boom + 1.1, boom + 3.4);
     const kk2 = c('z_kakko') + 0.4, Ub = blend(blend(blend(team.U, wing(P, 0.75, (u) => 5 + weave(37, 3, 2)(u), 7), su - 3, su - 0.9), wing(P, 0.2, -12, 5), su + 0.15, su + 1.9), team.U, kk2 + 0.6, kk2 + 3.6);
     // すれ違う敵、遠くの敵
     const foes = []; for (let i = 0, T = 1.2; T < gate - 4.5; i++, T += 1.15 + hash(i, 8) * 0.5) { if (T > lp - 1.5 && T < le + 2) continue; const s = i % 2 ? 1 : -1, f = pass(P0, T, { ang: s * (8 + hash(i, 1) * 50), x: s * (12 + hash(i, 2) * 46), y: (hash(i, 3) - 0.4) * 44, v: 130 + hash(i, 4) * 40, bend: s * 7 * (hash(i, 5) - 0.3), climb: 4 * (hash(i, 6) - 0.4) }); foes.push([f, T, i % 3 === 0 ? T - 0.45 : null, NAMES[(i / 3 | 0) % 5]]); }
@@ -104,8 +108,9 @@ S.s01 = {
     // 艦隊: 羊羹の巡洋艦と戦艦が、上下左右を埋める。関門のあたりがいちばん濃い
     const fleet = []; for (let i = 0; i < 46; i++) { const T = i < 30 ? 1 + i * (gate - 2) / 30 : gate + 1.6 + hash(i, 7) * 3.2, a = i < 30 ? (i % 2 ? 0 : Math.PI) + (hash(i, 1) - 0.5) * 1.9 : hash(i, 1) * 6.28, r = (i < 30 ? 170 : 210) + hash(i, 2) * (i < 30 ? 420 : 330); fleet.push([T, P0.rel(T, Math.cos(a) * r * 1.25, Math.sin(a) * r * 0.8), Q().setFromEuler(E((hash(i, 3) - 0.5) * 0.3, hash(i, 4) * 6.28, (hash(i, 5) - 0.5) * 0.4)), 0.8 + hash(i, 6) * 0.9, (hash(i, 8) - 0.5) * 24]); }
     for (let i = 0; i < 14; i++) { const s = i % 2 ? 1 : -1; fleet.push([gate - 0.6 + hash(i, 11) * 1.8, P0.rel(gate - 0.6 + hash(i, 11) * 1.8, s * (260 + i * 26), (hash(i, 12) - 0.5) * 230), Q().setFromEuler(E(0, s * 1.2 + (hash(i, 13) - 0.5) * 0.8, 0)), 1.1 + hash(i, 14) * 0.7, 6]); }   // 二隻の左右のすき間も埋める
-    const sats = Array.from({ length: Math.floor((gate - 6) / 2.4) + 2 }, (_, i) => { const T = -1 + i * 2.4, s = i % 2 ? 1 : -1; return [T, P0.rel(T, s * (46 + hash(i, 1) * 85), (hash(i, 2) - 0.45) * 90), E(0, i, (hash(i) - 0.5) * 0.8)]; }).filter(([T]) => Math.abs(T - dip) > 1.6 && Math.abs(T - boom - 1.3) > 1.4);
-    return { P, P0, team, fleet, dip, boom, kk, k0, lp, LT, le, su, go, gate, Kb, Kt, tails, td, tail3, Ub, foes, rings, sats, big: P0.rel(dip, 0, 46 - H(dip) - 60 + 14), mark: P0.rel(boom + 1.35, -6, 6) };
+    const sats = Array.from({ length: Math.floor((gate - 6) / 2.4) + 2 }, (_, i) => { const T = -1 + i * 2.4, s = i % 2 ? 1 : -1; return [T, P0.rel(T, s * (46 + hash(i, 1) * 85), (hash(i, 2) - 0.45) * 90), E(0, i, (hash(i) - 0.5) * 0.8)]; }).filter(([T]) => T < ty - 0.5 || T > boom + 2.6);
+    const clear = [-3, -2, -1, 0, 0.6].map((d) => gunAt(boom + d)); for (let i = fleet.length; i--;) if (clear.some((q) => fleet[i][1].distanceTo(q) < 190) || [c('k_hasshin') + 0.5, c('z_big') + 0.8].some((u) => { const a = P0(u), d = fleet[i][1].clone().sub(a), n = STAR.clone().normalize(), l = d.dot(n); return l > 0 && l < 2200 && d.addScaledVector(n, -l).length() < 70 + l * 0.16; })) fleet.splice(i, 1);
+    return { P, P0, team, fleet, ty, sh, boom, kk, k0, lp, LT, le, su, go, gate, Kb, Kt, tails, td, tail3, Ub, foes, rings, sats, gunAt, Ia };
   },
   // 行く手をふさぐ二隻。長い船腹を横に見せ、上の一隻は左から、下の一隻は右から、はさみのように閉じる。すき間は少し傾いた横長の口になる
   TILT: -0.2,
@@ -115,8 +120,10 @@ S.s01 = {
   },
   // 敵の防衛線そのもの。場面 0 の終わりからも同じ世界を映す（u は負になる）
   defense(u, c, K) {
-    const w = this.world(), { P0, P, foes, rings, sats, big, mark, dip, boom, gate, lp, le } = w;
-    for (const [T, p, e] of sats) if (u > T - 9 && u < T + 6) K.F.sat.put(p, e); if (u > dip - 9 && u < dip + 6) K.F.sat.put(big, E(0.15, 0, 0), 3); if (u > boom - 9 && u < boom) K.F.sat.put(mark, E(0, 0.3, 0.2), 1.5); K.fx.blast(u - boom, mark, 20, 5); K.fx.blast(u - boom - 0.15, mark.clone().add(V(8, -6, 10)), 14, 6);
+    const w = this.world(), { P0, P, foes, rings, sats, gate, lp, le } = w;
+    // 小さな砲台も、こちらを追って向きを変え、撃ってくる
+    sats.forEach(([T, p, e], i) => { if (u < T - 9 || u > T + 5) return; const n = i * 3.1, v = Math.min(u, T + 0.4), G = K.gun(p, P(v + 0.3), { s: 0.42, up: Q().setFromEuler(E(e.x, e.y, e.z * 0.4)), off: [1.3 * (1 - ss(T - 6.5, T - 4.4, u)), 0], back: Math.max(0, 1 - ((u * 1.6 + n) % 1) * 3) * (u > T - 4 && u < T ? 1 : 0) }); if (u > T - 4 && u < T) { const k = (u * 1.6 + n) % 1; for (const q of G.tips) { K.fx.puff(q, 7 * (1 - k), 5, 0.8 * Math.max(0, 1 - k * 4), i, 0.6); K.fx.puff(q, 2.4, 5, 0.5 * k, i, 0.5); } }
+      K.fx.volley(u, { rate: 1.6, life: 0.9, sp: 460, c: 'r', seed: 700 + i * 40, k: 1.5, on: (x) => x > T - 4 && x < T, from: (x) => p.clone().add(V(0, 6, 0)).addScaledVector(P(x + 0.4).sub(p).normalize(), 26), to: (x, j) => P.rel(x + 0.5, (hash(j, 3) > 0.5 ? 1 : -1) * (14 + 30 * hash(j, 5)), (hash(j, 4) - 0.35) * 40) }); });
     for (const [x, y, T] of [[-340, 70, 5], [390, -120, 14], [-430, -90, 27], [350, 130, 38], [-380, 100, 50]]) if (T < gate - 9 && u > T - 14 && u < T + 6) K.F.bat.put(P0.rel(T, x, y), Q().setFromEuler(E(0, Math.PI + (x > 0 ? -0.9 : 0.9), 0)));
     const inLoop = u > lp - 0.1 && u < lp + w.LT * 0.6, lpP = P(lp); for (const [T, p, q, k, v] of w.fleet) if (u > T - 13 && u < T + 5 && !(inLoop && p.distanceTo(lpP) < 430)) K.F.yokan.put(p.clone().addScaledVector(V(0, 0, -1).applyQuaternion(q), v * (u - T)), q, k);
     K.fx.volley(u, { rate: 12, life: 1, sp: 520, c: 'r', seed: 300, on: (v) => v < gate + 2, from: (v, i) => P0.rel(v + 3.4, (hash(i, 1) - 0.5) * 900, (hash(i, 2) - 0.5) * 460), to: (v, i) => P0.rel(v + 3 + hash(i, 5), (hash(i, 3) - 0.5) * 900, (hash(i, 4) - 0.5) * 460), k: 2 }); K.fx.volley(u, { rate: 7, life: 1, sp: 520, seed: 500, on: (v) => v < gate, from: (v, i) => P0.rel(v + 3, (hash(i, 1) - 0.5) * 700, (hash(i, 2) - 0.5) * 300), to: (v, i) => P0.rel(v + 3.4, (hash(i, 3) - 0.5) * 900, (hash(i, 4) - 0.5) * 460), k: 2 });
@@ -126,23 +133,40 @@ S.s01 = {
     const quiet = (v) => v < gate - 1.2; barrage(K, u, P, { rate: 15, on: quiet, lead: 2.3, seed: 2 }); flakAt(K, u, P0, { rate: 2.6, on: (v) => v > -1 && v < gate - 2 && (v < lp - 1 || v > le + 1), seed: 7 });
   },
   update(t, c, K) {
-    const w = this.world(), { P, team, dip, boom, kk, k0, lp, LT, le, su, go, gate, Kb, Kt, tails, td, tail3, Ub, mark } = w; this.defense(t, c, K);
+    const w = this.world(), { P, team, ty, sh, boom, kk, k0, lp, LT, le, su, go, gate, Kb, Kt, tails, td, tail3, Ub, gunAt, Ia } = w; this.defense(t, c, K);
     const knife = (l) => -this.TILT * ss(gate + l - 1.5, gate + l - 0.7, t) * (1 - ss(gate + l + 1.1, gate + l + 1.9, t));   // 口の傾きに機体を合わせる
-    const inK = t > k0 && t < kk + 1.4, inU = t > su - 3 && t < c('z_kakko') + 3.8, path = { Z: P, T: team.T, K: inK ? Kb : team.K, I: team.I, U: inU ? Ub : team.U };
+    const inK = t > k0 && t < kk + 1.4, inU = t > su - 3 && t < c('z_kakko') + 3.8, path = { Z: P, T: team.T, K: inK ? Kb : team.K, I: t > ty && t < boom + 3.4 ? Ia : team.I, U: inU ? Ub : team.U };
     NAMES.forEach((n, i) => K.air(K.ships[n], path[n], t, { id: n, thrust: 0.85, roll: knife(i ? 0.34 * i + 0.1 : 0) + (i ? lean(n, t) : 0), wings: 1 - 0.9 * ss(go, go + 0.6, t) * (1 - ss(gate + 1.5, gate + 2.4, t)) }));
     if (inK && t < kk) K.air(K.F.anko, Kt, t, { id: 'kt' }); shoot(K, t, Kb, Kt, kk, { len: 1.3 }); K.fx.blast(t - kk, Kt(kk), 9, 21);
-    shoot(K, t, team.I, () => mark, boom, { len: 1.5, rate: 18, sp: 700 });
+    // 巨大な三連砲。止まっていた砲塔がうなりながらこちらへ回り（ty〜）、一発目が目の前をかすめ（sh）、次の光を溜めきる寸前に、岩が撃ち抜く（boom）
+    const gp = gunAt(t), GS = 1.7, turn = ss(ty - 0.7, ty + 1.7, t), lock = ty + 1.75, load = ss(sh + 0.7, boom - 0.1, t); let G = null;
+    if (t > ty - 5 && t < boom + 0.16) {
+      G = K.gun(gp, P(t).addScaledVector(P.fwd(t), 4), { s: GS, up: Q().setFromEuler(E(0.05, 0.4, 0.09)), off: [-1.25 * (1 - turn) + 0.025 * Math.exp(-7 * Math.max(0, t - lock)) * Math.sin(38 * (t - lock)) * (t > lock ? 1 : 0), -0.16 * (1 - ss(ty + 1, lock + 0.4, t))], back: t > sh ? Math.exp(-2.6 * (t - sh)) * ss(sh, sh + 0.04, t) : 0 });
+      const pre = 0.55 * ss(ty + 0.9, sh - 0.1, t) * (t < sh ? 1 : 0), k = Math.max(pre, load), fl = 0.86 + 0.14 * Math.sin(t * 47) * Math.sin(t * 31);
+      G.tips.forEach((q, i) => { if (k > 0) { K.fx.puff(q, (3 + 11 * k * k) * fl, 5, 0.25 + 0.75 * k, i, 0.25); K.fx.puff(q, (1.5 + 3.4 * k) * fl, 5, 1.1 * k, i, 0.95); for (let j = 0; j < 12; j++) { const u = (t * 1.7 + hash(j, i + 3)) % 1, a = hash(j, i + 9) * 6.28 + t, R = 26 * (1 - u) ** 1.4; K.fx.puff(q.clone().add(V(Math.cos(a) * R, Math.sin(a) * R, 14 * (1 - u)).applyQuaternion(G.q)), 0.7, 5, 1.2 * k * u, j, 0.5); } }
+        const f = t - sh; if (f > 0 && f < 0.6) { K.fx.puff(q, 34 * (0.5 + f), 5, 1.3 * (1 - f / 0.6) ** 2, i, 0.5); K.fx.puff(q, 14, 2, 1.2 * Math.max(0, 1 - f * 5), i, 1); } });
+    }
+    if (G) { const d = P(t).sub(gp).normalize(); K.lamp.position.copy(gp).addScaledVector(d, -10).add(V(0, 170, 0)).addScaledVector(P.fwd(t), 150).addScaledVector(d, -60); K.lamp.color.set(0xffd8e4); K.lights(4, 1.7, 1); K.lamp.intensity = 0.07 * K.lamp.position.distanceTo(gp) ** 2; }   // 暗がりで形が沈まないように、砲塔だけを照らす
+    // 一発目: 三本の太い光が、機首のすぐ前を抜ける
+    if (t > sh && t < sh + 0.9) { const g1 = gunAt(sh), q0 = P.rel(sh + 0.2, 0, 1.5, 15); for (const x of [-1, 0, 1]) { const a = g1.clone().add(V(0, 23, 0)).addScaledVector(P.fwd(sh), x * 15.6), d = q0.clone().add(V(0, x * 1.5, 0)).addScaledVector(P.fwd(sh), x * 5).sub(a).normalize(); for (let j = 0; j < 5; j++) { const l = 112 + (t - sh) * 520 - j * 15; if (l > 104) { K.fx.bolt(a.clone().addScaledVector(d, l), d, 'r', 7 - j * 0.6); K.fx.puff(a.clone().addScaledVector(d, l), 6 - j * 0.7, 5, 0.5, j, 0.3); } } } }
+    shoot(K, t, Ia, (u) => gunAt(u).add(V((hash(Math.floor(u * 18)) - 0.5) * 22, 14, (hash(Math.floor(u * 18), 1) - 0.5) * 22)), boom + 0.1, { len: 1.7, rate: 24, sp: 760 });
+    for (let i = 0; i < 9; i++) { const a = boom - 0.95 + i * 0.12; if (i < 8) K.fx.blast(t - a, gunAt(a).add(V((hash(i, 3) - 0.5) * 40, 18, (hash(i, 4) - 0.5) * 40)), 4.5, i + 80); }
+    const gb = gunAt(boom).add(V(0, 12, 0)); for (const [d, x, y, z, r] of [[0, 0, 0, 0, 46], [0.1, -26, 8, 18, 30], [0.22, 30, -6, -14, 34], [0.42, -8, 22, -30, 28], [0.7, 14, -20, 26, 32], [1.05, -30, -10, -6, 26]]) K.fx.blast(t - boom - d, gb.clone().add(V(x, y, z)), r, 5 + r);
+    if (t > boom && t < boom + 4) { const u = t - boom; for (let i = 0; i < 46; i++) { const d = V(hash(i, 21) - 0.5, hash(i, 22) - 0.4, hash(i, 23) - 0.5).normalize(); K.F.rock.put(gb.clone().addScaledVector(d, (30 + 95 * hash(i, 24)) * u + 14), E(u * 5 * hash(i, 25), u * 4 * hash(i, 26), i), 1 + 5 * hash(i, 27) ** 3); } K.F.gunBrl.put(gb.clone().add(V(-34 * u, 30 * u, -26 * u)), E(1.1 * u, 0.7, 1.7 * u), GS); }   // 砲身がまるごと、回りながら飛んでいく
     tails.forEach((f, i) => { if (t > c('t_ushiro') - 2 && t < td[i]) K.air(K.F.anko, f, t, { id: 'tail' + i }); K.fx.volley(t, { rate: 7, life: 0.5, sp: 420, c: 'r', on: (u) => u > c('t_ushiro') - 0.8 && u < lp + 0.2, from: (u) => f.rel(u, 0, 0, 6), to: (u, j) => P.rel(u + 0.25, (hash(j, i) - 0.5) * 12, (hash(j, 4) - 0.5) * 9, 30) }); shoot(K, t, P, f, td[i], { len: 0.7 }); K.fx.blast(t - td[i], f(td[i]), 9, i + 31); });
     if (t > lp && t < le + 3) ribbon(K, P, t, lp, le);
-    if (t > c('i_mato')) { const T0 = c('i_mato') + 2.5, tg = w.prey ??= w.fleet.filter(([T, p]) => p.distanceTo(team.I(T0 + 2)) < 520).sort((a, b) => a[1].distanceTo(team.I.rel(T0 + 0.6, 30, 0, 230)) - b[1].distanceTo(team.I.rel(T0 + 0.6, 30, 0, 230)))[0]; if (tg) { const hit = tg[1].clone().add(V(0, 12, 0)); w.preyAt = hit; shoot(K, t, team.I, () => hit, T0 + 0.9, { len: 1.2, rate: 18, sp: 800 }); for (let i = 0; i < 4; i++) K.fx.blast(t - T0 - 0.9 - i * 0.3, hit.clone().add(V((hash(i, 1) - 0.5) * 70, (hash(i, 2) - 0.3) * 24, (hash(i, 3) - 0.5) * 70)), 20 + i * 5, 60 + i); } }
+    if (t > c('i_mato')) { const T0 = c('i_mato') + 2.5, tg = w.prey ??= w.fleet.filter(([T, p]) => p.distanceTo(team.I(T0 + 2)) < 520 && p.distanceTo(gunAt(boom)) > 200).sort((a, b) => a[1].distanceTo(team.I.rel(T0 + 0.6, 30, 0, 230)) - b[1].distanceTo(team.I.rel(T0 + 0.6, 30, 0, 230)))[0]; if (tg) { const hit = tg[1].clone().add(V(0, 12, 0)); w.preyAt = hit; shoot(K, t, team.I, () => hit, T0 + 0.9, { len: 1.2, rate: 18, sp: 800 }); for (let i = 0; i < 4; i++) K.fx.blast(t - T0 - 0.9 - i * 0.3, hit.clone().add(V((hash(i, 1) - 0.5) * 70, (hash(i, 2) - 0.3) * 24, (hash(i, 3) - 0.5) * 70)), 20 + i * 5, 60 + i); } }
     if (t > su - 2.6 && t < su) K.air(K.F.anko, tail3, t, { id: 'tail3' }); K.fx.volley(t, { rate: 8, life: 0.4, sp: 420, c: 'r', on: (u) => u > su - 2 && u < su - 0.7, from: tail3, to: (u, j) => P.rel(u + 0.2, (hash(j) - 0.5) * 12, (hash(j, 1) - 0.5) * 8, 20) }); shoot(K, t, Ub, tail3, su); K.fx.blast(t - su, tail3(su), 9, 41);
     // 二隻が後ろで爆ぜる（同士討ち）
     const g = P(gate); for (let i = 0; i < 6; i++) K.fx.blast(t - gate - 1.75 - i * 0.35, g.clone().add(V((hash(i) - 0.5) * 320, (i % 2 ? 1 : -1) * (26 + hash(i, 1) * 24), (i % 2 ? -78 : 72) + (hash(i, 2) - 0.5) * 90)), 36, i + 50);
-    const star = K.camera, sd = () => star.position.clone().add(V(420, 240, -4600)), loopC = P(lp).addScaledVector(P.fwd(lp), 10), ck = (f = null, k = 0.3) => () => K.cam.cockpit(K.ships.Z, f?.() ?? null, k), front = P.rel(gate + 1.3, 12, -3);
+    const star = K.camera, sd = () => star.position.clone().add(V(420, 240, -4600)), loopC = P(lp).addScaledVector(P.fwd(lp), 10), ck = (f = null, k = 0.3) => () => K.cam.cockpit(K.ships.Z, f?.() ?? null, k), front = P.rel(gate + 1.3, 12, -3), starCam = (f, back) => (k) => { const n = V(420, 240, -4600).normalize(), p = P(t); K.cam.at(p.clone().addScaledVector(n, -back).add(V(-7, 1.5, 0)), p.clone().addScaledVector(n, 400).add(V(26, -10, 0)), lerp(f, f * 0.9, k)); };   // ずんだもん機の後ろから、行く手の星を望遠で大きく見せる
     cuts(t, c.D, [
-      [0, ck()], [c('k_kazu') - 0.2, () => K.cam.lead(team.K, t, { side: 5, front: 16 })], [c('z_yamenai') - 0.15, () => pilotCam(K, P, t)], [c('t_shita') - 0.1, ck(() => w.big, 0.45)],
-      [dip - 0.55, () => K.cam.chase(P, t, { back: 27, up: 1, side: -9, f: 60 })], [c('i_doke') - 0.35, () => K.cam.chase(team.I, t, { back: 22, up: 4, side: 7, ahead: 90 })], [boom + 0.75, ck(sd, 0.45)],
-      [c('k_hasshin') - 0.1, () => K.cam.chase(Kb, t, { back: 23, up: 4.5, side: 4, tilt: 0.6 })], [kk + 1.3, ck(sd, 0.5)], [c('i_mato') - 0.15, () => K.cam.lead(team.I, t, { side: -5 })], [c('i_mato') + 2.1, () => { const d = (w.preyAt ?? team.I.rel(t, 0, 0, 200)).clone().sub(team.I(t)).normalize(); K.cam.at(team.I(t).addScaledVector(d, -27).add(V(4, 7, 0)), team.I(t).addScaledVector(d, 60), 52); }],
+      [0, ck()], [c('k_kazu') - 0.2, () => K.cam.lead(team.K, t, { side: 5, front: 16 })], [c('z_yamenai') - 0.15, () => pilotCam(K, P, t)], 
+      [c('k_hasshin') - 0.15, starCam(44, 30)], [c('k_hasshin') + 1.7, () => K.cam.chase(Kb, t, { back: 23, up: 4.5, side: 4, tilt: 0.6 })], [c('z_big') - 0.2, starCam(32, 44)], [c('z_big') + 2.1, () => pilotCam(K, P, t, -2.2, 34)],
+      [ty - 0.35, () => { const d = P(t).sub(gp).setY(0).normalize(), r = V(-d.z, 0, d.x); K.cam.at(gp.clone().addScaledVector(d, -74).addScaledVector(r, 50).add(V(0, 62, 0)), gp.clone().addScaledVector(d, 90).add(V(0, 14, 0)), 58); }],   // 砲塔の肩ごし。砲身がこちらの視線の先へ回りこみ、その先に小さくずんだもん機
+      [ty + 2.05, () => K.cam.cockpit(K.ships.Z, gunAt(t).add(V(0, 20, 0)), 0.95, lerp(44, 38, ss(ty + 2, sh, t)))], [sh + 1.05, () => { const d = gp.clone().sub(P(t)).normalize(); K.cam.at(P(t).addScaledVector(d, -17).add(V(0, 3.4, 0)).addScaledVector(P.fwd(t), 5), gp.clone().add(V(0, 8, 0)), 46); }], [c('z_yoke') + 2.6, () => K.cam.cockpit(K.ships.Z, gunAt(t).add(V(0, 20, 0)), 0.95, 46)],
+      [c('i_doke') - 0.2, () => K.cam.chase(Ia, t, { back: 25, up: 7, side: -5, ahead: 110, f: 56 })], [boom - 0.45, () => { const d = gp.clone().sub(P(t)).normalize(); K.cam.at(P(t).addScaledVector(d, -30).add(V(0, 7, 0)), gp.clone().add(V(0, 14, 0)), 50); }], [boom + 1.25, () => K.cam.lead(P, t, { front: 17, up: 3, side: -6, behind: 50, f: 50 })],
+      [c('i_mato') - 0.15, () => K.cam.lead(team.I, t, { side: -5 })], [c('i_mato') + 2.1, () => { const d = (w.preyAt ?? team.I.rel(t, 0, 0, 200)).clone().sub(team.I(t)).normalize(); K.cam.at(team.I(t).addScaledVector(d, -27).add(V(4, 7, 0)), team.I(t).addScaledVector(d, 60), 52); }],
       [c('t_ushiro') - 0.25, () => K.cam.lead(P, t, { front: 16, up: 3.2, side: 5, behind: 46, f: 48 })],
       [lp - 0.1, () => K.cam.at(loopC.clone().add(V(-58, 44, 14)), loopC.clone().add(V(0, 52, -10)).lerp(P(t).add(V(0, -5, 0)), 0.8), 52)], [lp + LT * 0.6, () => K.cam.chase(P, t, { back: 23, up: 5, tilt: 1, ahead: 80, f: 58 })], [le + 0.5, () => K.cam.chase(P, t, { back: 23, up: 4.5, side: 3, ahead: 100 })],
       [c('u_senaka') - 0.3, () => K.cam.lead(P, t, { front: 15, up: 3, side: -5, behind: 60, f: 50 })], [c('z_kakko') - 0.1, () => pilotCam(K, P, t, -2.4)], [c('k_kudoku') - 0.15, () => K.cam.lead(team.K, t, { side: -5, front: 15 })],
@@ -150,15 +174,16 @@ S.s01 = {
       [gate + 0.7, () => K.cam.at(front, P(Math.min(t, gate + 1.65)).lerp(g, 0.12), 58)], [gate + 1.4, () => K.cam.lead(P, t, { front: 24, up: 6, side: 7, behind: 110, f: 58 })], [c('k_tootta') - 0.05, () => K.cam.lead(team.K, t, { side: 6, front: 18, behind: 60 })], [c('z_mukae') - 0.15, () => pilotCam(K, P, t, 2.4, 36)], [c.e('z_mukae') + 0.2, (k) => K.cam.chase(P, t, { back: lerp(34, 60, k), up: 9, ahead: 200, f: 50 })],
     ]);
     starAt(K, t, starS(t, c.D)); dustAt(K, K.camera.position, 60, 0.35);
-    K.st.shake = 0.3 + 1.1 * bump(t, dip, 0.5) + 1.2 * bump(t, boom, 0.3) + 0.9 * bump(t, gate, 0.6); K.st.blur = 0.35 * bump(t, dip, 0.7) + 0.6 * bump(t, gate - 0.1, 0.7);
+    K.st.shake = 0.3 + 0.5 * ss(ty, sh, t) * (1 - ss(sh, sh + 0.2, t)) + 2.6 * bump(t, sh + 0.12, 0.28) + 0.7 * load * (t < boom ? 1 : 0) + 2.4 * bump(t, boom + 0.1, 0.4) + 0.9 * bump(t, gate, 0.6); K.st.blur = 0.6 * bump(t, gate - 0.1, 0.7);
   },
-  events: (c) => { const boom = c('i_doke') + 2.3, kk = c('k_hasshin') + 4.2, lp = c('z_chugaeri') + 0.15, le = lp + 3.1, su = c('u_senaka') + 1.9, gate = c('z_tooru') + 1.75; return [...Array.from({ length: Math.floor(gate / 1.7) }, (_, i) => [0.6 + i * 1.7, (A) => { A.laser(hash(i) - 0.5, 0.18); if (i % 2) A.explosion(0.6, 0.3, hash(i, 2) - 0.5); if (i % 3 === 0) A.passBy(hash(i, 5) - 0.5); }]), [c('z_kuguru') + 0.4, (A) => A.whoosh(1.2, 0.7)], [boom, (A) => A.explosion(1.8)], [kk, (A) => A.explosion(1.1)], [lp, (A) => A.whoosh(3.2, 0.7)], [le + 0.75, (A) => A.explosion(1.1)], [le + 1.7, (A) => A.explosion(1.1)], [su, (A) => A.explosion(1.1)], [gate - 0.9, (A) => A.whoosh(2.2, 0.9)], [gate + 1.75, (A) => A.explosion(1.8)], [gate + 2.45, (A) => A.explosion(1.6)]]; },
+  events: (c) => { const ty = c('t_yoko'), sh = c('z_yoke') + 0.75, boom = c('i_doke') + 2.3, kk = c('k_hasshin') + 4.2, lp = c('z_chugaeri') + 0.15, le = lp + 3.1, su = c('u_senaka') + 1.9, gate = c('z_tooru') + 1.75; return [...Array.from({ length: Math.floor(gate / 1.7) }, (_, i) => [0.6 + i * 1.7, (A) => { A.laser(hash(i) - 0.5, 0.18); if (i % 2) A.explosion(0.6, 0.3, hash(i, 2) - 0.5); if (i % 3 === 0) A.passBy(hash(i, 5) - 0.5); }]), [ty - 0.7, (A) => A.servo(2.45, 0.45)], [ty + 1.0, (A) => A.cannonCharge(sh - ty - 1.0, 0.5, 0.7)], [sh, (A) => { A.cannon(1, 0.4); A.passBy(-0.8); }], [sh + 0.7, (A) => { A.servo(1.1, 0.5, 0.6); A.cannonCharge(boom - sh - 0.7, 0.5, 1); }], [boom - 1.6, (A) => { for (let i = 0; i < 12; i++) setTimeout(() => A.laser(-0.2, 0.17), i * 125); }], [boom, (A) => { A.explosion(2.6, 0, 0.3); A.explosion(2, 0.22, 0.5); A.explosion(1.7, 0.6, 0.1); }], [kk, (A) => A.explosion(1.1)], [lp, (A) => A.whoosh(3.2, 0.7)], [le + 0.75, (A) => A.explosion(1.1)], [le + 1.7, (A) => A.explosion(1.1)], [su, (A) => A.explosion(1.1)], [gate - 0.9, (A) => A.whoosh(2.2, 0.9)], [gate + 1.75, (A) => A.explosion(1.8)], [gate + 2.45, (A) => A.explosion(1.6)]]; },
   engine: () => 0.8,
 };
 
 // ------------------------------------------------------------------ 2 降下
 // 前の場面の最後の画から切れ目なく続く。背面に返って機首を真下へ向け、丸い星へ飛びこみ、地表の上で引き起こす
 S.s02 = {
+  war: (t, c) => 0.8,
   music: () => [],
   DOWN: 5.7,   // 丸い星から、平らな地表に持ち替える時刻
   build(c) {
@@ -172,6 +197,9 @@ S.s02 = {
     foes.forEach(([f, T], i) => { if (t > T - 4 && t < T + 3) K.air(K.F.anko, f, t, { id: 'e' + i }); });
     K.fx.volley(t, { rate: 13, life: 1.6, sp: 400, c: 'r', on: (u) => u > 5.6, from: (u, i) => { const p = P.rel(u + 2.6, (hash(i, 1) - 0.5) * 420, 0); p.y = 4; return p; }, to: (u, i) => P.rel(u + 0.7, (hash(i, 3) - 0.5) * 70, (hash(i, 4) - 0.4) * 50) }); flakAt(K, t, P, { rate: 2.6, size: 7, box: [120, 70], seed: 40, on: (u) => u > 2.6 });
     K.fx.volley(t, { rate: 16, life: 0.9, sp: 620, c: 'r', seed: 80, on: (u) => u > 2.4 && u < 6.2, from: (u, i) => P(u + 1.7).add(V((hash(i, 1) - 0.5) * 260, (hash(i, 2) - 0.5) * 80, -40)), to: (u, i) => P(u + 0.3).add(V((hash(i, 3) - 0.5) * 60, (hash(i, 4) - 0.5) * 60, (hash(i, 5) - 0.5) * 50)) });
+    // 地表の砲。きりたんが言うとおり、高いところを飛ぶ機体を追って撃つ
+    if (t > c('k_hikui') - 1) for (let i = 0; i < 6; i++) { const T = c('k_hikui') + 2.2 + i * 0.95, s = i % 2 ? 1 : -1, p = P.rel(T, s * (50 + 16 * hash(i, 61)), 0); p.y = 20; if (t < T - 5 || t > T + 2) continue; const u = (t * 0.9 + i * 0.37) % 1, G = K.gun(p, P(t + 0.25), { s: 1, off: [s * 0.9 * (1 - ss(T - 4, T - 2, t)), 0], back: Math.max(0, 1 - u * 3) }); for (const q of G.tips) { K.fx.puff(q, 9 * (1 - u), 5, Math.max(0, 1 - u * 4), i, 0.6); K.fx.puff(q, 2.6, 5, 0.6 * u, i, 0.5); }
+      const t0 = t - u / 0.9, a = P(t0 + 0.25).add(V(s * -6, 16, 0)); if (u < 0.6) for (const q of G.tips) K.fx.bolt(q.clone().lerp(a, Math.min(1.6, u / 0.9 * 420 / q.distanceTo(a) + 0.05)), a.clone().sub(q).normalize(), 'r', 1.7); }
     K.fx.blast(t - this.DOWN + 0.05, P.rel(this.DOWN + 0.5, 10, -26), 17, 9);
     K.fx.blast(t - 2.72, P.rel(2.95, 5, 1, 26), 15, 12);   // 爆煙をくぐった先で、地表が目の前に来る
     const ck = (f, k) => () => K.cam.cockpit(K.ships.Z, f, k);
@@ -187,6 +215,7 @@ S.s02 = {
 
 // ------------------------------------------------------------------ 3 低空戦
 S.s03 = {
+  war: () => 0.9,
   music: () => [],
   build(c) {
     const D = c.D, v = VS, T1 = c('z_ikki') - 0.1, im = c('i_moratta') - 0.05, un = [c('u_nokori') + 0.75, c('u_nokori') + 1.55], tg = c('k_tsugi'), mg = c('z_magaru') - 0.1, kb = [c('t_kabuse') + 1.15, c('t_kabuse') + 2.1], dive = c('z_mizo') + 2.1, duck = c('z_hashi') + 1.15, LT = 3, out = duck + LT + 2.6, tk = [duck + LT + 0.95, duck + LT + 2.35];   // LT: 橋を回る宙返り, tk: 後ろを取って落とす一機と、きりたんが落とす最後の一機
@@ -238,6 +267,7 @@ S.s03 = {
 
 // ------------------------------------------------------------------ 4 あんこもんの編隊
 S.s04 = {
+  war: () => 0.9,
   music: (c) => [[c('k_hentai') + 2.6, 'rival', { fade: 0.4, gain: 0.8 }], [c('z_futari') - 1.2, 'crisis', { fade: 0.8, gain: 0.85 }], [c('a_nokori') - 0.6, 'rival', { fade: 0.5, at: 20, gain: 0.8 }]],
   // 出来事の時刻。画と音で同じものを使う
   when: (c) => { const u1 = c('u_tsure') + 0.95, hu = c('u_yarareta') - 0.12, m0 = c('i_hayai') - 1.05, hi = c('i_sumane') - 0.12; return { u1, hu, hu2: hu + 2.1, i1: c('i_yokumo') + 3, i2: c('i_moui') + 1.5, m0, m1: m0 + 2.1, hi, hi2: c.e('i_sumane') - 0.2, hk: c('k_hidan') - 0.5,
@@ -313,30 +343,33 @@ S.s04 = {
 
 // ------------------------------------------------------------------ 5 突入
 S.s05 = {
+  war: () => 0.9,
   music: () => [],
-  // Du: 引き起こし。一気に駆け上がり、Dt〜Da: てっぺんで勢いが尽きて浮く（ため）, Dv: 真下を向き終わる。そこから落ちる
-  when: (c) => { const Du = c('t_mieta') + 2.3; return { Du, Dt: Du + 2.45, Da: Du + 3.75, Dv: Du + 4.75 }; },
+  // Du: 「排熱口！」で引き起こし、一気に駆け上がる。Dt〜Da: てっぺんで勢いが尽きて一瞬浮く, Da: 「ここから先」で落ち始める, Dv: 真下を向き終わる, tz: 言い終わりに口へ飛びこむ
+  when: (c) => { const Du = c('t_mieta') + 0.1, Da = c('t_kangae') - 0.05; return { Du, Dt: Da - 0.65, Da, Dv: Da + 0.6, tz: c.e('z_tobikomu') - 0.05 }; },
   build(c) {
-    const W = this.when(c), { Du, Dt, Da, Dv } = W, o = { k: KS, t0: -2, t1: c.D + 4, v: (u) => VS + 210 * ss(Du + 0.2, Du + 0.9, u) - 392 * ss(Du + 1.75, Dt + 0.45, u) + 430 * ss(Dv - 0.55, Dv + 0.9, u), turns: jink(0.2, Du - 0.6, { A: 20, T: 1.7, seed: 4 }), loops: [[Du, 1.15, 84], [Dt, Dv - Dt, 186]], H: () => 34 };
-    const f = pilot(o); let tz = Dv; while (tz < Dv + 5 && f(tz).y > 0) tz += 0.01; const P = pilot({ ...o, goal: [tz, V(-6, 0, 4), 'xz'] });   // tz: 口に入る時刻
-    return { ...W, tz, P, T: wing(P, 0.36, 15, 4), B: wing(P, (u) => 0.55 + 1.1 * ss(Du, Dt, u), -8, 9), e: [wing(P, (u) => 0.75 + 1.3 * ss(Du, Dt, u), -24, 5), wing(P, (u) => 0.9 + 1.5 * ss(Du, Dt, u), 8, 15)] };
+    const W = this.when(c), { Du, Dt, Da, Dv, tz } = W, o = (A) => ({ k: KS, t0: -2, t1: c.D + 4, v: (u) => VS + 330 * ss(Du + 0.1, Du + 0.6, u) - (VS + 302) * ss(Dt - 0.75, Dt + 0.3, u) + A * Math.max(0, u - Da + 0.1), turns: jink(0.1, Du - 0.5, { A: 14, T: 1.2, seed: 4 }), loops: [[Du, 0.95, 84], [Dt - 0.1, Dv - Dt + 0.1, 186]], H: () => 34 });
+    let a = 20, b = 900; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (pilot(o(m))(tz).y > 0) a = m; else b = m; }   // 言い終わりにちょうど口へ届く加速で落ちる
+    const P = pilot({ ...o(b), goal: [tz, V(-6, 0, 4), 'xz'] });
+    return { ...W, P, T: wing(P, 0.36, 15, 4), B: wing(P, (u) => 0.55 + 0.7 * ss(Du, Dt, u), -8, 9), e: [wing(P, (u) => 0.75 + 0.9 * ss(Du, Dt, u), -24, 5), wing(P, (u) => 0.9 + 1.1 * ss(Du, Dt, u), 8, 15)] };
   },
   update(t, c, K) {
     const { Du, Dt, Da, Dv, tz, P, T, B, e } = memo(this, c, () => this.build(c)); K.vent.visible = true; K.fx.vk = 1.4;
-    K.air(K.ships.Z, P, t, { id: 'Z', thrust: 0.95 }); K.air(K.ships.T, T, t, { id: 'T', thrust: 0.95 }); K.air(K.F.boss, B, t, { id: 'boss', roll: 0.16 * Math.sin(t * 7) * ss(0.4, 0.9, Math.sin(t * 1.7)) }); hurt(K, B, t, -9); e.forEach((f, i) => K.air(K.F.anko, f, t, { id: 'g' + i }));
+    K.air(K.ships.Z, P, t, { id: 'Z', thrust: 0.95 }); K.air(K.ships.T, T, t, { id: 'T', thrust: 0.95 }); K.air(K.F.boss, B, t, { id: 'boss', roll: 0.08 * Math.sin(t * 7) * ss(0.4, 0.9, Math.sin(t * 1.7)) }); hurt(K, B, t, -9); e.forEach((f, i) => K.air(K.F.anko, f, t, { id: 'g' + i }));
     ribbon(K, P, t, Du, Dv + 0.3, { len: 4 }); ribbon(K, T, t, Du + 0.3, Dv + 0.6, { len: 4, c: [1, 0.95, 0.75], core: [1, 0.7, 0.2] });
     K.fx.volley(t, { rate: 15, life: 0.8, sp: 430, c: 'r', on: (u) => u < tz, from: (u, i) => [B, ...e][i % 3].rel(u, 0, 0, 6), to: (u, i) => P.rel(u + 0.3, (hash(i) - 0.5) * 26, (hash(i, 1) - 0.3) * 14) });
     // 高く上がったので、地表の砲台がいっせいに撃ってくる
-    K.fx.volley(t, { rate: 26, life: 1.3, sp: 480, c: 'r', seed: 60, on: (u) => u > Du + 0.7 && u < Dv + 0.8, from: (u, i) => { const p = P(Da), a = hash(i, 1) * 6.28, r = 120 + hash(i, 2) * 420; return V(p.x + Math.cos(a) * r, 5, p.z + Math.sin(a) * r); }, to: (u, i) => P(u + 0.6).add(V((hash(i, 3) - 0.5) * 90, (hash(i, 4) - 0.5) * 60, (hash(i, 5) - 0.5) * 90)) });
-    for (let i = 0; i < 9; i++) { const T0 = Du + 1.4 + i * 0.42; K.fx.blast(t - T0, P(T0 + 0.5).add(V((hash(i, 6) > 0.5 ? 1 : -1) * (34 + hash(i, 7) * 40), (hash(i, 8) - 0.5) * 50, (hash(i, 9) - 0.5) * 70)), 5, i + 120); }
+    K.fx.volley(t, { rate: 26, life: 1.3, sp: 480, c: 'r', seed: 60, on: (u) => u > Du + 0.5 && u < tz - 0.8, from: (u, i) => { const p = P(Da), a = hash(i, 1) * 6.28, r = 120 + hash(i, 2) * 420; return V(p.x + Math.cos(a) * r, Math.max(5, P(u).y - 480), p.z + Math.sin(a) * r); }, to: (u, i) => P(u + 0.6).add(V((hash(i, 3) - 0.5) * 90, (hash(i, 4) - 0.5) * 60, (hash(i, 5) - 0.5) * 90)) });
+    for (let i = 0; i < 9; i++) { const T0 = Du + 1 + i * 0.6; K.fx.blast(t - T0, P(T0 + 0.5).add(V((hash(i, 6) > 0.5 ? 1 : -1) * (34 + hash(i, 7) * 40), (hash(i, 8) - 0.5) * 50, (hash(i, 9) - 0.5) * 70)), 5, i + 120); }
     const p = P(t); K.made('t05', () => K.towers({ paths: [{ fn: P, t0: 0, t1: Dv, clear: 44 }], mats: K.WM.town, seed: 21, avoid: (x, z, w) => Math.hypot(x, z) < 230 + w }));   // 街は続いていて、排熱口のまわりだけ開けている
     const top = P(Da), foot = P(Du + 0.7).setY(0);
-    cuts(t, c.D, [[0, () => K.cam.lead(P, t, { front: 26, up: 7, side: 9, behind: 60, f: 48 })], [c('t_mieta') - 0.1, (k) => K.cam.chase(P, t, { back: 34, up: lerp(16, 24, k), side: 5, ahead: 260, f: lerp(50, 40, k), tilt: 0.2 })], [Du - 0.1, () => K.cam.at(foot.clone().add(V(-36, 36, 22)), P(t).lerp(T(t), 0.25), lerp(62, 36, ss(Du + 0.6, Du + 1.4, t)))],
-      [Du + 1.3, (k) => K.cam.at(P(t).add(V(lerp(13, 9, k), lerp(26, 17, k), lerp(17, 11, k))), P(t).add(V(0, -16, 0)), lerp(74, 60, k))], [Dt + 0.15, (k) => K.cam.at(top.clone().add(V(lerp(36, 29, k), lerp(22, 33, k), lerp(12, 5, k))), P(t).lerp(V(0, 0, 0), lerp(0.012, 0.05, k)), 58)], [Dv - 0.35, () => K.cam.chase(P, t, { back: 30, up: 8, side: 4, tilt: 1, ahead: 120, f: 66 })]]);
-    K.fog(0x0a0814, 0.0003, 0); K.lamp.position.set(0, -60, 0); K.lamp.color.set(0xff7a30); K.lamp.intensity = 1300 * (1 - ss(Da - 0.8, Dv - 0.5, t)); for (let i = 0; i < 26; i++) { const ph = (t * 0.35 + hash(i, 1)) % 1, a = hash(i, 2) * 6.28; K.fx.puff(V(Math.cos(a) * 40 * hash(i, 3), ph * 210, Math.sin(a) * 40 * hash(i, 3)), 26 + ph * 40, 2, 0.2 * (1 - ph) * ss(0, 0.1, ph) * (1 - ss(Da - 0.8, Dv - 0.5, t)), i, 0); } K.st.shake = 0.35 + 0.5 * bump(t, Du + 0.5, 0.5) + 0.6 * ss(Dv, tz, t); K.st.blur = 0.28 * (1 - ss(Du, Du + 1, t)) + 0.5 * ss(Dv - 0.4, Dv + 0.8, t); still(K, t, [Du - 0.1, Du + 1.3]); K.st.blur += 0.35 * bump(t, Du + 1.6, 0.45); K.st.black = ss(tz - 0.22, tz + 0.03, t);   // 穴の闇がそのまま画面を覆い、次の場面へ
+    cuts(t, c.D, [[0, (k) => K.cam.chase(P, t, { back: 30, up: lerp(8, 11, k), side: 4, ahead: 260, f: lerp(56, 50, k), tilt: 0.2 })], [Du + 0.2, () => K.cam.at(foot.clone().add(V(-36, 36, 22)), P(t).lerp(T(t), 0.25), lerp(62, 34, ss(Du + 0.5, Du + 1.1, t)))],
+      [Du + 1.1, (k) => K.cam.at(P(t).add(V(lerp(13, 9, k), lerp(26, 17, k), lerp(17, 11, k))), P(t).add(V(0, -16, 0)), lerp(76, 60, k))], [Dt - 0.1, (k) => K.cam.at(top.clone().add(V(lerp(34, 28, k), lerp(20, 32, k), lerp(12, 5, k))), P(t).lerp(V(0, 0, 0), lerp(0.012, 0.05, k)), 58)], [Dv - 0.25, () => K.cam.chase(P, t, { back: 30, up: 8, side: 4, tilt: 1, ahead: 120, f: 66 })],
+      [c('z_tobikomu') - 0.1, () => K.cam.cockpit(K.ships.Z, V(0, -40, 0), 0.5)], [c('z_tobikomu') + 1, () => K.cam.chase(P, t, { back: 24, up: 6, side: -3, tilt: 1, ahead: 120, f: 78 })]]);
+    K.fog(0x0a0814, 0.0003, 0); K.lamp.position.set(0, -60, 0); K.lamp.color.set(0xff7a30); K.lamp.intensity = 1300 * (1 - 0.5 * ss(Da - 0.8, Dv, t)); for (let i = 0; i < 26; i++) { const ph = (t * 0.35 + hash(i, 1)) % 1, a = hash(i, 2) * 6.28; K.fx.puff(V(Math.cos(a) * 40 * hash(i, 3), ph * 210, Math.sin(a) * 40 * hash(i, 3)), 26 + ph * 40, 2, 0.2 * (1 - ph) * ss(0, 0.1, ph) * (1 - 0.5 * ss(Da - 0.8, Dv, t)), i, 0); } K.st.shake = 0.35 + 0.5 * bump(t, Du + 0.5, 0.5) + 0.6 * ss(Dv, tz, t); K.st.blur = 0.28 * (1 - ss(Du, Du + 1, t)) + 0.5 * ss(Dv - 0.4, Dv + 0.8, t); still(K, t, [Du + 0.2, Du + 1.1]); K.st.blur += 0.35 * bump(t, Du + 1.3, 0.4); K.st.black = ss(tz - 0.22, tz + 0.03, t);   // 穴の闇がそのまま画面を覆い、次の場面へ
   },
-  events: (c) => { const { Du, Dv } = S.s05.when(c); return [...[1, 2, 2.8, 3.9, 5].map((d) => [d, (A) => { A.laser(hash(d) - 0.5, 0.2); A.passBy(hash(d, 1) - 0.5); }]), [Du, (A) => A.whoosh(2.6, 1)], ...Array.from({ length: 9 }, (_, i) => [Du + 1.4 + i * 0.42, (A) => A.explosion(0.6, 0.1, hash(i, 6) - 0.5)]), [Du + 1.9, (A) => { A.musicScene(0.3, 0.5); A.whoosh(0.9, 0.5, false); }], [Dv - 0.45, (A) => { A.musicScene(1, 0.15); A.whoosh(3, 1, false); A.explosion(0.9); }]]; },
-  engine: (t, c) => { const { Du, Dt, Dv } = S.s05.when(c); return 0.9 - 0.8 * ss(Du + 1.7, Dt, t) * (1 - ss(Dv - 0.6, Dv - 0.3, t)); },   // てっぺんで、音楽も噴射も一度引く
+  events: (c) => { const { Du, Dt, Da } = S.s05.when(c); return [...[1, 2, 2.8, 3.9, 5].map((d) => [d, (A) => { A.laser(hash(d) - 0.5, 0.2); A.passBy(hash(d, 1) - 0.5); }]), [Du, (A) => A.whoosh(2.6, 1)], ...Array.from({ length: 9 }, (_, i) => [Du + 1 + i * 0.6, (A) => A.explosion(0.6, 0.1, hash(i, 6) - 0.5)]), [Dt - 0.35, (A) => { A.musicScene(0.3, 0.3); A.whoosh(0.6, 0.5, false); }], [Da - 0.05, (A) => { A.musicScene(1, 0.12); A.whoosh(4.2, 1, false); A.cannon(0.6); }]]; },
+  engine: (t, c) => { const { Dt, Da } = S.s05.when(c); return 0.9 - 0.8 * ss(Dt - 0.4, Dt, t) * (1 - ss(Da - 0.1, Da + 0.15, t)); },   // てっぺんで、音楽も噴射も一度引く
 };
 
 // ------------------------------------------------------------------ 6 配管の森
@@ -351,7 +384,7 @@ S.s06 = {
     const T0 = wing(P, 0.2, (u) => -13 * (1 - 0.95 * bump(u, s1 + 0.2, 0.9)), (u) => 5 * (1 - bump(u, s1 + 0.2, 0.9))), Tp = join(T0, ty, pilot({ t0: ty - 0.5, t1: hit + 12, v: (u) => lerp(V6, 118, ss(ty, ty + 0.8, u)), hdg: P.psi(ty) * 57.3, loops: [[ty, 1.75, 180], [hit + 0.35, 1.8, -88]], goal: [ty, T0(ty)] }));
     const limp = this.limp, F = P.fwd(ty), m = Tp(hit), M = rig((u) => m.clone().addScaledVector(F, 85 * (u - hit) - 40).add(V(3, -2 - 9 * Math.max(0, u - hit) ** 2, 0))), r0 = P.right(ty), jerk = (u) => ease((u - ty - 0.75) / 0.45) * (1 - ease((u - ty - 1.3) / 0.9)),
       // あんこもん機は、傷ついたまま追ってくる。よけようと跳ねかけて、途中で力が抜ける
-      B0 = blend(wing(P, (u) => 0.8 + 0.5 * ss(c('t_you'), ty, u), weave(151, 9, 2.1), (u) => 7 + weave(152, 4, 2.3)(u) - 5 * limp(u)), M, ty - 1.1, hit + 0.35), B = rig((u) => B0(u).addScaledVector(r0, 15 * jerk(u)).add(V(0, 11 * jerk(u) - 5 * bump(u, ty + 1.75, 0.3), 0)));
+      B0 = blend(wing(P, (u) => 0.8 + 0.5 * ss(c('t_you'), ty, u), weave(151, 4.5, 2.1), (u) => 7 + weave(152, 2, 2.3)(u) - 2.5 * limp(u)), M, ty - 1.1, hit + 0.35), B = rig((u) => B0(u).addScaledVector(r0, 15 * jerk(u)).add(V(0, 11 * jerk(u) - 5 * bump(u, ty + 1.75, 0.3), 0)));
     const e0 = wing(P, 1.15, (u) => 11 + weave(153, 4, 2)(u) - 14 * ss(nv, nv + 1, u), 9), tc = rv + 1.15 * k, c1 = tc + (ends[1].m - 15) / V6, Fr = ends[1].d, e = [join(e0, tc, rig((u) => e0(tc).addScaledVector(Fr, V6 * (u - tc)))), wing(P, 1.4, (u) => -9 - 11 * ss(s1 + 0.3, s1 + 1.3, u), 6)], ed = [c1, s1 + 1.4 * k + 0.1];
     const hq = m.clone().lerp(B(hit), 0.5), hcam = hq.clone().addScaledVector(r0, 46).addScaledVector(F, 6).add(V(0, 10, 0)), open = [{ fn: (u) => hcam.clone().lerp(hq, u), t0: 0, t1: 1, clear: 11 }, { fn: B, t0: hit, t1: hit + 4, clear: 25 }];   // open: 相打ちを撮る場所をふさがない
     return { ...W, P, Tp, T0, B, e, ed, F, ends, hq, hcam, open };
@@ -362,7 +395,7 @@ S.s06 = {
     K.fx.vk = 1.35; const { P, F, Tp, B, e, ed, s1, s2, ty, hit, nv, rv, ends, hq, hcam, open } = memo(this, c, () => this.build(c)), swing = (l) => bite(t, nv + l, -1) + bite(t, rv + l, 1), knife = (l, at) => Math.PI / 2 * ss(at + l - 0.75, at + l - 0.3, t) * (1 - ss(at + l + 0.35, at + l + 0.9, t));
     const W = K.made('w06', () => new K.Works({ paths: [{ fn: P, t0: -0.6, t1: c.D + 1.5, clear: 15 }, { fn: Tp, t0: ty, t1: hit + 6, clear: 14 }, { fn: B, t0: 1, t1: hit + 3, clear: 7 }, { fn: e[1], t0: 1, t1: ed[1] - 0.1, clear: 6 }, { fn: e[0], t0: 1, t1: ed[0], clear: 6 }, clearCam(P, ends[1]), ...open], mats: K.WM.cool, seed: 4, slots: [{ t: s1, gap: 13, w: 30, d: 24 }, { t: s2, gap: 8, w: 70, d: 30 }], ends })); W.show(t, { back: 3, front: 5 }); if (t > ty - 0.5) K.made('w06b', () => new K.Works({ paths: [{ fn: Tp, t0: ty + 0.7, t1: hit + 6, clear: 15 }, { fn: P, t0: ty - 2, t1: c.D + 1.5, clear: 16 }, { fn: B, t0: ty - 1, t1: hit + 4, clear: 9 }, ...open], mats: K.WM.cool, seed: 8, dens: 0.8, kind: (u) => (u > hit + 1 ? 'shaft' : 'pipes') })).show(t, { back: 4, front: 5 });
     K.air(K.ships.Z, P, t, { id: 'Z', roll: knife(0, s1) + knife(0, s2) + swing(0), thrust: 0.85, wings: 1 - 0.8 * ss(s2 - 1.6, s2 - 0.8, t) }); if (t < c.e('t_kocchi') + 0.6) K.air(K.ships.T, Tp, t, { id: 'T', roll: knife(0.14, s1) + swing(0.14), thrust: t > hit ? 0.3 : 0.85 });
-    if (t < hit + 5) K.air(K.F.boss, B, t, { id: 'boss', roll: t > hit ? (t - hit) * 2.4 : 0.5 * this.limp(t) * Math.sin(t * 13) - 1.9 * ease((t - ty - 0.7) / 0.5) * (1 - ease((t - ty - 1.25) / 0.7)) + 0.3 * Math.sin(t * 17) * ss(ty + 1.2, ty + 1.5, t) }); if (t < hit) hurt(K, B, t, -9, 1.2); e.forEach((f, i) => { if (t < ed[i]) K.air(K.F.anko, f, t, { id: 'g' + i }); K.fx.blast(t - ed[i], f(ed[i]), 11, i + 3); });
+    if (t < hit + 5) K.air(K.F.boss, B, t, { id: 'boss', roll: t > hit ? (t - hit) * 2.4 : 0.25 * this.limp(t) * Math.sin(t * 13) - 1.9 * ease((t - ty - 0.7) / 0.5) * (1 - ease((t - ty - 1.25) / 0.7)) + 0.15 * Math.sin(t * 17) * ss(ty + 1.2, ty + 1.5, t) }); if (t < hit) hurt(K, B, t, -9, 1.2); e.forEach((f, i) => { if (t < ed[i]) K.air(K.F.anko, f, t, { id: 'g' + i }); K.fx.blast(t - ed[i], f(ed[i]), 11, i + 3); });
     if (t > hit) { K.fx.smoke(Tp, t, hit, { w: [0.7, 5] }); K.fx.trail(Tp, t, { n: Math.min(40, Math.ceil((t - hit) / 0.025)), dt: 0.025, fire: 0, drift: V() }); if (t < hit + 5) { K.fx.smoke(B, t, hit, { w: [1.2, 8] }); K.fx.trail(B, t, { n: Math.min(40, Math.ceil((t - hit) / 0.025)), dt: 0.025, fire: 0, drift: V(), size: 2.4 }); for (let i = 0; i < 14; i++) { const a = ((t - hit) * 1.4 + i / 14) % 1; K.fx.puff(B(t).add(V(hash(i) * 8 - 4, 2 - a * 12, hash(i, 1) * 8 + a * 10)), 1 + a, 1, 0.9 * (1 - a), i, 0); } } }
     if (t > ty && t < hit + 1.5) ribbon(K, Tp, t, ty, ty + 1.75, { len: 2.4, c: [1, 0.95, 0.75], core: [1, 0.7, 0.2] }); for (let i = 0; i < 3; i++) K.fx.blast(t - ty - 1.05 - i * 0.22, B(ty + 1.05 + i * 0.22).add(V(4, 1, 0)), 0.9, 80 + i); for (let i = 0; i < 3; i++) K.fx.blast(t - ed[0] - i * 0.1, e[0](ed[0]).add(V(0, i * 9 - 8, 0)), 13, 90 + i);
     K.fx.blast(t - hit, B(hit), 9, 13); K.fx.blast(t - hit - 0.22, Tp(hit + 0.22), 7, 14);

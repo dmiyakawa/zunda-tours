@@ -224,11 +224,24 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
     if (noise > 0) { for (let i = 0; i < 26; i++) if (hash(i, Math.floor(t * 18)) < noise) { const y = Math.floor(hash(i, Math.floor(t * 18) + 5) * H), h = 6 + hash(i, 9) * 40; g.drawImage(adC, 0, y, W, h, (hash(i, Math.floor(t * 20)) - 0.5) * 300 * noise, y, W, h); } g.globalAlpha = noise * 0.75; g.fillStyle = '#120818'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; for (let i = 0; i < 500 * noise; i++) { g.fillStyle = hash(i, Math.floor(t * 24)) > 0.5 ? '#fff' : '#555'; g.fillRect(hash(i, Math.floor(t * 24) + 1) * W, hash(i, Math.floor(t * 24) + 2) * H, 14, 3); } }
     adT.needsUpdate = true;
   };
-  // 砲台衛星
-  const satG = mergeGeometries([new THREE.CylinderGeometry(7, 7, 10, 10).toNonIndexed(), new THREE.BoxGeometry(44, 1, 12).toNonIndexed(), new THREE.CylinderGeometry(1, 1, 22, 8).rotateX(Math.PI / 2).translate(0, 0, 14).toNonIndexed(), new THREE.SphereGeometry(6, 12, 8).translate(0, 6, 0).toNonIndexed()]);
-  const sats = reg(new THREE.InstancedMesh(satG, mat({ color: 0x7a4a48, metalness: 0.5, roughness: 0.5 }), 20)); sats.frustumCulled = false; const rocks = reg(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), surf(0.3, 0.3), 220)); rocks.frustumCulled = false; rocks.castShadow = true;
+  // 砲台: 台座（円盤）・砲塔（左右に回る）・三連の砲身（上下に向き、撃つと後ろへ下がる）。+z が前
+  const gunG = (() => { const cy = (r0, r1, h, n = 20) => new THREE.CylinderGeometry(r0, r1, h, n).toNonIndexed(), bx = (x, y, z) => new THREE.BoxGeometry(x, y, z).toNonIndexed(), al = (g) => g.rotateX(Math.PI / 2);   // al: 軸を z へ
+    const wedge = (w, h, d, f) => { const g = bx(w, h, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * 0.74); if (p.getZ(i) > 0) p.setZ(i, p.getZ(i) * f); } g.computeVertexNormals(); return g; };   // 前へ傾いた装甲
+    const base = { a: [cy(27, 30, 7, 10), cy(17, 27, 12, 10).translate(0, -9, 0), cy(5, 9, 34, 10).translate(0, -30, 0)], b: [cy(20, 22, 4, 28).translate(0, 5, 0)], c: [new THREE.TorusGeometry(28.6, 0.45, 6, 60).rotateX(Math.PI / 2).toNonIndexed(), new THREE.TorusGeometry(20.6, 0.3, 6, 60).rotateX(Math.PI / 2).translate(0, 7.1, 0).toNonIndexed()] };
+    for (let i = 0; i < 5; i++) base.a.push(bx(5, 5, 26).translate(0, -3, 36).rotateY(i * 1.2566 + 0.6)); for (let i = 0; i < 10; i++) base.b.push(bx(5, 9, 6).translate(0, 1, 28).rotateY(i * 0.6283));
+    const head = { a: [wedge(35, 14, 32, 0.45).translate(0, 14, -3), bx(24, 9, 12).translate(0, 13, -23)], b: [bx(39, 5, 26).translate(0, 9.5, -5), bx(7, 5, 13).translate(-13, 22.5, -8), cy(2.6, 3, 5, 12).translate(9, 23, -10), bx(1, 15, 1).translate(9, 32, -10), bx(11, 1.4, 1.4).translate(9, 34, -10)], c: [bx(4.6, 1.2, 0.5).translate(-13, 23, -1.3), bx(26.5, 0.5, 0.6).translate(0, 20.6, 4.2)] };
+    const brl = { a: [], b: [], c: [] }; for (const x of [-9.2, 0, 9.2]) { const at = (g, z) => g.translate(x, 0, z); brl.a.push(at(bx(7.6, 7.6, 13), 3), at(al(cy(3.4, 2.7, 26)), 21), at(al(cy(2.3, 2.3, 26)), 44)); brl.b.push(at(al(cy(3.5, 3.5, 3)), 34), at(al(cy(3, 3, 1.6)), 41), at(al(cy(3, 3, 1.6)), 45), at(al(cy(3, 3, 1.6)), 49));
+      brl.b.push(at(al(new THREE.CylinderGeometry(3.7, 3.4, 8, 20, 1, true).toNonIndexed()), 58), at(new THREE.RingGeometry(2.35, 3.7, 24).toNonIndexed(), 62)); brl.c.push(at(new THREE.CircleGeometry(2.4, 20).toNonIndexed(), 57.5), at(al(cy(2.9, 2.9, 0.7)), 37)); }   // 砲口は筒になっていて、奥が光る
+    return { base, head, brl }; })();
+  const gunM = { a: mat({ color: 0x54505e, metalness: 0.55, roughness: 0.48, map: rep(aT, 1, 1) }), b: mat({ color: 0x24222c, metalness: 0.7, roughness: 0.38 }), c: glow(0xff3a86, 2.2) }, GN = 24;
+  const gunI = Object.fromEntries(Object.entries(gunG).map(([k, o]) => [k, Object.entries(o).map(([m, gs]) => { const q = reg(new THREE.InstancedMesh(mergeGeometries(gs), gunM[m], GN)); q.frustumCulled = false; q.castShadow = q.receiveShadow = m !== 'c'; return q; })]));
+  const rocks = reg(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), surf(0.3, 0.3), 220)); rocks.frustumCulled = false; rocks.castShadow = true;
   const inst = (im) => { let n = 0; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(); return { reset() { n = 0; }, end() { im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; }, put(p, e, s = 1) { if (n < im.instanceMatrix.count) im.setMatrixAt(n++, M.compose(p, e ? (e.isQuaternion ? e : Q.setFromEuler(e)) : Q.identity(), s.isVector3 ? s : V(s, s, s))); } }; };
-  Object.assign(F, { sat: inst(sats), rock: inst(rocks), bit: inst(bits) });
+  const all = (l) => { const x = l.map(inst); return { reset() { x.forEach((q) => q.reset()); }, end() { x.forEach((q) => q.end()); }, put(...a) { x.forEach((q) => q.put(...a)); } }; };
+  Object.assign(F, { gunBase: all(gunI.base), gunHead: all(gunI.head), gunBrl: all(gunI.brl), rock: inst(rocks), bit: inst(bits) });
+  // 砲台を置く。aim: 狙う場所, s: 大きさ, up: 台座の傾き（Quaternion）, back: 砲身の後退 0..1, off: 狙いからそれている角度 [横, 縦]。返すのは砲口の場所と向き
+  const gun = (p, aim, { s = 1, up = null, back = 0, off = [0, 0] } = {}) => { const b = up ?? new THREE.Quaternion(), d = aim.clone().sub(p).applyQuaternion(b.clone().invert()), q1 = b.clone().multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(d.x, d.z) + off[0])), piv = V(0, 13.5, 10).multiplyScalar(s).applyQuaternion(q1).add(p), pit = Math.asin(clamp(d.normalize().y, -0.5, 0.9)) + off[1], q2 = q1.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -pit)), f = V(0, 0, 1).applyQuaternion(q2);
+    F.gunBase.put(p, b, s); F.gunHead.put(p, q1, s); F.gunBrl.put(piv.clone().addScaledVector(f, -9 * s * back), q2, s); return { f, q: q2, piv, tips: [-9.2, 0, 9.2].map((x) => V(x, 0, 62).multiplyScalar(s).applyQuaternion(q2).add(piv)) }; };
 
   // ---- 弾・爆発・煙（そのコマの分だけ積む）
   const boltG = new THREE.CapsuleGeometry(0.09, 5, 4, 8).rotateX(Math.PI / 2), COL = { g: new THREE.Color(1, 3.4, 0.8), r: new THREE.Color(4.6, 0.42, 1.5), p: new THREE.Color(2.4, 0.8, 4.4) };
@@ -321,7 +334,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
   const lights = (sun = 4, amb = 0.75, env = 1) => { for (const l of csm.lights) l.intensity = sun; hemi.intensity = amb; scene.environmentIntensity = env; };
   const fog = (col, d, hz = 0) => { scene.fog.color.set(col); scene.fog.density = d; sky.material.uniforms.haze.value.set(col); sky.material.uniforms.hz.value = hz; };
   const kit = {
-    THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, globe, VR: R, doors, surface, field, made, eject, nav, Works, towers, WM, air, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
+    THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, globe, VR: R, doors, surface, field, made, eject, nav, Works, towers, WM, air, gun, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
     begin() { for (const o of actors) o.visible = false; for (const f of Object.values(F)) f.reset(); nb = np = nw = 0; fx.vk = 1; inCock = null; Object.assign(st, { blur: 0, shake: 0, flash: 0, red: 0, black: 0, white: 0 }); lamp.intensity = 0; lights(); fog(0, 0, 0); crack.material.uniforms.k.value = 0; camera.near = 0.3; camera.far = 9000;
       for (const s of Object.values(ships)) { for (const n of ['canopy', 'roof', 'pilot_head']) s.parts[n].visible = true; s.parts.hud.visible = false; } },
     end(t) {
