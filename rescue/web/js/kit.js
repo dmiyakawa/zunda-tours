@@ -78,7 +78,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
 
   // ---- 素材
   const L = new GLTFLoader(), G = 'assets/gen/';
-  const [gf, gt, gMochi, gYokan, gAnko, gBat, gKob, gTour] = await Promise.all(['models/zundafighter', 'models/trench', 'models/anmochi', 'models/yokan', 'prev/ankofighter', 'prev/battleship', 'prev/kobako', 'prev/zundago'].map((n) => retry(() => L.loadAsync(`${G}${n}.glb`))));
+  const [gf, gt, gMochi, gCruiser, gAnko, gBat, gKob, gTour] = await Promise.all(['models/zundafighter', 'models/trench', 'models/anmochi', 'models/cruiser', 'prev/ankofighter', 'prev/battleship', 'prev/kobako', 'prev/zundago'].map((n) => retry(() => L.loadAsync(`${G}${n}.glb`))));
   const faces = {}; await Promise.all(['metan_smile', 'metan_normal', 'metan_smile_open'].map(async (n) => { const t = await retry(() => new THREE.TextureLoader().loadAsync(`${G}tachie/${n}.webp`)); t.colorSpace = THREE.SRGBColorSpace; faces[n] = t; }));
   const mat = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.2, ...o }); csm.setupMaterial(m); return m; };
   const glow = (c, k = 1, o = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...o });
@@ -122,7 +122,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
       put(p, q, k = 1) { if (n >= max) return; M.compose(p, q ?? new THREE.Quaternion(), V(k, k, k)).multiply(S); for (const im of ims) im.setMatrixAt(n, M); n++; } };
   }
   const F = {
-    anko: flock(gMochi, 64, { scale: 0.92, two: true }), yokan: flock(gYokan, 40), patrol: flock(gAnko, 8, { scale: 0.62, recolor: { anko: 0x8a8f98, anko_dark: 0x4a4e56, cream: 0xc8ccd0, gold: 0x9a9a9a } }),
+    anko: flock(gMochi, 64, { scale: 0.92, two: true }), cruiser: flock(gCruiser, 40), patrol: flock(gAnko, 8, { scale: 0.62, recolor: { anko: 0x8a8f98, anko_dark: 0x4a4e56, cream: 0xc8ccd0, gold: 0x9a9a9a } }),
     boss: flock(gAnko, 1, { scale: 1.3, trim: true, recolor: { anko: 0x17111f, anko_dark: 0x08060c, cream: 0x1c1424, gold: 0xe01830, engine_core: 0xff2468 } }),
     bat: flock(gBat, 8, { scale: 0.35 }), kobako: flock(gKob, 1), tour: flock(gTour, 1, { scale: 0.8, recolor: { green: 0xe0709c, glow_green: 0xffa8c8, hull: 0xf4e8ee } }),
   };
@@ -145,9 +145,10 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
   // 表面を出す。溝は trenchX があるときだけ、その位置に z 方向へ通す（trenchZ: 橋の位置をそろえるずれ）
   const surface = ({ dens = 0.0024, tx = null, tz = 0, near = true } = {}) => { const c = camera.position, d = camera.getWorldDirection(V()); d.y = 0; d.normalize(); ground.visible = true; const cut = tx !== null, gx = cut ? tx : Math.round(c.x / 1040) * 1040, gz = Math.round(c.z / 1040) * 1040; ground.position.set(gx, 0, gz); gFull.visible = !cut; for (const g of gCut) g.visible = cut; if (cut) { gCut[2].position.z = c.z - gz - 2900; gCut[3].position.z = c.z - gz + 2420; }
     if (cut) { trench.group.visible = true; trench.update(-(c.z - tz)); trench.group.position.z += c.z; trench.group.position.x = tx; } if (near) field.update(c, d, cut ? tx : 0, cut ? ((tz % 40) + 40) % 40 : 0, cut); fog(0x0a0814, dens * 0.3, 0); };
-  // 降りていくときの、丸い地表。高さ h（実寸）から見える形を、カメラのそばに縮めて置く。近づくと平らな地表とぴったり重なる
-  const globe = reg(new THREE.Mesh(new THREE.SphereGeometry(1, 192, 128), farTile(mat({ map: sT, emissiveMap: sE, emissive: 0xffffff, emissiveIntensity: 2 }), true))), GR = 9000;
-  globe.show = (h) => { const k = Math.min(1, 5200 / (h + 3000)), c = camera.position, u = globe.material.userData.far; globe.visible = true; globe.scale.setScalar(GR * k); globe.position.set(c.x, c.y - (GR + h) * k, c.z); u.dk.value = k; u.uk.value = GR / 1040; u.off.value.set(c.x / 1040 % 1, -c.z / 1040 % 1); };
+  // 降りていくときの、丸い地表。高さ h（実寸）から見える形を、カメラのそばに縮めて置く。dir: 星の中心の向き, a: 見かけの半径（ラジアン）。
+  // 半径は h と a から逆算するので、遠くの星と同じ向き・大きさから始めて、平らな地表（真下・ほぼ 90 度）まで一続きに変えられる
+  const globe = reg(new THREE.Mesh(new THREE.SphereGeometry(1, 384, 256), farTile(mat({ map: sT, emissiveMap: sE, emissive: 0xffffff, emissiveIntensity: 2 }), true)));
+  globe.show = (h, dir, a) => { const sn = Math.sin(a), R = h * sn / (1 - sn), k = Math.min(1, 6200 / (Math.sqrt(2 * R * h + h * h) + 800)), c = camera.position, u = globe.material.userData.far; globe.visible = true; globe.scale.setScalar(R * k); globe.position.copy(c).addScaledVector(dir, (R + h) * k); globe.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().negate()); u.dk.value = k; u.uk.value = R / 1040; u.off.value.set(c.x / 1040 % 1, -c.z / 1040 % 1); };
   // あんこスターの遠景
   const star = reg(new THREE.Group());
   const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), mat({ map: rep(sT, 3, 2), emissiveMap: rep(sE, 3, 2), emissive: 0xffffff, emissiveIntensity: 3.4 })); star.add(ball);
@@ -334,7 +335,7 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
   const lights = (sun = 4, amb = 0.75, env = 1) => { for (const l of csm.lights) l.intensity = sun; hemi.intensity = amb; scene.environmentIntensity = env; };
   const fog = (col, d, hz = 0) => { scene.fog.color.set(col); scene.fog.density = d; sky.material.uniforms.haze.value.set(col); sky.material.uniforms.hz.value = hz; };
   const kit = {
-    THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, globe, VR: R, doors, surface, field, made, eject, nav, Works, towers, WM, air, gun, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
+    THREE, renderer, scene, camera, csm, ships, F, fx, cam, place, fly, heading, trench, ground, star, crack, planet, vent, globe, VR: R, doors, surface, field, made, eject, nav, Works, towers, metal: (c) => mat({ color: c, roughness: 0.55, metalness: 0.35 }), lit: glow, WM, air, gun, log, attitude, core, CR, shell, shMat, ghost, ad, lamp, st, look, lights, fog, SUN,
     begin() { for (const o of actors) o.visible = false; for (const f of Object.values(F)) f.reset(); nb = np = nw = 0; fx.vk = 1; inCock = null; Object.assign(st, { blur: 0, shake: 0, flash: 0, red: 0, black: 0, white: 0 }); lamp.intensity = 0; lights(); fog(0, 0, 0); crack.material.uniforms.k.value = 0; camera.near = 0.3; camera.far = 9000;
       for (const s of Object.values(ships)) { for (const n of ['canopy', 'roof', 'pilot_head']) s.parts[n].visible = true; s.parts.hud.visible = false; } },
     end(t) {

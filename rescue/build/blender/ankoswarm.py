@@ -2,7 +2,7 @@
 
 blender -b --factory-startup -P build/blender/ankoswarm.py
 anmochi.glb: あんファイター。白い餅に餡をかぶせた丸い胴に、左右の大きな板翼
-yokan.glb:   羊羹のような長い箱の巡洋艦（遠景用。軽い）
+cruiser.glb: 艦隊を埋める巡洋艦（近くも通る）
 """
 import math
 import random
@@ -102,31 +102,97 @@ def fighter():
 
 
 def cruiser():
+    """艦隊を埋める巡洋艦。刃のような艦首、段になった艦橋、三連砲、太い機関部。全長約 340 m。近くも通るので、装甲板と窓で大きさを出す"""
     K.reset()
     M = mats()
-    b = lambda n, s, p, m, bv=0.6, **k: K.box(n, s, p, M[m], bevel=bv, seg=1, **k)
-    b("slab", (46, 300, 26), (0, 0, 0), "anko", 2.0)
-    b("slab2", (38, 190, 14), (0, -34, 19), "anko", 1.5)
-    b("tray", (54, 312, 5), (0, 0, -15), "gold", 1.0)                 # 羊羹の舟
-    b("cutA", (47, 2.4, 27), (0, 72, 0), "frame", 0.3)
-    b("cutB", (47, 2.4, 27), (0, 104, 0), "frame", 0.3)
-    b("bridge", (30, 22, 22), (0, -84, 36), "mochi", 2.5)
-    b("bridge2", (16, 14, 14), (0, -84, 53), "frame", 1.5)
-    b("bridgewin", (31, 14, 2.2), (0, -80, 41), "glow_pink", 0.2)
-    b("mast", (1.6, 1.6, 40), (0, -92, 78), "steel", 0.2)
+    M["anko"] = K.mat("hull", (0.050, 0.014, 0.026), 0.45, 0.42)
+    M["plate"] = K.mat("plate", (0.095, 0.026, 0.044), 0.5, 0.36)
+    M["dark"] = K.mat("dark", (0.020, 0.016, 0.026), 0.6, 0.5)
+    M["warm"] = K.mat("glow_warm", (1, 0.55, 0.22), 0, 1, (1, 0.55, 0.22))
+    b = lambda n, s, p, m, **k: K.box(n, s, p, M[m], bevel=0, **k)
+    # 船体: 六角の断面を並べる。上の面・張り出した稜線・細い船底
+    Y = [-150, -118, -60, 0, 55, 105, 145, 172]
+    T = {"wt": [15, 17, 16, 14, 11, 7.5, 3.5, 0.6], "zt": [14, 15, 14, 12, 10, 7, 3.5, 0.5], "wc": [25, 29, 29, 27, 23, 17, 9, 1.4],
+         "zb": [-16, -19, -21, -20, -17, -12, -7, -2.5], "wb": [9, 11, 11, 10, 8, 5.5, 3, 0.5]}
+    at = lambda k, y: float(K.np.interp(y, Y, T[k]))
+    ring = lambda y: [(-at("wt", y), y, at("zt", y)), (at("wt", y), y, at("zt", y)), (at("wc", y), y, -1), (at("wb", y), y, at("zb", y)), (-at("wb", y), y, at("zb", y)), (-at("wc", y), y, -1)]
+    K.fix_normals(K.grid("hull", [ring(y) for y in Y], M["anko"], sharp=12, cap0=True, cap1=True))
+    for sx in (-1, 1):                                               # 稜線の帯と、その下の暗い溝に並ぶ窓
+        for i in range(len(Y) - 2):
+            y0, y1 = Y[i], Y[i + 1]
+            x0, x1 = at("wc", y0), at("wc", y1)
+            ln, an = math.hypot(y1 - y0, x1 - x0), math.atan2(x0 - x1, y1 - y0)
+            b("belt", (2.4, ln, 3.2), (sx * (x0 + x1) / 2, (y0 + y1) / 2, -1), "dark", rot=(0, 0, sx * an))
+            b("trim", (0.7, ln, 0.5), (sx * ((x0 + x1) / 2 + 1.1), (y0 + y1) / 2, 1.1), "gold", rot=(0, 0, sx * an))
+        for k in range(64):
+            y = rnd.uniform(-140, 120)
+            b("win", (0.5, rnd.choice((0.9, 0.9, 2.2)), 0.7), (sx * (at("wc", y) + 1.15), y, -1 + rnd.choice((-0.8, 0.5))), "warm" if rnd.random() < 0.75 else "glow_pink")
+        # 装甲板: 上の斜面と下の斜面へ、向きをそろえて貼る
+        for lo in (False, True):
+            for k in range(58):
+                y, t, l = rnd.uniform(-140, 128), rnd.uniform(0.16, 0.86), rnd.uniform(7, 24)
+                xa, za, xb, zb = (at("wc", y), -1, at("wb", y), at("zb", y)) if lo else (at("wt", y), at("zt", y), at("wc", y), -1)
+                w = math.hypot(xb - xa, zb - za)
+                b("arm", (rnd.uniform(0.14, 0.34) * w, l, rnd.uniform(0.7, 1.8)), (sx * (xa + (xb - xa) * t), y, za + (zb - za) * t), rnd.choice(("plate", "plate", "anko", "dark")), rot=(0, sx * math.atan2(za - zb, xb - xa) if not lo else sx * math.atan2(za - zb, xb - xa), 0))
+        # 舷側の張り出しと副砲
+        for y in (-84, -36, 12, 56):
+            x = at("wc", y)
+            b("spon", (9, 17, 7), (sx * (x + 1), y, 3.5), "plate", taper=(0.7, 0.7))
+            for d in (-1.3, 1.3):
+                K.tube("sgun", [(0, 0.55), (15, 0.42)], (sx * (x + 3) + d, y + 4, 5.5), M["steel"], 6)
+        # 機関部の張り出しと、斜めの大きな尾翼
+        b("pod", (17, 60, 21), (sx * 27, -138, -1), "anko", taper=(0.72, 0.9))
+        b("podb", (17.8, 5, 22), (sx * 27, -122, -1), "gold", taper=(0.72, 0.9))
+        b("podc", (18, 9, 22), (sx * 27, -152, -1), "dark", taper=(0.76, 0.95))
+        for z, l in ((1, 46), (-1, 30)):
+            b("fin", (2.2, 34, l), (sx * (30 + l * 0.28), -146, z * (8 + l * 0.38)), "anko", rot=(-0.38 * z, sx * z * 0.62, 0))
+            b("finl", (0.8, 2, l * 0.9), (sx * (31 + l * 0.28), -164 + (0 if z > 0 else 3), z * (8 + l * 0.38)), "glow_pink", rot=(-0.38 * z, sx * z * 0.62, 0))
+    # 噴射口
+    for x, z, r in ((-27, -1, 9), (27, -1, 9), (-9, 3, 7), (9, 3, 7), (0, -11, 6)):
+        K.tube("noz", [(-150, r * 0.9), (-166, r * 1.05), (-174, r * 0.92), (-174, r * 0.78), (-160, r * 0.7)], (x, 0, z), M["steel"], 16)
+        K.tube("jet", [(-162, 0.01), (-163, r * 0.76)], (x, 0, z), M["engine_core"], 16)
+    # 上甲板: 段、艦橋の塔、煙突のような放熱塔
+    b("t1", (29, 104, 8), (0, -76, 17), "plate", taper=(0.84, 0.94))
+    b("t1d", (24, 100, 1.4), (0, -76, 21.4), "dark")
+    b("t2", (21, 58, 9), (0, -88, 26), "anko", taper=(0.8, 0.88))
+    b("tower", (14, 24, 30), (0, -84, 44), "plate", taper=(0.62, 0.6), rot=(0.06, 0, 0))
+    b("head", (27, 12, 7), (0, -80, 60), "anko", taper=(0.8, 0.7))
+    b("headw", (25.5, 0.8, 1.5), (0, -74.1, 59.4), "warm")
+    b("headt", (12, 9, 5), (0, -82, 66), "dark", taper=(0.7, 0.7))
+    b("mast", (1.1, 1.1, 30), (0, -86, 82), "steel")
+    b("yard", (15, 0.8, 0.8), (0, -86, 86), "steel")
+    b("yard2", (9, 0.8, 0.8), (0, -86, 91), "steel")
+    K.tube("dish", [(0, 5.2), (0.9, 5.6), (1.8, 5.2), (0.9, 4.6)], (0, -78, 73), M["gold"], 24)
     for sx in (-1, 1):
-        for z, l in ((7, 230), (-4, 270)):
-            b("win", (0.8, l, 1.6), (sx * 23.2, 4, z), "glow_pink", 0.1)
-        for k in range(4):
-            y = -70 + k * 46
-            K.sphere("dango", 7.5, (sx * 27, y, -4), M[("mochi", "frame", "gold", "mochi")[k]], (1, 1, 1), 16, 10)
-            K.tube("cannon", [(0, 1.5), (26, 1.2)], (sx * 27, y + 4, 0), M["steel"], 8)
-        K.tube("noz", [(-148, 7), (-160, 8.5), (-160, 6)], (sx * 12, 0, 0), M["steel"], 16)
-        K.tube("jet", [(-156, 0.01), (-157, 6.4)], (sx * 12, 0, 0), M["engine_core"], 16)
-    for k in range(9):
-        b("deck", (rnd.uniform(8, 20), rnd.uniform(6, 16), rnd.uniform(3, 9)), (rnd.uniform(-10, 10), 70 - k * 14, 27), ("steel", "anko", "gold")[k % 3], 0.5)
-    print("yokan", K.tris())
-    K.export(OUT / "yokan.glb")
+        for y in (-112, -124):
+            b("vent", (6, 8, 15), (sx * 7.5, y, 32), "dark", taper=(0.8, 0.7), rot=(0.3, 0, 0))
+            b("ventl", (4.2, 5, 0.6), (sx * 7.5, y - 2.4, 39.6), "glow_pink", rot=(0.3, 0, 0))
+        for k in range(16):
+            b("tw", (0.4, 1.2, 0.8), (sx * (6.3 - 0.0), -92 + (k % 4) * 4, 36 + (k // 4) * 4.4), "warm")
+    # 主砲。前は三基が段になり、船底にも二基
+    def turret(y, z, up=1, k=1.0):
+        K.tube("tb", [(0, 7.4 * k), (3 * up, 7.0 * k)], (0, y, z), M["dark"], 14, "Z")
+        o = b("th", (15 * k, 17 * k, 6 * k), (0, y, z + up * 5.4 * k), "plate", taper=(0.76, 0.62), rot=(0 if up > 0 else math.pi, 0, 0))
+        for d in (-4.4, 0, 4.4):
+            K.tube("bar", [(5 * k, 1.25 * k), (17 * k, 0.95 * k), (25 * k, 0.85 * k), (25.2 * k, 1.3 * k), (28 * k, 1.3 * k), (28 * k, 0.7 * k)], (d * k, y, z + up * 5.4 * k), M["steel"], 8)
+    turret(-8, at("zt", -8) + 5.5)
+    b("barb", (17, 20, 6), (0, -8, at("zt", -8) + 2.5), "anko")
+    turret(27, at("zt", 27) - 0.4)
+    turret(66, at("zt", 66) - 0.4, 1, 0.82)
+    turret(24, at("zb", 24) + 0.4, -1, 0.9)
+    turret(-44, at("zb", -44) + 0.4, -1, 0.9)
+    # 艦首: 二又に割れた刃のあいだに、光る砲口
+    for z in (-1, 1):
+        b("prow", (6, 58, 4.6), (0, 158, z * 5.0 - 1), "plate", taper=(0.6, 0.94) if z > 0 else (0.6, 0.94), rot=(z * -0.045, 0, 0))
+    b("lance", (1.5, 34, 1.6), (0, 160, -1), "glow_pink")
+    # 甲板の細かな箱
+    for k in range(46):
+        y = rnd.uniform(-20, 118)
+        x = rnd.uniform(0.35, 0.95) * at("wt", y) * rnd.choice((-1, 1))
+        h = rnd.uniform(0.8, 3.2)
+        b("deck", (rnd.uniform(1.4, 3.6), rnd.uniform(2, 9), h), (x, y, at("zt", y) + h / 2 - 0.3), rnd.choice(("plate", "dark", "steel", "anko")))
+    print("cruiser", K.tris())
+    K.export(OUT / "cruiser.glb")
 
 
 fighter()

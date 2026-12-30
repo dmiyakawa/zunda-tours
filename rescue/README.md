@@ -14,7 +14,7 @@ uv run build/paint_fighter.py                           # 機体のテクスチ�
 uv run build/paint_surface.py                           # あんこスター表面のテクスチャ → .local/tex/
 blender -b --factory-startup -P build/blender/zundafighter.py   # → web/assets/gen/models/（git 管理外）
 blender -b --factory-startup -P build/blender/trench.py
-blender -b --factory-startup -P build/blender/ankoswarm.py     # あんファイターと羊羹形の巡洋艦
+blender -b --factory-startup -P build/blender/ankoswarm.py     # あんファイターと巡洋艦
 python3 -m http.server 8766 --bind 127.0.0.1 -d web     # http://127.0.0.1:8766/
 ```
 
