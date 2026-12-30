@@ -105,15 +105,31 @@ S.s01 = {
     // すれ違う敵、遠くの敵
     const foes = []; for (let i = 0, T = 1.2; T < gate - 4.5; i++, T += 1.15 + hash(i, 8) * 0.5) { if (T > lp - 1.5 && T < le + 2) continue; const s = i % 2 ? 1 : -1, f = pass(P0, T, { ang: s * (8 + hash(i, 1) * 50), x: s * (12 + hash(i, 2) * 46), y: (hash(i, 3) - 0.4) * 44, v: 130 + hash(i, 4) * 40, bend: s * 7 * (hash(i, 5) - 0.3), climb: 4 * (hash(i, 6) - 0.4) }); foes.push([f, T, i % 3 === 0 ? T - 0.45 : null, NAMES[(i / 3 | 0) % 5]]); }
     const rings = Array.from({ length: 17 }, (_, i) => { const T = 1 + i * (gate - 4) / 17; return [T, circle(P0.rel(T, (i % 2 ? 1 : -1) * (120 + hash(i, 3) * 170), (hash(i, 2) - 0.4) * 190), 55 + hash(i) * 70, (i % 3 ? 1 : -1) * (1.2 + hash(i, 4) * 0.9), i, 14 + hash(i, 6) * 26)]; });
-    // 艦隊: 巡洋艦と戦艦が、上下左右を埋める。関門のあたりがいちばん濃い
-    const fleet = []; for (let i = 0; i < 46; i++) { const T = i < 30 ? 1 + i * (gate - 2) / 30 : gate + 1.6 + hash(i, 7) * 3.2, a = i < 30 ? (i % 2 ? 0 : Math.PI) + (hash(i, 1) - 0.5) * 1.9 : hash(i, 1) * 6.28, r = (i < 30 ? 170 : 210) + hash(i, 2) * (i < 30 ? 420 : 330); fleet.push([T, P0.rel(T, Math.cos(a) * r * 1.25, Math.sin(a) * r * 0.8), Q().setFromEuler(E((hash(i, 3) - 0.5) * 0.3, hash(i, 4) * 6.28, (hash(i, 5) - 0.5) * 0.4)), 0.8 + hash(i, 6) * 0.9, (hash(i, 8) - 0.5) * 24]); }
-    for (let i = 0; i < 14; i++) { const s = i % 2 ? 1 : -1; fleet.push([gate - 0.6 + hash(i, 11) * 1.8, P0.rel(gate - 0.6 + hash(i, 11) * 1.8, s * (260 + i * 26), (hash(i, 12) - 0.5) * 230), Q().setFromEuler(E(0, s * 1.2 + (hash(i, 13) - 0.5) * 0.8, 0)), 1.1 + hash(i, 14) * 0.7, 6]); }   // 二隻の左右のすき間も埋める
     const sats = Array.from({ length: Math.floor((gate - 6) / 2.4) + 2 }, (_, i) => { const T = -1 + i * 2.4, s = i % 2 ? 1 : -1; return [T, P0.rel(T, s * (46 + hash(i, 1) * 85), (hash(i, 2) - 0.45) * 90), E(0, i, (hash(i) - 0.5) * 0.8)]; }).filter(([T]) => T < ty - 0.5 || T > boom + 2.6);
-    const clear = [-3, -2, -1, 0, 0.6].map((d) => gunAt(boom + d)); for (let i = fleet.length; i--;) if (clear.some((q) => fleet[i][1].distanceTo(q) < 190) || [c('k_hasshin') + 0.5, c('z_big') + 0.8].some((u) => { const a = P0(u), d = fleet[i][1].clone().sub(a), n = STAR.clone().normalize(), l = d.dot(n); return l > 0 && l < 2200 && d.addScaledVector(n, -l).length() < 70 + l * 0.16; })) fleet.splice(i, 1);
-    return { P, P0, team, fleet, ty, sh, boom, kk, k0, lp, LT, le, su, go, gate, Kb, Kt, tails, td, tail3, Ub, foes, rings, sats, gunAt, Ia };
+    // 艦隊。船体どうし・二隻の戦艦・飛ぶ道筋から離れた場所だけに置く（動く分もふくめて確かめる）。向きは、こちらへ艦首を向けるもの、横腹を見せるもの、斜めのものを混ぜ、前後にも何段かに散らす
+    const fleet = [], jet = { P, gate }, big = [-14, -10.5, -7.5, -5, -2.5, 0, 2.5, 5].map((d) => [gate + d, this.jaws(gate + d, jet).flatMap(([p, q]) => [-360, -250, -140, -30, 80, 190, 300, 410].flatMap((z) => { const h = 185 * clamp((z + 393) / 480, 0, 1); return [-0.62, 0, 0.62].map((x) => p.clone().add(V(x * h, 35, z).applyQuaternion(q))); }))]);
+    const guard = [-3, -2, -1, 0, 0.6].map((d) => gunAt(boom + d)), wall = this.WALL.map(([x, y, l, a]) => { const q = Q().setFromEuler(E(0, Math.PI + a, x * 0.0002)); return [gate + l, P0.rel(gate + l, x, y), q]; }), batAt = [...this.BATS.map(([x, y, T]) => [T, P0.rel(T, x, y)]), ...wall.flatMap(([T, p, q]) => [-190, 0, 190].map((z) => [T, p.clone().add(V(0, 0, z).applyQuaternion(q)), 150]))], hull = ([T, p, d, k, v], u) => [-1, -0.6, -0.2, 0.2, 0.6, 1].map((l) => p.clone().addScaledVector(d, v * (u - T) + 165 * k * l));
+    const near = (a, b, r) => { const q = r * r; return a.some((x) => b.some((y) => x.distanceToSquared(y) < q)); };
+    const free = (n) => {
+      const [T, p, , k] = n, r = 40 * k;
+      for (let u = T - 3; u <= T + 4; u += 0.5) { const h = hull(n, u); if (near(h, [P0(u - 0.25), P0(u), P0(u + 0.25), P0(u + 0.5)], 75 + r)) return false; }
+      if (near(hull(n, T), guard, 190 + r) || batAt.some(([B, q, R = 300]) => Math.abs(B - T) < 14 && near(hull(n, B), [q], R + r))) return false;
+      for (const [u, pts] of big) if (u > T - 13 && u < T + 5 && near(hull(n, u), pts, 105 + r)) return false;
+      if ([c('k_hasshin') + 0.5, c('z_big') + 0.8].some((u) => { const a = P0(u), d = p.clone().sub(a), m = STAR.clone().normalize(), l = d.dot(m); return l > 0 && l < 2200 && d.addScaledVector(m, -l).length() < 70 + l * 0.16; })) return false;
+      return fleet.every((o) => { const a = Math.max(T, o[0]) - 13, b = Math.min(T, o[0]) + 5; for (let u = a; u <= b; u += 3) if (near(hull(n, u), hull(o, u), this.GAP + r + 40 * o[3])) return false; return true; });
+    };
+    const put = (n, at) => { for (let m = 0; m < 60; m++) { const h = (i) => hash(n * 71 + m, 200 + i), [T, x, y] = at(h, m), kind = n % 5, yaw = kind < 2 ? Math.PI + (h(3) - 0.5) * 0.9 : kind < 4 ? (h(4) > 0.5 ? 1 : -1) * (Math.PI / 2 + (h(3) - 0.5) * 0.8) : (h(4) > 0.5 ? 1 : -1) * (0.75 + 0.5 * h(3)) + (h(5) > 0.5 ? Math.PI : 0), q = Q().setFromEuler(E((h(6) - 0.5) * 0.24, yaw, (h(7) - 0.5) * 0.3)), s = [T, P0.rel(T, x, y), V(0, 0, -1).applyQuaternion(q), 0.6 + 0.55 * h(8), (h(9) - 0.3) * 14, q]; if (free(s)) { fleet.push(s); return; } } };
+    // 行く手をふさぐ一団: 二隻の手前・同じ段・奥に、上下左右へ散らす
+    for (let i = 0; i < 36; i++) put(i, (h, m) => { const a = (i * 2.4 + h(0) * 1.6), r = 175 + 65 * (i % 4) + h(1) * 150 + m * 5; return [gate + [-2.6, 1.7, 3.4, -4.2, 5][i % 5] + (h(2) - 0.5) * 1.2, Math.cos(a) * r * 1.3, Math.sin(a) * r * 0.8]; });
+    // 途中の艦隊
+    for (let i = 0; i < 26; i++) put(100 + i, (h, m) => { const a = (i % 2 ? 0 : Math.PI) + (h(0) - 0.5) * 2.2, r = 190 + h(1) * 420 + m * 4; return [1 + i * (gate - 6) / 26 + (h(2) - 0.5), Math.cos(a) * r * 1.25, Math.sin(a) * r * 0.85]; });
+    return { P, P0, team, fleet, wall, ty, sh, boom, kk, k0, lp, LT, le, su, go, gate, Kb, Kt, tails, td, tail3, Ub, foes, rings, sats, gunAt, Ia };
   },
   // 行く手をふさぐ二隻。長い船腹を横に見せ、手前の一隻が下から、奥の一隻が上から、はさみのように閉じる。前後にずれているので、正面からは細い筋しか見えない。
   // 通り道は、手前の甲板を越えてから奥の船底をくぐる浅い S 字（SW: 上下の幅、時刻は u1・u2）。全体が少し傾いている
+  BATS: [[-340, 70, 5], [390, -120, 14], [-430, -90, 27], [350, 130, 38], [-380, 100, 50]],   // 遠くの戦艦 [横, 高さ, 時刻]
+  WALL: [[-520, -190, 3.6, 0.35], [610, 90, 4.4, -0.5], [-60, -400, 5.2, -0.12], [430, -330, 2.9, -0.3]],   // 二隻の奥で艦首をこちらへ向け、左右と下をふさぐ戦艦 [横, 高さ, 関門からの秒, 向きのずれ]
+  GAP: 60,   // 巡洋艦の船体どうしの、最低の間隔（m）
   TILT: -0.2, NEAR: 72, FAR: -78, SW: 6.5,
   // 船の中心から見た、下の艦の甲板の高さ（通る場所は艦首寄り。k: 中心から艦首への距離）。上の艦の船底は中心から -40
   deckAt: (k) => { const t = [[112, 29], [133, 27], [153, 19.5], [174, 14], [215, 13]]; let i = 0; while (i < t.length - 2 && k > t[i + 1][0]) i++; const [a, x] = t[i], [b, y] = t[i + 1]; return lerp(x, y, clamp((k - a) / (b - a), 0, 1)); },
@@ -127,10 +143,10 @@ S.s01 = {
     // 小さな砲台も、こちらを追って向きを変え、撃ってくる
     sats.forEach(([T, p, e], i) => { if (u < T - 9 || u > T + 5) return; const n = i * 3.1, v = Math.min(u, T + 0.4), G = K.gun(p, P(v + 0.3), { s: 0.42, up: Q().setFromEuler(E(e.x, e.y, e.z * 0.4)), off: [1.3 * (1 - ss(T - 6.5, T - 4.4, u)), 0], back: Math.max(0, 1 - ((u * 1.6 + n) % 1) * 3) * (u > T - 4 && u < T ? 1 : 0) }); if (u > T - 4 && u < T) { const k = (u * 1.6 + n) % 1; for (const q of G.tips) { K.fx.puff(q, 7 * (1 - k), 5, 0.8 * Math.max(0, 1 - k * 4), i, 0.6); K.fx.puff(q, 2.4, 5, 0.5 * k, i, 0.5); } }
       K.fx.volley(u, { rate: 1.6, life: 0.9, sp: 460, c: 'r', seed: 700 + i * 40, k: 1.5, on: (x) => x > T - 4 && x < T, from: (x) => p.clone().add(V(0, 6, 0)).addScaledVector(P(x + 0.4).sub(p).normalize(), 26), to: (x, j) => P.rel(x + 0.5, (hash(j, 3) > 0.5 ? 1 : -1) * (14 + 30 * hash(j, 5)), (hash(j, 4) - 0.35) * 40) }); });
-    for (const [x, y, T] of [[-340, 70, 5], [390, -120, 14], [-430, -90, 27], [350, 130, 38], [-380, 100, 50]]) if (T < gate - 9 && u > T - 14 && u < T + 6) K.F.bat.put(P0.rel(T, x, y), Q().setFromEuler(E(0, Math.PI + (x > 0 ? -0.9 : 0.9), 0)));
-    const inLoop = u > lp - 0.1 && u < lp + w.LT * 0.6, lpP = P(lp); for (const [T, p, q, k, v] of w.fleet) if (u > T - 13 && u < T + 5 && !(inLoop && p.distanceTo(lpP) < 430)) K.F.cruiser.put(p.clone().addScaledVector(V(0, 0, -1).applyQuaternion(q), v * (u - T)), q, k);
+    for (const [x, y, T] of this.BATS) if (T < gate - 9 && u > T - 14 && u < T + 6) K.F.bat.put(P0.rel(T, x, y), Q().setFromEuler(E(0, Math.PI + (x > 0 ? -0.9 : 0.9), 0)));
+    const inLoop = u > lp - 0.1 && u < lp + w.LT * 0.6, lpP = P(lp); for (const [T, p, d, k, v, q] of w.fleet) if (u > T - 13 && u < T + 5 && !(inLoop && p.distanceTo(lpP) < 430)) K.F.cruiser.put(p.clone().addScaledVector(d, v * (u - T)), q, k);
     K.fx.volley(u, { rate: 12, life: 1, sp: 520, c: 'r', seed: 300, on: (v) => v < gate + 2, from: (v, i) => P0.rel(v + 3.4, (hash(i, 1) - 0.5) * 900, (hash(i, 2) - 0.5) * 460), to: (v, i) => P0.rel(v + 3 + hash(i, 5), (hash(i, 3) - 0.5) * 900, (hash(i, 4) - 0.5) * 460), k: 2 }); K.fx.volley(u, { rate: 7, life: 1, sp: 520, seed: 500, on: (v) => v < gate, from: (v, i) => P0.rel(v + 3, (hash(i, 1) - 0.5) * 700, (hash(i, 2) - 0.5) * 300), to: (v, i) => P0.rel(v + 3.4, (hash(i, 3) - 0.5) * 900, (hash(i, 4) - 0.5) * 460), k: 2 });
-    if (u > gate - 15) for (const [p, q] of this.jaws(u, w)) K.F.bat.put(p, q, 1.46);
+    if (u > gate - 15) { for (const [p, q] of this.jaws(u, w)) K.F.bat.put(p, q, 1.46); if (u < gate + 9) for (const [, p, q] of w.wall) K.F.bat.put(p, q); }
     foes.forEach(([f, T, T2, n], i) => { if (u > T - 5 && u < (T2 ?? T + 3.5)) K.air(K.F.anko, f, u, { id: 'e' + i }); if (T2 !== null) { K.fx.blast(u - T2, f(T2), 9, i + 3); const h = n === 'Z' ? P : w.team[n]; shoot(K, u, h, f, T2); } });
     rings.forEach(([T, f], i) => { if (u > T - 5 && u < T + 3) { K.air(K.F.anko, f, u); K.air(K.F.anko, wing(f, 0.45 + 0.4 * hash(i, 9), 5, 3), u); if (i % 2) K.air(K.F.anko, wing(f, 1.3, -6, 5), u); K.fx.volley(u, { rate: 6, life: 0.3, sp: 400, c: i % 2 ? 'g' : 'r', from: (v) => f(v - 0.5), to: (v) => f(v + 0.1) }); } });
     const quiet = (v) => v < gate - 1.2; barrage(K, u, P, { rate: 15, on: quiet, lead: 2.3, seed: 2 }); flakAt(K, u, P0, { rate: 2.6, on: (v) => v > -1 && v < gate - 2 && (v < lp - 1 || v > le + 1), seed: 7 });

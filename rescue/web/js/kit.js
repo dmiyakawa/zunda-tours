@@ -115,14 +115,14 @@ export async function makeKit({ pr = Math.min(devicePixelRatio, 1.5), shadow = 2
     const ims = [...by].map(([n, [m, gs]]) => {
       let q = m.clone(); q.map = null; if (two) q.side = THREE.DoubleSide; if (recolor[n] !== undefined) q.color?.set(recolor[n]);
       if (/glow|core|light/.test(n)) q = glow(recolor[n] ?? q.emissive?.getHex() ?? 0xffaa66, 2.2); else { if (q.emissive) q.emissiveIntensity = Math.min(q.emissiveIntensity, 1); csm.setupMaterial(q); }
-      if (s_ && q.emissive && (n === 'gold' || n === 'cream')) { q.emissive.copy(q.color); q.emissiveIntensity = 0.35; } if (/engine|blue|thrust/.test(n)) jets.push([q, q.color.clone()]); const im = reg(new THREE.InstancedMesh(mergeGeometries(gs), q, max)); im.frustumCulled = false; im.castShadow = max !== 40 && max !== 64; im.receiveShadow = true; return im;
+      if (s_ && q.emissive && (n === 'gold' || n === 'cream')) { q.emissive.copy(q.color); q.emissiveIntensity = 0.35; } if (/engine|blue|thrust/.test(n)) jets.push([q, q.color.clone()]); const im = reg(new THREE.InstancedMesh(mergeGeometries(gs), q, max)); im.frustumCulled = false; im.castShadow = max !== 48 && max !== 64; im.receiveShadow = true; return im;
     });
     const S = new THREE.Matrix4().makeScale(scale, scale, scale), M = new THREE.Matrix4(); let n = 0;
     return { reset() { n = 0; }, jet(k) { jet = k; }, end() { for (const [q, c] of jets) q.color.copy(c).multiplyScalar(jet); jet = 1; for (const im of ims) { im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; } },
       put(p, q, k = 1) { if (n >= max) return; M.compose(p, q ?? new THREE.Quaternion(), V(k, k, k)).multiply(S); for (const im of ims) im.setMatrixAt(n, M); n++; } };
   }
   const F = {
-    anko: flock(gMochi, 64, { scale: 0.92, two: true }), cruiser: flock(gCruiser, 40), patrol: flock(gAnko, 8, { scale: 0.62, recolor: { anko: 0x8a8f98, anko_dark: 0x4a4e56, cream: 0xc8ccd0, gold: 0x9a9a9a } }),
+    anko: flock(gMochi, 64, { scale: 0.92, two: true }), cruiser: flock(gCruiser, 48), patrol: flock(gAnko, 8, { scale: 0.62, recolor: { anko: 0x8a8f98, anko_dark: 0x4a4e56, cream: 0xc8ccd0, gold: 0x9a9a9a } }),
     boss: flock(gAnko, 1, { scale: 1.3, trim: true, recolor: { anko: 0x17111f, anko_dark: 0x08060c, cream: 0x1c1424, gold: 0xe01830, engine_core: 0xff2468 } }),
     bat: flock(gBat, 8, { scale: 0.35 }), kobako: flock(gKob, 1), tour: flock(gTour, 1, { scale: 0.8, recolor: { green: 0xe0709c, glow_green: 0xffa8c8, hull: 0xf4e8ee } }),
   };
