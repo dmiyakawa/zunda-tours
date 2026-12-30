@@ -2,7 +2,7 @@
 
 [ずんだツアーズ](../README.md)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
 
-公開先: https://mowa-net.jp/zunda_rescue/ （公開中の版は約 14 分、手元の版は約 12 分半）。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （a716406）。
+公開先: https://mowa-net.jp/zunda_rescue/ （v1.1、約 12 分半）。版ごとのソースはタグ `rescue-v1.0`・`rescue-v1.1`。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （a716406）。
 
 ## 動かし方
 

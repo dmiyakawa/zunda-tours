@@ -145,3 +145,6 @@ body:not(.timeline) #btn-settings { margin-left: auto; }
 #opening p { margin: 0; font-size: clamp(14px, 1.75vw, 27px); font-weight: 700; line-height: 1.85; text-shadow: 0 0 5px #000, 0 0 5px #000, 0 2px 8px #000; }
 #opening span { display: block; }
 body.warming canvas, body.warming #sub, body.warming #title, body.warming .comm, body.warming #opening, body.warming .fill { visibility: hidden; }
+
+/* 開始画面の版の番号 */
+.logo .ver { margin-left: .5em; padding: .1em .55em; border: 1px solid currentColor; border-radius: 1em; font-size: .8em; letter-spacing: .06em; vertical-align: .08em; }
