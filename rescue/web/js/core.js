@@ -21,7 +21,7 @@ const S = {}; export const fight = S;
 
 // ------------------------------------------------------------------ 7 コア
 S.s07 = {
-  music: (c) => [[c.e('z_fune') - 1.5, 'ad', { fade: 0.005, once: true }], [c('m_chigau') - 0.25, null, { fade: 0.05 }], [c('c_sono') - 1.6, 'dark', { fade: 2.5, gain: 0.55 }]],
+  music: (c) => [[c.e('z_fune') - 1.5, 'ad', { fade: 0.005, once: true }], [c('m_chigau') - 0.25, null, { fade: 0.05 }], [c('c_sono') - 1.6, 'core', { fade: 2.5, gain: 0.55 }]],
   build(c) {
     const D = c.D, tc = c('z_fune') - 1, sp = (u) => lerp(120, 58, ss(1.5, tc, u)), O = orbit({ t0: tc, t1: D + 3, v: sp, r: () => 235, y: (u) => 12 + 10 * Math.sin((u - tc) * 0.3), a0: 0.35 });
     // 円に接する直線で入ってくる
@@ -45,7 +45,7 @@ S.s07 = {
 // ------------------------------------------------------------------ 8 全部
 // 迷っているあいだは追われる。「いるのだ！」で宙返りして後ろへ回り、今度は追う。最後は大きく回りこんで正面から突っこむ
 S.s08 = {
-  music: (c) => [[c('z_iru') - 0.1, 'escape', { fade: 0.2, at: 12 }], [c.e('z_zenbu') + 3.6, null, { fade: 1.6 }]],
+  music: (c) => [[c('z_iru') - 0.1, 'counter', { fade: 0.1, sharp: true, gain: 0.72 }], [c.e('z_zenbu') + 3.6, null, { fade: 1.6 }]],
   build(c) {
     const utte = c('z_utte'), iru = c('z_iru'), zen = c('z_zenbu'), full = c.e('z_zenbu') + 0.3, sore = c.e('z_sore') + 0.1, D = c.D, tb = zen - 6.4;
     const v = (u) => lerp(58, 118, ss(utte - 0.6, utte + 1.6, u)) - 26 * bump(u, c('c_sutero') + 1.5, 2.5), W = ss, r = (u) => 235 + W(utte, utte + 3, u) * (45 + 42 * Math.sin(u * 0.62)), y = (u) => 14 + W(utte, utte + 3, u) * (46 * Math.sin((u - utte) * 0.8) + 12 * Math.sin(u * 1.7)) * (1 - ss(tb - 3, tb, u));

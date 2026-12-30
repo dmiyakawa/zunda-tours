@@ -25,7 +25,7 @@ const EV = film.scenes.flatMap((s) => (s.fn.events?.(s.c) ?? []).map(([t, f]) =>
 const LINES = film.scenes.flatMap((s) => s.lines.map((l) => ({ ...l, t: s.t + l.t, scene: s.id })));
 const MUSIC = film.scenes.flatMap((s) => (s.fn.music?.(s.c) ?? []).map(([t, name, o = {}]) => ({ t: s.t + t, name, ...o }))).sort((a, b) => a.t - b.t);
 // ad は、宣伝の曲・めたんの声・スピーカーの加工を 1 本に混ぜたもの（build/build_ad.mjs）。曲だけのファイルは公開しない
-const TRACK = { scenic: G + 'prev/scenic.mp3', danger: G + 'prev/danger.mp3', dark: G + 'prev/dark.mp3', rival: G + 'prev/rival.mp3', escape: G + 'prev/escape2.mp3', ad: G + 'ad/ad.mp3', theme: G + 'song/theme.mp3' };
+const TRACK = { ...Object.fromEntries(['jingle', 'assault', 'crisis', 'core', 'counter', 'home'].map((k) => [k, `${G}music/${k}.mp3`])), rival: G + 'prev/rival.mp3', ad: G + 'ad/ad.mp3', theme: G + 'song/theme.mp3' };
 const sceneAt = (T) => film.scenes.findLast((s) => T >= s.t) ?? film.scenes[0];
 
 // ---- 通信の顔。cx, cy, size は立ち絵の中の顔の位置（高さに対する割合）
@@ -75,7 +75,7 @@ function face(B, l, u, T) {
 }
 // 字幕。「……」の後は、声がそこへ来てから出す。長い台詞は文の切れ目で折る
 function caption(l, u) {
-  const x = l.text; let k = -1; if (x.length > 24) for (const m of x.matchAll(/[。！？] ?/g)) { const e = m.index + m[0].length; if (e < x.length - 3 && Math.max(e, x.length - e) <= 27 && (k < 0 || Math.abs(e - x.length / 2) < Math.abs(k - x.length / 2))) k = e; }
+  const x = l.text; let k = -1; if (x.length > 24) for (const m of x.matchAll(/[。！？]+ ?/g)) { const e = m.index + m[0].length; if (e < x.length - 3 && Math.max(e, x.length - e) <= 27 && (k < 0 || Math.abs(e - x.length / 2) < Math.abs(k - x.length / 2))) k = e; }
   const cut = l.split && u < l.split[1] - 0.05 ? l.split[0] : x.length; return k > 0 && k < cut ? `${x.slice(0, k).trimEnd()}\n${x.slice(k, cut)}` : x.slice(0, cut);
 }
 function overlay(T, s) {
@@ -83,6 +83,9 @@ function overlay(T, s) {
   const say = l ? caption(l, u) : ''; if ($('#sub').textContent !== say) $('#sub').textContent = say;
   const two = l?.duet ? LINES.find((x) => x.id === l.duet) : null; face(BOX, two ?? l, u, T); face(BOX2, two ? l : null, u, T);   // 二人で言う台詞は、左右に顔を出す
   const m = MUSIC.findLast((x) => T >= x.t); $('#title').innerHTML = s.title + (m?.note && s.id === 's10' ? `<span>${m.note}</span>` : ''); $('#title').classList.toggle('show', T - s.t > 0.3 && T - s.t < 4.5);
+  // 場面 0 の題名とあらすじ。題名は「遅いのだ！」の頭で、あらすじは一行ずつ
+  const op = $('#opening'), z = s.id === 's00' ? T - s.t - s.c('z_osoi') : -1, end = s.id === 's00' ? 1 - clamp((T - s.t - s.d + 1.1) / 0.6, 0, 1) : 0; op.style.display = z > 0 && end > 0 ? 'flex' : 'none';
+  if (z > 0 && end > 0) { op.style.opacity = end; const h = clamp(z / 0.35, 0, 1), e = (1 - h) ** 3; op.children[1].style.transform = `scale(${1 + 0.5 * e})`; op.children[1].style.opacity = op.children[0].style.opacity = h; [...op.children[2].children].forEach((x, i) => { x.style.opacity = clamp((z - 1.5 - i * 1.05) / 0.5, 0, 1); }); }
   for (const k of ['red', 'white', 'black']) $('#' + k).style.opacity = K.st[k];
 }
 function draw(T) { const s = sceneAt(T), t = Math.min(T - s.t, s.d); K.begin(); s.fn.update(t, s.c, K); K.end(t); K.render(); overlay(T, s); if (T >= film.duration - 3) $('#sub').textContent = 'おわり'; }
@@ -116,14 +119,29 @@ function setMusic(now) {
 }
 function speak(l, at = 0) {
   if (l.id.startsWith('m_ad')) return;   // 宣伝の声は ad.mp3 に入っている
-  const u = `${G}voice/${l.id}.mp3?${l.key}`;
+  const u = voiceUrl(l);
   if (at > 0) A.load(u).then((b) => { if (!playing) return; const n = A.ctx.createBufferSource(); n.buffer = b; const g = A.ctx.createGain(); g.gain.value = l.gain; n.connect(g).connect(A.voice); n.start(0, Math.min(at, b.duration)); (A.liveVoices ??= new Set()).add(n); });
   else A.playVoice(u, { radio: RADIO(l), cue: false, pre: l.gain, gain: RADIO(l) ? 0.62 : 1 }).catch((e) => console.warn(l.id, e.message));
 }
 function sync() { evI = EV.findIndex((e) => e.t > T); if (evI < 0) evI = EV.length; liI = LINES.findIndex((l) => l.t > T); if (liI < 0) liI = LINES.length; const l = LINES[liI - 1]; if (l && T < l.t + l.d - 0.2) speak(l, T - l.t); }
 function stopAll() { A.cut(); A.ambient.silence(0.05); if (mus?.el) { mus.el.pause(); mus.g.disconnect(); } mus = null; }
-let req = 0, starting = false;   // 音の準備を待つ間に止められたら、始めない
-async function play() { if (playing) return; const n = ++req; starting = true; await A.init(); await A.resume(); if (n !== req) return; starting = false; if (T >= film.duration - 0.05) T = 0; base = A.ctx.currentTime - T; playing = true; $('#play').textContent = '一時停止'; sync(); }
+let req = 0, starting = false;   // 準備を待つ間に止められたら、始めない
+// 画と音がそろってから時計を動かす。揃わないうちに始めると、初めて映す場面では、描画の準備で画が止まったまま曲だけが先に鳴る
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function gpuDone(limit = 15000) {   // ここまでに頼んだ描画が、GPU で実際に終わるまで待つ
+  const g = K.renderer.getContext(), f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); const t0 = performance.now();
+  while (f && !g.isContextLost() && performance.now() - t0 < limit) { const r = g.clientWaitSync(f, 0, 0); if (r !== g.TIMEOUT_EXPIRED) break; await sleep(15); } if (f) g.deleteSync(f);
+}
+const voiceUrl = (l) => `${G}voice/${l.id}.mp3?${l.key}`;
+const warmed = new Set(); async function ready(at) {   // 初めて始める場面は、少し先まで見えないように描いておく
+  const m = MUSIC.findLast((x) => at >= x.t - 0.5), want = LINES.filter((l) => l.t + l.d > at && l.t < at + 6 && !l.id.startsWith('m_ad')).map(voiceUrl); if (m?.name) want.push(TRACK[m.name]);
+  const s = sceneAt(at); if (!warmed.has(s.id)) { document.body.classList.add('warming'); for (const d of [2.5, 1]) { draw(Math.min(at + d, s.t + s.d - 0.05)); await gpuDone(); } warmed.add(s.id); } draw(at); await gpuDone(); document.body.classList.remove('warming');
+  await Promise.race([Promise.all(want.map((u) => A.load(u).catch(() => {}))), sleep(12000)]);   // 音が来ないときは、画だけでも始める
+}
+async function play() {
+  if (playing || starting) return; const n = ++req; starting = true; if (T >= film.duration - 0.05) T = 0; const note = setTimeout(() => $('#toast').classList.add('show', 'wait'), 400); $('#toast').textContent = '準備しています…';
+  try { await A.init(); await A.resume(); if (n === req) await ready(T); } finally { clearTimeout(note); $('#toast').classList.remove('show', 'wait'); if (n === req) starting = false; }
+  if (n !== req) return; base = A.ctx.currentTime - T; playing = true; $('#play').textContent = '一時停止'; sync(); }
 function pause() { req++; starting = false; if (!playing) return; T = clock(); playing = false; stopAll(); $('#play').textContent = '再生'; }
 function seek(x) { const p = playing || starting; if (p) pause(); T = clamp(x, 0, film.duration); if (p) play(); }
 
@@ -148,7 +166,7 @@ function watchPerf(now) {
 // ---- 操作
 const bar = $('#bar'); for (const s of film.scenes) { const i = document.createElement('i'); i.style.left = s.t / film.duration * 100 + '%'; i.style.width = s.d / film.duration * 100 + '%'; i.title = s.title; const n = document.createElement('span'); n.textContent = s.title; n.style.left = i.style.left; bar.append(i, n); }
 bar.onpointerdown = (e) => { const f = (v) => seek((v.clientX - bar.getBoundingClientRect().left) / bar.clientWidth * film.duration); f(e); bar.setPointerCapture(e.pointerId); bar.onpointerup = (v) => { if (Math.abs(v.clientX - e.clientX) > 3) f(v); }; };
-const toggle = () => (playing ? pause() : play()), hop = (d) => { const s = sceneAt(clock()), i = film.scenes.indexOf(s); seek(d < 0 && clock() - s.t > 2 ? s.t : film.scenes[clamp(i + d, 0, film.scenes.length - 1)].t); };
+const toggle = () => (playing || starting ? pause() : play()), hop = (d) => { const s = sceneAt(clock()), i = film.scenes.indexOf(s); seek(d < 0 && clock() - s.t > 2 ? s.t : film.scenes[clamp(i + d, 0, film.scenes.length - 1)].t); };
 $('#play').onclick = toggle; $('#next').onclick = (e) => { hop(1); if (e.detail) e.currentTarget.blur(); }; $('#prev').onclick = (e) => { hop(-1); if (e.detail) e.currentTarget.blur(); };   // マウスで押した後の Space は一時停止に
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });   // 裏では画が止まるので、音も止める
 addEventListener('keydown', (e) => { if (settings.isOpen || ost.isOpen) { if (e.key === 'Escape') { settings.close(); ost.close(); } return; } if (menuOpen() || e.ctrlKey || e.altKey || e.metaKey) return; if (e.code === 'Space') { if (e.target.tagName === 'BUTTON') return; e.preventDefault(); toggle(); } else if (e.code === 'ArrowRight') seek(clock() + 5); else if (e.code === 'ArrowLeft') seek(clock() - 5); else if (e.code === 'KeyN') hop(1); else if (e.code === 'KeyB') hop(-1); });
@@ -160,14 +178,15 @@ const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart
 function frame(now) {
   frames.push(now - last); last = now; if (frames.length > 600) frames.shift();
   const t = clock(); if (playing) {
-    while (evI < EV.length && EV[evI].t <= t) EV[evI++].f(A); while (liI < LINES.length && LINES[liI].t <= t) speak(LINES[liI++]); for (const l of LINES.slice(liI, liI + 3)) if (!l.id.startsWith('m_ad')) A.load(`${G}voice/${l.id}.mp3?${l.key}`).catch(() => {});
+    while (evI < EV.length && EV[evI].t <= t) EV[evI++].f(A); while (liI < LINES.length && LINES[liI].t <= t) speak(LINES[liI++]); for (const l of LINES.slice(liI, liI + 3)) if (!l.id.startsWith('m_ad')) A.load(voiceUrl(l)).catch(() => {});
     fetchMusic(t); setMusic(t); const s = sceneAt(t); A.ambient.engine(s.fn.engine?.(t - s.t, s.c) ?? 0.3, 0.6); watchPerf(now); if (t >= film.duration) { pause(); $('#end').classList.remove('hidden'); showMenu(); }
   }
   if (!drag) { K.look.yaw *= 0.97; K.look.pitch *= 0.97; }
-  draw(t); $('#pos').style.left = t / film.duration * 100 + '%'; $('#time').textContent = `${mmss(t)} / ${mmss(film.duration)}`;
+  if (!starting) draw(t); $('#pos').style.left = t / film.duration * 100 + '%'; $('#time').textContent = `${mmss(t)} / ${mmss(film.duration)}`;
 }
 // 全場面の材質を先に作っておき、場面の変わり目で止まらないようにする
 for (const s of film.scenes) for (const k of [0.1, 0.6]) draw(s.t + s.d * k);
+await gpuDone();   // 溜まった描画が終わってから、始められるようにする
 window.FILM = { get mus() { return mus; }, film, K, draw, frames, play, pause, seek, clock, LINES, EV, MUSIC, A };
 if (!SHOT) { K.renderer.setAnimationLoop(frame); const b = $('#go'); b.disabled = false; b.textContent = '出撃する'; b.onclick = () => startAt(T); $('#chapters').classList.remove('loading'); }
 window.READY = true;

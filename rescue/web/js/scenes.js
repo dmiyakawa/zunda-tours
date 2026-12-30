@@ -16,7 +16,7 @@ Object.assign(S, fight);
 const { room, tour } = chaseCore;
 // 揺れ → 奥の壁が火を噴く → 遊覧船が息を吹き返す → 反対の壁の口へ加速 → 爆風がコアを埋めきる直前に飛びこむ（続きは場面 10）
 S.s09 = {
-  music: (c) => [[c.e('m_yure') + 0.2, 'danger', { fade: 0.4, gain: 0.7 }]],
+  music: (c) => [[c.e('m_yure') + 0.2, 'assault', { fade: 0.4, at: 52, gain: 0.8 }]],
   build(c) {
     const yu = c('m_yure') - 1.4, bang = c.e('m_yure') + 0.4, lit = c('m_yuuran') - 0.7, go = c.e('z_mae') - 0.9, v = (a, top) => (u) => top * ss(a, a + 4.5, u), turn = (a) => [[a + 0.6, 3.4, -12]];
     const P = pilot({ t0: go - 3, t1: c.D + 2, v: v(go, 195), turns: turn(go), pos: V(20, 1, 6), H: (u) => 5 * ss(go + 3, go + 6, u) }), M0 = pilot({ t0: go - 3, t1: c.D + 2, v: (u) => 150 * ss(go + 0.45, go + 6, u), turns: turn(go + 0.45) }), M = blend(M0, wing(P, 0.36, -10, 3), go + 3.6, go + 6.9);   // 遊覧船は出足が鈍く、火に追いつかれかけて、爆風に押されて伸びる
@@ -62,7 +62,7 @@ S.s10 = escape({ star, dust });
 // ------------------------------------------------------------------ 11 全員
 const trio = (K, t, { kob = 0, spread = 1 } = {}) => { K.place(K.ships.Z, V(-9 * spread + 0.6 * wob(t, 1), 0.5 * wob(t, 2), 0), { e: E(0, 0, 0.03 * wob(t)), t, thrust: 0.4, wings: 0.2 }); K.F.tour.put(V(12 * spread, 1 + 0.5 * wob(t, 5), 8), Q()); if (kob > 0) K.F.kobako.put(V(lerp(130, 38, kob), lerp(30, 3, kob) + 0.5 * wob(t, 8), lerp(90, 2, kob)), Q().setFromEuler(E(0, 0.25 * (1 - kob), 0))); };
 S.s11 = {
-  music: (c) => [[4, null, { fade: 0.1 }], [c('b_otodoke') - 1, 'scenic', { fade: 2.5, gain: 0.8 }]],
+  music: (c) => [[4, null, { fade: 0.1 }], [c('b_otodoke') - 1, 'home', { fade: 2.5, gain: 0.7 }]],
   update(t, c, K) {
     const X = 4, P = V(200, -120, 4300), ko = c('b_otodoke'); dust(K, t, t < X ? 200 : 26, 40, 0.3); trio(K, t, { kob: ss(ko - 2.5, ko + 2.6, t) });
     if (t < X + 0.35) star(K, P, 1500 + 60 * ss(X - 0.6, X, t), 0.4 + 0.6 * ss(0, X, t), 0.7 + t * 0.01);

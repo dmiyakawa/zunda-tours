@@ -29,17 +29,21 @@ ids = [l[0] for s in c["scenes"] for l in s["lines"]]
 with ThreadPoolExecutor(8) as ex: GAIN = dict(zip(ids, ex.map(gain, ids))); SPLIT = dict(zip(ids, ex.map(lambda l: split(l[0], l[2]), [l for s in c["scenes"] for l in s["lines"]])))
 t = 0.0; out = []
 for s in c["scenes"]:
-    k = tm[s["id"]]; bf = k.get("before", {}); u = k["lead"]; ls = []
-    if bad := set(bf) - {l[0] for l in s["lines"]}: raise SystemExit(f"{s['id']}: 台本にない id {bad}")
+    k = tm[s["id"]]; bf = k.get("before", {}); at = k.get("at", {}); u = k.get("lead", 0); ls = []
+    if bad := (set(bf) | set(at)) - {l[0] for l in s["lines"]}: raise SystemExit(f"{s['id']}: 台本にない id {bad}")
     for i, l in enumerate(s["lines"]):
         o = l[3] if len(l) > 3 else {}; m = meta[l[0]]
         if w := o.get("with"):   # 二人で同時に言う: 相手と同じ時刻に始める
             q = next(x for x in ls if x["id"] == w); ls.append(dict(q, id=l[0], who=l[1], text=l[2], face=o.get("face", "normal"), d=m["duration"], mouth=m["mouth"], key=m["key"], gain=round(GAIN[l[0]] * o.get("up", 1), 3), duet=w)); u = max(u, q["t"] + m["duration"]); continue
         u += bf.get(l[0], 0 if i == 0 else k.get("gap", 0.3))
+        if l[0] in at:
+            if u - bf.get(l[0], 0 if i == 0 else k.get("gap", 0.3)) > at[l[0]] + 1e-3: raise SystemExit(f"{l[0]}: 前の台詞と重なる")
+            u = at[l[0]]
         ls.append(dict(id=l[0], who=l[1], text=l[2], face=o.get("face", "normal"), t=round(u, 3), d=m["duration"], mouth=m["mouth"], key=m["key"], gain=round(GAIN[l[0]] * o.get("up", 1), 3))); u += m["duration"]
     for l in ls:
         if SPLIT[l["id"]]: l["split"] = SPLIT[l["id"]]
-    out.append(dict(id=s["id"], title=s["title"], t=round(t, 3), d=round(u + k["tail"], 3), lines=ls)); t += u + k["tail"]
+    D = k.get("d") or u + k["tail"]
+    out.append(dict(id=s["id"], title=s["title"], t=round(t, 3), d=round(D, 3), lines=ls)); t += D
 sp = {k: {x: v.get(x, "") for x in ("name", "title", "color", "engine")} for k, v in c["speakers"].items()}
 (G / "film.json").write_text(json.dumps(dict(duration=round(t, 3), speakers=sp, scenes=out), ensure_ascii=False))
 for s in out: print(s["id"], s["title"], f"{s['t']:6.1f} 〜 {s['t']+s['d']:6.1f}  ({s['d']:.1f} 秒)")

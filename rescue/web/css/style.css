@@ -137,3 +137,11 @@ body.menu #ui, body.menu #sub, body.menu #title, body.menu .comm { visibility: h
 body:not(.timeline) #bar, body:not(.timeline) #time { display: none; }   /* 設定で選んだときだけ出す */
 body:not(.timeline) #btn-settings { margin-left: auto; }
 .dialog .check { display: block; font-size: 14px; cursor: pointer; } .dialog .check input { accent-color: #7c5; }
+
+/* ---- 場面 0 の題名とあらすじ。濃さは film.js が時刻から決める */
+#opening { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 27vh; pointer-events: none; background: radial-gradient(ellipse 75% 55% at 50% 42%, rgba(0, 8, 4, .62), transparent); }
+#opening small { font: 700 clamp(12px, 1.5vw, 22px) "Orbitron", "Arial Black", sans-serif; letter-spacing: .55em; margin-right: -.55em; color: #a8f08e; text-shadow: 0 0 12px #4c4; }
+#opening h1 { font-size: clamp(38px, 7.4vw, 118px); line-height: 1.25; margin: 0 0 .2em; letter-spacing: .08em; background: linear-gradient(180deg, #f4ffe6 20%, #6fcf4a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 16px rgba(110, 220, 80, .6)) drop-shadow(0 3px 4px #000); }
+#opening p { margin: 0; font-size: clamp(14px, 1.75vw, 27px); font-weight: 700; line-height: 1.85; text-shadow: 0 0 5px #000, 0 0 5px #000, 0 2px 8px #000; }
+#opening span { display: block; }
+body.warming canvas, body.warming #sub, body.warming #title, body.warming .comm, body.warming #opening, body.warming .fill { visibility: hidden; }

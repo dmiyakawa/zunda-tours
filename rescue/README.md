@@ -2,7 +2,7 @@
 
 [ずんだツアーズ](../README.md)の続編。ずんだもんが戦闘機でめたんを助けに行く、three.js の実時間描画による映像作品。
 
-公開先: https://mowa-net.jp/zunda_rescue/ （約 14 分）。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （a716406）。
+公開先: https://mowa-net.jp/zunda_rescue/ （公開中の版は約 14 分、手元の版は約 11 分半）。最初の版は https://mowa-net.jp/zunda_rescue_1st/ （a716406）。
 
 ## 動かし方
 
@@ -43,7 +43,7 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 ## 台本と配役（段階 B）
 
 - 台本は `build/lines.yaml`。人が読む形は `build/build_script_md.py`、声・顔・台本の確認ページは `build/build_casting.py`（`web/assets/gen/casting/`）
-- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。Irodori の分は `uv run --with gradio_client` で動かす。変わった行だけ作り直す）。モブの声は `.local/voices/<役>.wav`（git 管理外）を参照音声にしてそろえる。無ければ `voice_try.py` で候補を作り、選んだものをこの名前で置く（選んだ番号は `casting.yaml` の `pick`。作り直した声は元と同じにはならない）
+- 全台詞の音声: `build/build_voices.py`（VOICEVOX と Irodori-TTS のサービスが要る。Irodori の分は `uv run --with gradio_client` で動かす。変わった行だけ作り直す）。コアの会話（場面 7・8）と黒幕の声のほかは 1.05 倍（モブ岩・モブ瀬は 1.1 倍）で話し、句読点の間を 4 割に詰める（`TEMPO`・`squeeze`）。Irodori の元の声は `.local/voice_src/` に残り、速さを変えても作り直さない。モブの声は `.local/voices/<役>.wav`（git 管理外）を参照音声にしてそろえる。無ければ `voice_try.py` で候補を作り、選んだものをこの名前で置く（選んだ番号は `casting.yaml` の `pick`。作り直した声は元と同じにはならない）
 - 候補作り: `build/voice_try.py`（Irodori-TTS）、`build/face_try.py`（ComfyUI、ポート 8199）。立ち絵は `build/build_tachie.py`
 - モブの表情差分: `build/face_express.py`（仮採用の顔の、顔の中だけを描き直す。髪・服・線は元の絵のまま）。候補から選んだ番号を `casting.yaml` の `express` に書き（`patch` は、描き直しで消えたばんそうこうを別の表情から移す指定）、`build_faces.py` で書き出す。どの台詞のどこで変わるかは `web/js/film.js` の `MOB`
 - 読みの点検: `uv run build/check/reading.py`。VOICEVOX が「は」「へ」を含む台詞をどう読むかを一覧にする（読みをひらがなで書くと、助詞の「は」が「ハ」になることがある）
@@ -52,6 +52,7 @@ Blender 5.x と CUDA の GPU（AO を焼くため）が要る。機体の文字�
 
 ```sh
 build/fetch_prev.sh                 # 前作のモデルと曲を web/assets/gen/prev/ へ（一つ上の ../web/assets/gen/ から。先に前作の素材を作っておく）
+build/music.sh                      # 劇伴（ACE Music v1 Flash）→ web/assets/gen/music/。候補は --seeds
 uv run build/build_faces.py         # 仮採用のモブの顔と表情差分
 uv run build/build_film.py          # 台詞の音声の長さと build/timing.yaml の間 → web/assets/gen/film.json
 node build/build_ad.mjs             # 宣伝の場面の音 → web/assets/gen/ad/ad.mp3（配信中に実行）
@@ -60,7 +61,7 @@ uv run --with pillow --with numpy python build/build_icon.py   # アイコン
 
 `http://127.0.0.1:8766/` で再生する。スペースで再生/停止、←→ で5秒ずつ移動、n と b で次・前の場面。設定で「再生位置の帯と時間を表示する」を選ぶと、下に帯が出て、クリックで頭出しできる。
 
-- 尺を変えるときは `build/timing.yaml` の間だけを直して `build_film.py` を回す。動きもカメラも台詞の始まり・終わりを基準にしているので、一緒にずれる
+- 尺を変えるときは `build/timing.yaml` の間だけを直して `build_film.py` を回す。曲に合わせる脱出の場面は、`at` に台詞の時刻を直に書いている。動きもカメラも台詞の始まり・終わりを基準にしているので、一緒にずれる
 - テーマ曲: `build/song/build.sh` で `web/assets/gen/song/theme.mp3` を作る（約 25 秒）。歌と和音の譜面は `build/song/score.py`、伴奏の譜面は `arrange.py`（骨組みは `build_song.py` の `TR`）、ミックスは `build_song.py`、点検は `check_song.py`
   - 歌は Synthesizer V Studio 2 Pro で書き出し、`.local/song/synthv/{mai,teto}.wav` に置く。譜面を変えたときの手順:
     1. `make_svp.py 書き出し先/pass1.svp 書き出し先 --plain` → `open_svp.sh pass1.svp` で開き、「ファイルを出力」
@@ -79,10 +80,12 @@ uv run --with pillow --with numpy python build/build_icon.py   # アイコン
 - `web/js/flight.js` 飛び方。道筋を「速さ・旋回・宙返り・高さ」で決め（`pilot`）、機首の向きと傾きは道筋から計算する（`attitude`）。向きを手で決めない。`web/js/works.js` 配管の森と表面の塔。道筋を渡すと、その周りを空けて並べる
 - 地表の速さは `battle.js` の `VS`。機体どうしの間隔は秒で書き、`pilot` の `k` で m を保つ（速さだけを変えても、編隊や追う距離は変わらない）。直角の角は `corner`（突き当たりの壁は `Works` の `ends`）と `bite`（機体の傾きと揺れ戻し）
 - 航跡と煙の尾は `kit.js` の `fx.wake`・`fx.smoke`。道筋に沿った切れ目のない帯で、主役機とあんこもん機には、強く引いたときだけ翼の先に自動で出る
-- 仮のもの: 戦艦・あんこもん機・遊覧船・コバコの船は前作のモデル（あんこもん機は塗り替え）、曲は前作の曲、配管の森・塔・コアは単純な形の組み合わせ、モブの顔は表情が変わるだけで口は動かない
+- 仮のもの: 戦艦・あんこもん機・遊覧船・コバコの船は前作のモデル（あんこもん機は塗り替え）、あんこもんの曲は前作の曲、配管の森・塔・コアは単純な形の組み合わせ、モブの顔は表情が変わるだけで口は動かない
 - 宣伝の曲 `.local/shuffle_shuffle.mp3` は OpenTracks の「shuffle shuffle」。音源のままの配布は禁止なので、このリポジトリにも公開先にも置かない。公開するときは、台詞と混ぜて加工した 1 本の音声にする
 - 点検: `node build/check/film.mjs 出力先 sheet s04,s05 3`（3 秒ごとに撮影）、`… at 12.5,40`、`… run 開始秒 秒数`（1080p のコマ時間）。`build/check/tile.sh フォルダ 出力.jpg 4` で一覧に並べる
 - 飛び方の点検: `node build/check/film.mjs 出力先 flight s03,s04`（画面に映っている間の、機首と進む向きのずれ・旋回半径・傾く速さ・速さ・高さ）。場面を分けて 4 本まで同時に走らせてよい
+- 再生は、始める場面を GPU で描き終え、最初の曲と声を読み終えてから時計を動かす（`film.js` の `ready`）。先に時計を動かすと、描画の準備が長い環境では、画が止まったまま曲だけが進む
+- 場面 0 の題名とあらすじは `index.html` の `#opening`。出る時刻は `film.js` の `overlay`。ジングルは題名の間だけ鳴り、終わると場面 1 の曲に替わる
 - 曲の大きさは `web/js/audio.js` の `level`（`bgm`）で全体を、各場面の `music` の `gain` で曲ごとに変える。声が埋もれる行は `lines.yaml` に `up: 1.35` のように書いて持ち上げる
 - 音の点検: `node build/check/film_audio.mjs 記録.json 開始秒 秒数` で実時間に鳴らし、`python3 build/check/film_audio_report.py 記録.json` で曲の切り替え・頭出し・音量を見る。WSL で音を実際に鳴らすと、音声出力が時々止まって曲と声が固まる（`build/check/audio_stall.mjs` で見分ける）。そのため、この点検は音の出口を切って測る。2 本まで同時に走らせてよい
 

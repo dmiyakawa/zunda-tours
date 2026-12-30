@@ -42,12 +42,14 @@ export class SettingsPanel {
 }
 
 // ---------------------------------------------------------------- サウンドトラック（劇中で流れる順）
-const P = 'assets/gen/prev/', BAR = 60 / 160 * 4;   // テーマ曲の 1 小節の秒数
+const P = 'assets/gen/prev/', M = 'assets/gen/music/', BAR = 60 / 160 * 4;   // テーマ曲の 1 小節の秒数
 export const SOUNDTRACK = [
-  { url: P + 'danger.mp3', title: '急速接近', scene: '異常なし・目覚め ほか' },
-  { url: P + 'rival.mp3', title: 'あんこもん見参', scene: 'あんこもん' },
-  { url: P + 'dark.mp3', title: '漆黒のめたん', scene: '配管の森・コア ほか' },
-  { url: P + 'escape2.mp3', title: '全速前進', scene: '全部' },
+  { url: M + 'jingle.mp3', title: '最終作戦、開始', scene: '異常なし' },
+  { url: M + 'assault.mp3', title: '強襲', scene: '防衛線・降下・低空戦・目覚め' },
+  { url: P + 'rival.mp3', title: 'あんこもん見参', scene: 'あんこもん・突入・配管の森' },
+  { url: M + 'crisis.mp3', title: '落ちていく翼', scene: 'あんこもん' },
+  { url: M + 'core.mp3', title: '操るもの', scene: '配管の森・コア・全部' },
+  { url: M + 'counter.mp3', title: '全部、ボクら', scene: '全部' },
   { url: 'assets/gen/song/theme.mp3', title: '連れて帰ろう', scene: '脱出', lyrics: [
     // [始まりの小節, 歌詞, 歌い手]。歌い手のない行は、歌のないところで起きていること
     [0, '（炎の上がる配管の森を、二機が飛ぶ）'],
@@ -65,7 +67,7 @@ export const SOUNDTRACK = [
     [56, 'ぜんぶ わたしだ', '二人'], [58, 'ひとつも 置いてかない', '二人'], [60, 'きみも あの子も 一緒に', '二人'], [62, '連れて帰ろう', '二人'],
     [65, '（二機の後ろで、星が砕ける）'],
   ] },
-  { url: P + 'scenic.mp3', title: 'モチヅキの環', scene: '全員・帰り道' },
+  { url: M + 'home.mp3', title: '帰り道', scene: '全員・帰り道' },
 ];
 const fmt = (t) => (isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '-:--');
 
